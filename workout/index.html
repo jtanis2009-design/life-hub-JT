@@ -1231,6 +1231,8 @@ function target(e){
   if(e.kind==='protocol') return e.spec||'';
   var t=e.target||e;
   var lb=exLib(e.name);
+  if(lb&&lb.load==='cardio') return e.spec||'set minutes, speed and incline';
+  if(lb&&lb.load==='time') return (t.sets||'?')+' × '+(t.reps||'?')+' s hold'+(num(t.kg)?'  ·  +'+fmt(num(t.kg))+' kg':'');
   return (t.sets||'?')+' × '+(t.reps||'?')+'  ·  '+(num(t.kg)?fmt(num(t.kg))+' kg':lb&&lb.load==='kg'?'pick a weight':'bodyweight');
 }
 
@@ -8534,11 +8536,18 @@ function dayEditor(d){
 
   h+=dayToolsHTML(d);
   (d.exercises||[]).forEach(function(e,i){
-    var pro=e.kind==='protocol';
+    var pro=e.kind==='protocol', lb0=exLib(e.name), cardioLib=!!(lb0&&lb0.load==='cardio'), timedEx=!pro&&isTimed(e);
     h+='<div class="ex"><div class="ex-top"><span class="chip'+(pro?' b':'')+'">'+(pro?'cardio':'lift')+'</span>'
       + '<input data-fkey="en'+d.id+'_'+i+'" data-in="ex-name" data-id="'+esc(d.id)+'" data-i="'+i+'" value="'+esc(e.name||'')+'" placeholder="Exercise name">'
       + delBtn('ex:'+d.id+':'+i)+'</div>';
-    if(pro){
+    if(cardioLib){   /* treadmill, bike, stairs…: minutes, speed and incline instead of sets × reps */
+      var tm=/treadmill/i.test(lb0.name||e.name), lvl=!tm;
+      h+='<div class="trio">'
+        + '<div class="fld"><label>Minutes</label><input data-fkey="cm'+d.id+'_'+i+'" data-in="cx-min" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="decimal" value="'+esc(e.min||'')+'" placeholder="10"></div>'
+        + '<div class="fld"><label>'+(tm?'Speed (km/h)':'Speed / rpm')+'</label><input data-fkey="cs'+d.id+'_'+i+'" data-in="cx-speed" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="decimal" value="'+esc(e.speed||'')+'" placeholder="'+(tm?'6.0':'')+'"></div>'
+        + '<div class="fld"><label>'+(lvl?'Level':'Incline (%)')+'</label><input data-fkey="ci'+d.id+'_'+i+'" data-in="cx-incline" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="decimal" value="'+esc(e.incline||'')+'" placeholder="'+(lvl?'8':'12')+'"></div></div>'
+        + '<div class="hint">Saved as a cardio block: '+esc(e.spec||'fill in minutes, speed and '+(lvl?'level':'incline'))+'</div>';
+    } else if(pro){
       h+='<div class="fld" style="margin-top:9px"><label>Spec</label><input data-fkey="ep'+d.id+'_'+i+'" data-in="ex-spec" data-id="'+esc(d.id)+'" data-i="'+i+'" value="'+esc(e.spec||'')+'" placeholder="10 minutes at 15 degree incline"></div>';
       (e.segs||[]).forEach(function(sg,j){
         h+='<div class="duo"><input data-fkey="gl'+d.id+'_'+i+'_'+j+'" data-in="seg-label-p" data-id="'+esc(d.id)+'" data-i="'+i+'" data-j="'+j+'" value="'+esc(sg.label||'')+'" placeholder="0:00 to 7:00" style="font-size:13px">'
@@ -8549,7 +8558,8 @@ function dayEditor(d){
     } else {
       h+='<div class="trio">'
         + '<div class="fld"><label>Sets</label><input data-fkey="es'+d.id+'_'+i+'" data-in="ex-sets" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="numeric" value="'+esc(e.sets)+'"></div>'
-        + '<div class="fld"><label>Reps</label><input data-fkey="er'+d.id+'_'+i+'" data-in="ex-reps" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" value="'+esc(e.reps)+'" placeholder="8-10"></div>'
+        + '<div class="fld"><label>'+(timedEx?'Seconds':'Reps')+'</label><input data-fkey="er'+d.id+'_'+i+'" data-in="ex-reps" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" value="'+esc(e.reps)+'" placeholder="'+(timedEx?'30-60':'8-10')+'"></div>'
+        + (timedEx?'<div class="fld"><label>Extra kg</label><input data-fkey="ek'+d.id+'_'+i+'" data-in="ex-kg" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="decimal" value="'+esc(e.kg)+'" placeholder="0"></div></div><div class="hint">A timed hold: each set is how many seconds you hold it. Extra kg only for a weight belt or vest.</div><!--':'')
         + '<div class="fld"><label>Kg</label><input data-fkey="ek'+d.id+'_'+i+'" data-in="ex-kg" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="decimal" value="'+esc(e.kg)+'"></div>'
         + '<div class="fld"><label>Step</label><input data-fkey="ej'+d.id+'_'+i+'" data-in="ex-step" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="decimal" value="'+esc(e.step||'')+'" placeholder="'+esc(fmt(num(S.settings.step)||STEP))+'"></div>'
         + '<div class="fld"><label>Base kg</label><input data-fkey="eb'+d.id+'_'+i+'" data-in="ex-base" data-id="'+esc(d.id)+'" data-i="'+i+'" type="text" inputmode="decimal" value="'+esc(e.base||'')+'" placeholder="0"></div></div>'
@@ -8557,7 +8567,7 @@ function dayEditor(d){
         + '<button class="'+(e.perSide?'':'on')+'" data-act="ex-side" data-id="'+esc(d.id)+'" data-i="'+i+'" data-v="">Weight is the total</button>'
         + '<button class="'+(e.perSide?'on':'')+'" data-act="ex-side" data-id="'+esc(d.id)+'" data-i="'+i+'" data-v="1">Weight is per side</button>'
         + '</div>'
-        + '<div class="hint">Base kg is what the machine or bar weighs before you load it. Per side doubles it for volume.</div>';
+        + '<div class="hint">Base kg is what the machine or bar weighs before you load it. Per side doubles it for volume.</div>'+(timedEx?'-->':'');
       var sg2=suggest(e.name,e.kg,e.reps,e.sets,stepFor(e));
       if(sg2.why) h+='<div class="prog" style="margin:9px 0 0">'+esc(sg2.why)+', so start at '+fmt(sg2.kg)+'kg</div>';
     }
@@ -9287,6 +9297,14 @@ function inputMain(ev){
   else if(kind==='ex-step') e.step=v;
   else if(kind==='ex-base') e.base=v;
   else if(kind==='ex-spec') e.spec=v;
+  else if(kind==='cx-min'||kind==='cx-speed'||kind==='cx-incline'){
+    e[{ 'cx-min':'min','cx-speed':'speed','cx-incline':'incline' }[kind]]=v;
+    var lbc=exLib(e.name), tmc=/treadmill/i.test((lbc&&lbc.name)||e.name);
+    e.kind='protocol'; e.name=e.name||(lbc&&lbc.name)||'Cardio';
+    e.spec=[e.min?e.min+' minutes':'', e.incline?(tmc?'@ '+e.incline+'% incline':'level '+e.incline):'', e.speed?e.speed+(tmc?' km/h':''):''].filter(Boolean).join(' ');
+    e.segs=[{label:'0:00-'+(e.min||'?')+':00',detail:[e.speed?e.speed+(tmc?' km/h':''):'',e.incline?(tmc?e.incline+'% incline':'level '+e.incline):''].filter(Boolean).join(', ')}];
+    delete e.sets; delete e.reps; delete e.kg;
+  }
   else if(kind==='ex-note') e.note=v;
   else if(kind==='seg-label-p'||kind==='seg-detail-p'){
     var j=parseInt(el.dataset.j,10);
