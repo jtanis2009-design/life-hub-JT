@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Focus · Life Hub</title>
+<meta name="theme-color" content="#0d0f14">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .app { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line); width: 100%; text-align: left; }
+  .app:first-child { border-top: 0; }
+  .app .box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-weight: 900; color: #0d0f14; }
+  .app[aria-pressed="true"] .box { background: var(--c); border-color: var(--c); }
+  .big-on { font-size: 30px; font-weight: 800; }
+  #q { width: 100%; margin-bottom: 8px; }
+</style>
+</head>
+<body style="--c:#ff7a59">
+<div class="wrap" id="app"></div>
+<script src="../lib/kit.js"></script>
+<script src="../lib/agenda.js"></script>
+<script>
+const { esc } = K, N = window.LifeHubNative;
+const cfg = () => Object.assign({ apps: [], names: {}, until: 0, strict: false, schedules: [{ id: 's1', name: 'School', from: '08:30', to: '15:30', days: [1, 2, 3, 4, 5], on: false }, { id: 's2', name: 'Bedtime', from: '23:00', to: '07:00', days: [], on: false }] }, K.get('focus', {}) || {});
+let picking = false, q = '', allApps = null;
+const save = c => { K.put('focus', c); if (N && N.setBlocks) N.setBlocks(JSON.stringify(c)); };
+const left = c => Math.max(0, c.until - Date.now());
+const active = c => { if (left(c)) return 'Focus now'; const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), tm = t => { const [h, x] = t.split(':').map(Number); return h * 60 + x; };
+  return (c.schedules || []).find(s => { if (!s.on) return false; const f = tm(s.from), t = tm(s.to), inn = f <= t ? m >= f && m < t : m >= f || m < t, day = f > t && m < t ? (d.getDay() + 6) % 7 : d.getDay(); return inn && (!s.days.length || s.days.includes(day)); })?.name || ''; };
+function render() {
+  const c = cfg(); let h = K.header('Focus', 'lock');
+  if (!N || !N.listApps) { h += `<div class="card"><b>Blocking apps needs the Life Hub Android app</b><p class="small muted" style="margin:6px 0 10px">A website can’t close other apps. The Life Hub app can: it sends blocked apps back to the home screen during the times you choose.</p><a class="btn primary" href="https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk">Download the app</a></div>`; K.$('#app').innerHTML = h; return; }
+  if (!N.blockerOn()) h += `<div class="card" style="border-color:var(--c)"><b>One switch to turn on</b><p class="small muted" style="margin:6px 0 10px">Android → <b>Accessibility → Installed apps → Life Hub Focus → On</b>. Life Hub only sees <i>which</i> app opens, nothing you type or read. (If Android says the setting is restricted: Settings → Apps → Life Hub → ⋮ → <b>Allow restricted settings</b>, then try again.)</p><button class="btn primary" type="button" data-act="settings">Open Accessibility settings</button></div>`;
+  const a = active(c);
+  h += `<div class="card hl"><div class="k">${a ? '🔒 Blocking now' : 'Not blocking'}</div><div class="big-on">${a ? (left(c) ? 'until ' + K.hm(new Date(c.until)) : esc(a)) : 'Free'}</div><div class="small muted">${c.apps.length ? K.plural(c.apps.length, 'app') + ' on your block list' : 'Pick the apps to block first'}</div>
+    <div class="row-btns" style="margin-top:12px">${left(c) ? (c.strict ? `<span class="small muted">Strict mode: it can’t be stopped early.</span>` : `<button class="btn" type="button" data-act="stop">Stop now</button>`) : [30, 60, 120, 240].map(m => `<button class="btn ${m === 60 ? 'primary' : ''}" type="button" data-focus="${m}">${m < 60 ? m + ' min' : m / 60 + ' h'}</button>`).join('')}</div>
+    <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" data-act="strict" ${c.strict ? 'checked' : ''}> Strict: no stopping early</label></div>`;
+  h += `<div class="sec">Block list<button class="act" type="button" data-act="pick">${picking ? 'Done' : '+ Choose apps'}</button></div>`;
+  if (picking) {
+    if (!allApps) { try { allApps = JSON.parse(N.listApps()).sort((x, y) => x.name.localeCompare(y.name)); } catch { allApps = []; } }
+    h += `<input id="q" type="search" placeholder="Search apps" value="${esc(q)}"><div class="list">${allApps.filter(x => !q || x.name.toLowerCase().includes(q)).map(x => `<button class="app" type="button" data-app="${esc(x.pkg)}" data-name="${esc(x.name)}" aria-pressed="${c.apps.includes(x.pkg)}"><span class="box">${c.apps.includes(x.pkg) ? '✓' : ''}</span><span>${esc(x.name)}</span></button>`).join('')}</div>`;
+  } else h += c.apps.length ? `<div class="list">${c.apps.map(p => `<div class="app"><span>🔒</span><span style="flex:1">${esc(c.names[p] || p)}</span></div>`).join('')}</div>` : `<p class="hint">Tap “Choose apps”, e.g. TikTok, Instagram, YouTube, games.</p>`;
+  h += `<div class="sec">Automatic times<button class="act" type="button" data-act="addsch">+ Add</button></div><div class="list">${c.schedules.map(s => `<div class="item"><button class="body" type="button" data-sch="${s.id}" style="text-align:left"><span class="title">${esc(s.name)}</span><span class="meta"><span>${s.from}–${s.to}</span><span>${s.days.length ? s.days.map(d => K.DAYS_SHORT[d]).join(' ') : 'every day'}</span></span></button><button class="sw" type="button" role="switch" aria-checked="${s.on}" data-tog="${s.id}" style="width:50px;height:30px;border-radius:99px;background:${s.on ? 'var(--c)' : 'var(--surface-3)'}" aria-label="${esc(s.name)}"></button></div>`).join('')}</div>`;
+  h += `<p class="hint" style="margin-top:12px">Blocked apps are sent back to the home screen with a 🔒 screen. Life Hub, the phone app and Settings are never blocked.</p>`;
+  K.$('#app').innerHTML = h;
+}
+function editSch(s) {
+  const c = cfg(), isNew = !s; s = s || { id: K.uid(), name: 'Focus', from: '16:00', to: '18:00', days: [1, 2, 3, 4, 5], on: true };
+  const f = K.form({ title: isNew ? 'New block time' : s.name, fields: [{ k: 'name', label: 'Name', value: s.name, required: true }, { k: 'from', label: 'From', type: 'time', value: s.from, half: true }, { k: 'to', label: 'Until', type: 'time', value: s.to, half: true },
+    { type: 'html', k: 'd', html: `<div class="f"><label>Days (none = every day)</label><div class="days" data-days style="display:flex;gap:6px;flex-wrap:wrap">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="btn sm" data-d="${d}" aria-pressed="${s.days.includes(d)}" style="${s.days.includes(d) ? 'background:var(--c);color:#0d0f14' : ''}">${K.DAYS_SHORT[d]}</button>`).join('')}</div></div>` }],
+    save(v) { Object.assign(s, { name: v.name, from: v.from, to: v.to, days: [...f.querySelectorAll('[data-days] [aria-pressed="true"]')].map(b => +b.dataset.d) }); if (isNew) c.schedules.push(s); else c.schedules = c.schedules.map(x => x.id === s.id ? s : x); save(c); render(); },
+    del: isNew ? null : () => { c.schedules = c.schedules.filter(x => x.id !== s.id); save(c); render(); } });
+  f.querySelector('[data-days]').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.style.cssText = on ? 'background:var(--c);color:#0d0f14' : ''; });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button,input[type=checkbox]'); if (!b) return; const d = b.dataset, c = cfg();
+  if (d.act === 'settings') N.openBlockerSettings();
+  else if (d.act === 'pick') { picking = !picking; render(); }
+  else if (d.app) { const i = c.apps.indexOf(d.app); if (i >= 0) c.apps.splice(i, 1); else { c.apps.push(d.app); c.names[d.app] = d.name; } save(c); render(); }
+  else if (d.focus) { if (!c.apps.length) return K.toast('Choose apps to block first.'); c.until = Date.now() + +d.focus * 60000; save(c); render(); K.toast('🔒 Focus on until ' + K.hm(new Date(c.until))); }
+  else if (d.act === 'stop') { c.until = 0; save(c); render(); }
+  else if (d.act === 'strict') { c.strict = b.checked; save(c); }
+  else if (d.act === 'addsch') editSch();
+  else if (d.sch) editSch(c.schedules.find(x => x.id === d.sch));
+  else if (d.tog) { const s = c.schedules.find(x => x.id === d.tog); s.on = !s.on; save(c); render(); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value.toLowerCase(); const p = e.target.selectionStart; render(); const x = K.$('#q'); x.focus(); x.setSelectionRange(p, p); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') render(); });
+if (N && N.setBlocks) N.setBlocks(JSON.stringify(cfg()));
+render(); setInterval(render, 30000);
+</script>
+</body>
+</html>

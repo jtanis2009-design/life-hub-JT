@@ -1,1 +1,4 @@
-<resources><string name="app_name">Life Hub</string></resources>
+<resources>
+    <string name="app_name">Life Hub</string>
+    <string name="blocker_desc">Life Hub Focus: closes the apps you chose to block (only during the times you set). It only sees which app is open, nothing you type or read.</string>
+</resources>

@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
         });
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        StepReceiver.schedule(this);
         if (b != null) web.restoreState(b); else web.loadUrl(startUrl(getIntent()));
     }
 

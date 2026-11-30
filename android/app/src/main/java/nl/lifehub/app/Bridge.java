@@ -16,7 +16,7 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 1; }
+    @JavascriptInterface public int version() { return 2; }
     @JavascriptInterface public void setAlarms(String json) { Store.setAlarms(a, json); }
     @JavascriptInterface public void setReminders(String json) { Store.setReminders(a, json); }
     @JavascriptInterface public void notify(String title, String body, String url) { NotifyReceiver.show(a, ("now" + title).hashCode(), title, body, url); }
@@ -45,6 +45,38 @@ final class Bridge {
     @JavascriptInterface public void openNotificationSettings() {
         a.runOnUiThread(() -> a.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.getPackageName())));
     }
+    /* ---------- 👟 steps ---------- */
+    @JavascriptInterface public boolean hasStepSensor() { return Steps.hasSensor(a); }
+    @JavascriptInterface public boolean stepsAllowed() { return Build.VERSION.SDK_INT < 29 || a.checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+    @JavascriptInterface public void askSteps() { if (Build.VERSION.SDK_INT >= 29) a.runOnUiThread(() -> a.requestPermissions(new String[]{android.Manifest.permission.ACTIVITY_RECOGNITION}, 9)); }
+    /** today's steps and earlier days; looks at the counter first (up to 4 s) */
+    @JavascriptInterface public String steps() {
+        if (!stepsAllowed()) return "{}";
+        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        a.runOnUiThread(() -> Steps.poll(a, l::countDown));
+        try { l.await(4500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+        return Steps.json(a);
+    }
+
+    /* ---------- 🔒 Focus: block apps ---------- */
+    @JavascriptInterface public String listApps() {
+        try {
+            android.content.pm.PackageManager pm = a.getPackageManager(); org.json.JSONArray out = new org.json.JSONArray();
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(i, 0)) { String p = r.activityInfo.packageName; if (p.equals(a.getPackageName()) || !seen.add(p)) continue;
+                out.put(new org.json.JSONObject().put("pkg", p).put("name", r.loadLabel(pm).toString())); }
+            return out.toString();
+        } catch (Exception e) { return "[]"; }
+    }
+    @JavascriptInterface public void setBlocks(String json) { Store.prefs(a).edit().putString("blocks", json).apply(); }
+    @JavascriptInterface public boolean blockerOn() {
+        String s = Settings.Secure.getString(a.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return s != null && s.contains(a.getPackageName() + "/");
+    }
+    @JavascriptInterface public void openBlockerSettings() { a.runOnUiThread(() -> a.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))); }
+    @JavascriptInterface public String blockedNow(String pkg) { return BlockService.blockedNow(a, pkg); }
+
     @JavascriptInterface public void testAlarm() {
         try { org.json.JSONObject t = new org.json.JSONObject().put("id", "snooze-test" + System.currentTimeMillis()).put("at", System.currentTimeMillis() + 10000).put("label", "Test alarm").put("group", "test").put("snooze", 5);
             Store.addAlarm(a, t); } catch (Exception ignored) {}
