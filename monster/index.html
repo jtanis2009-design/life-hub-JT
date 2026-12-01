@@ -52,84 +52,10 @@
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
 <script src="../lib/files.js"></script>
+<script src="../lib/monster.js"></script>
 <script>
 const { esc, svg } = K;
-/* ---------- every Monster can: [id, name, line, can colour, status]
-   status: nl = in Dutch shops now, out = sold in other countries, gone = discontinued.
-   Tap a can → "Where can I get it?" to change it when the shops change. */
-const CANS = [
-  /* Monster Energy (the original line) */
-  ['original', 'Monster Energy', 'Original', '#95d600', 'nl'],
-  ['zero-sugar', 'Monster Energy Zero Sugar', 'Original', '#2f8fd8', 'nl'],
-  ['absolutely-zero', 'Absolutely Zero', 'Original', '#9aa3ad', 'out'],
-  ['lo-carb', 'Lo-Carb Monster', 'Original', '#3aa6e0', 'out'],
-  ['assault', 'Monster Assault', 'Original', '#b23a3a', 'gone'],
-  ['khaos', 'Monster Khaos', 'Original', '#f28c28', 'gone'],
-  ['import', 'Monster Import', 'Original', '#1f8a3b', 'gone'],
-  ['m3', 'Monster M3', 'Original', '#2b2b2b', 'gone'],
-  ['nitro-super-dry', 'Monster Nitro Super Dry', 'Original', '#c0c6cc', 'out'],
-  ['nitro-cosmic-peach', 'Monster Nitro Cosmic Peach', 'Original', '#f29e7d', 'out'],
-  ['the-doctor', 'The Doctor (VR46)', 'Original', '#ffd200', 'nl'],
-  ['lewis-hamilton', 'Lewis Hamilton Zero Sugar', 'Original', '#7a4ccf', 'nl'],
-  ['lando-norris', 'Lando Norris Zero Sugar', 'Original', '#d8f000', 'nl'],
-  ['fabio-quartararo', 'Fabio Quartararo Zero Sugar', 'Original', '#1b5fbf', 'gone'],
-  ['valentino-rossi', 'Valentino Rossi', 'Original', '#ffd200', 'gone'],
-  ['salty-lime', 'Monster Salty Lime', 'Original', '#c8e86b', 'out'],
-  /* Ultra (zero sugar) */
-  ['ultra-white', 'Ultra White (Zero Ultra)', 'Ultra', '#e8ecef', 'nl'],
-  ['ultra-paradise', 'Ultra Paradise', 'Ultra', '#7bd24a', 'nl'],
-  ['ultra-fiesta', 'Ultra Fiesta Mango', 'Ultra', '#36c2e8', 'nl'],
-  ['ultra-rosa', 'Ultra Rosá', 'Ultra', '#f6a6c1', 'nl'],
-  ['ultra-watermelon', 'Ultra Watermelon', 'Ultra', '#ff6f7d', 'nl'],
-  ['ultra-gold', 'Ultra Gold', 'Ultra', '#e7c15a', 'nl'],
-  ['ultra-violet', 'Ultra Violet', 'Ultra', '#8f5bd6', 'nl'],
-  ['ultra-peachy-keen', 'Ultra Peachy Keen', 'Ultra', '#ffb48a', 'nl'],
-  ['ultra-strawberry-dreams', 'Ultra Strawberry Dreams', 'Ultra', '#c995e8', 'nl'],
-  ['ultra-fantasy-ruby-red', 'Ultra Fantasy Ruby Red', 'Ultra', '#d6234a', 'nl'],
-  ['ultra-blue-hawaiian', 'Ultra Blue Hawaiian', 'Ultra', '#2fb6d8', 'nl'],
-  ['ultra-vice-guava', 'Ultra Vice Guava', 'Ultra', '#ff5fa2', 'out'],
-  ['ultra-wild-passion', 'Ultra Wild Passion', 'Ultra', '#ff4fa0', 'out'],
-  ['ultra-sunrise', 'Ultra Sunrise', 'Ultra', '#ff9a3c', 'out'],
-  ['ultra-red', 'Ultra Red', 'Ultra', '#e0403f', 'gone'],
-  ['ultra-blue', 'Ultra Blue', 'Ultra', '#3f7fe0', 'gone'],
-  ['ultra-black', 'Ultra Black', 'Ultra', '#4a1d2a', 'gone'],
-  ['ultra-citron', 'Ultra Citron', 'Ultra', '#f2e66b', 'gone'],
-  ['ultra-sunset', 'Ultra Sunset', 'Ultra', '#ff7a3c', 'gone'],
-  /* Juiced */
-  ['mango-loco', 'Mango Loco', 'Juiced', '#2ab3e6', 'nl'],
-  ['pipeline-punch', 'Pipeline Punch', 'Juiced', '#ff8ab8', 'nl'],
-  ['pacific-punch', 'Pacific Punch', 'Juiced', '#f05a3c', 'nl'],
-  ['khaotic', 'Khaotic', 'Juiced', '#ff9c1a', 'nl'],
-  ['monarch', 'Monarch', 'Juiced', '#ff8c3a', 'nl'],
-  ['bad-apple', 'Bad Apple', 'Juiced', '#8bcf3a', 'nl'],
-  ['aussie-lemonade', 'Aussie Style Lemonade', 'Juiced', '#f6e04a', 'nl'],
-  ['papillon', 'Papillon', 'Juiced', '#ff6fb0', 'out'],
-  ['rio-punch', 'Rio Punch', 'Juiced', '#f2b51e', 'out'],
-  ['ripper', 'Ripper', 'Juiced', '#ff6a3c', 'out'],
-  ['mixxd', 'MIXXD Punch', 'Juiced', '#8c3fd1', 'gone'],
-  ['legend', 'Legend Black Cherry', 'Juiced', '#6b1f3a', 'gone'],
-  /* Reserve */
-  ['reserve-watermelon', 'Reserve Watermelon', 'Reserve', '#e8404f', 'nl'],
-  ['reserve-white-pineapple', 'Reserve White Pineapple', 'Reserve', '#f4e8b8', 'out'],
-  ['reserve-kiwi-strawberry', 'Reserve Kiwi Strawberry', 'Reserve', '#e84a6f', 'out'],
-  ['reserve-orange-dreamsicle', 'Reserve Orange Dreamsicle', 'Reserve', '#ff9640', 'out'],
-  /* Rehab */
-  ['rehab-peach', 'Rehab Peach Tea', 'Rehab', '#ffb36b', 'out'],
-  ['rehab-lemonade', 'Rehab Tea + Lemonade', 'Rehab', '#f2e04a', 'out'],
-  ['rehab-raspberry', 'Rehab Raspberry Tea', 'Rehab', '#e0508a', 'out'],
-  ['rehab-strawberry', 'Rehab Strawberry Lemonade', 'Rehab', '#ff6f8a', 'out'],
-  ['rehab-watermelon', 'Rehab Watermelon', 'Rehab', '#ff6f7d', 'out'],
-  /* Coffee */
-  ['java-mean-bean', 'Java Mean Bean', 'Java / Espresso', '#a77040', 'out'],
-  ['java-loca-moca', 'Java Loca Moca', 'Java / Espresso', '#7a4a2a', 'out'],
-  ['espresso-milk', 'Espresso Monster Milk', 'Java / Espresso', '#c69a6a', 'nl'],
-  ['espresso-vanilla', 'Espresso Monster Vanilla', 'Java / Espresso', '#e6cfa0', 'nl'],
-  ['espresso-salted-caramel', 'Espresso Monster Salted Caramel', 'Java / Espresso', '#c88a4a', 'nl'],
-  /* Other */
-  ['hydro-mean-green', 'Hydro Mean Green', 'Other', '#5bd66b', 'out'],
-  ['muscle-chocolate', 'Muscle Monster Chocolate', 'Other', '#6b3f2a', 'gone'],
-  ['dub-edition', 'DUB Edition', 'Other', '#d8d8d8', 'gone'],
-].map(([id, name, line, color, status]) => ({ id, name, line, color, status }));
+const CANS = Monster.CANS;
 const LINES = ['Original', 'Ultra', 'Juiced', 'Reserve', 'Rehab', 'Java / Espresso', 'Other', 'My own'];
 const STATUS = { nl: ['In NL shops', 'st-nl'], out: ['Abroad only', 'st-out'], gone: ['Discontinued', 'st-gone'] };
 
@@ -137,6 +63,10 @@ const LOG = K.coll('monster');          /* one item per can you drank: { id, can
 const META = K.coll('monstermeta');     /* per can: { id: canId, rating, note, photo, status, img } */
 const MINE = K.coll('monstercans');     /* cans you added yourself */
 let tab = K.get('monster.tab', 'all'), line = '', q = '';
+/* opened from Workout's caffeine card to say which Monster a logged "Monster" was */
+const qs = new URLSearchParams(location.search);
+let pick = qs.get('pick') ? { at: +qs.get('pick'), d: qs.get('d') || K.ymd() } : null;
+if (pick) tab = 'all';
 
 const allCans = () => CANS.concat(MINE.all().map(c => ({ ...c, line: 'My own', mine: true })));
 const canById = id => allCans().find(c => c.id === id);
@@ -209,6 +139,7 @@ function render() {
     <div><b class="num">${week}</b><small>last 7 days</small></div><div><b class="num">${toTry.length}</b><small>still to try in NL</small></div></div>`;
   const TABS = [['all', 'All', cans.length], ['got', '✅ Had', tried.length], ['not', '⬜ Not yet', cans.length - tried.length], ['nl', '🛒 In shops now', cans.filter(c => statusOf(c) === 'nl').length], ['gone', '🪦 Discontinued', cans.filter(c => statusOf(c) === 'gone').length], ['stats', '📊 Stats', '']];
   html += `<div class="tabs">${TABS.map(([k, l, n]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>`;
+  if (pick) html += `<div class="card" style="border-color:var(--c)"><div class="big" style="margin:0">Which Monster did you have?</div><div class="muted small" style="margin-top:4px">Tap +1 on the can. The caffeine is already logged in Workout, so it isn’t counted twice.</div><button class="btn sm" type="button" data-act="unpick" style="margin-top:10px">Cancel</button></div>`;
   if (tab === 'stats') html += stats(cnt, cans);
   else {
     html += `<input class="search" type="search" id="q" placeholder="Search a flavour…" value="${esc(q)}">`;
@@ -255,9 +186,13 @@ function stats(cnt, cans) {
 /* ---------- actions ---------- */
 function plusOne(id) {
   const c = canById(id), first = !LOG.all().some(e => e.can === id);
-  const e = LOG.upsert({ id: K.uid(), can: id, date: K.ymd() });
+  if (pick) {   /* came from Workout: "which Monster was it?" */
+    Monster.assign(pick.d, pick.at, id); pick = null; history.replaceState(null, '', location.pathname);
+    render(); K.toast(`${c.name} ✓ Caffeine in Workout updated`); return;
+  }
+  const e = Monster.drink(id);
   render();
-  K.toast(first ? `New flavour: ${c.name} 🎉` : `+1 ${c.name} (${counts()[id]}×)`, () => { LOG.remove(e.id); render(); });
+  K.toast((first ? `New flavour: ${c.name} 🎉` : `+1 ${c.name} (${counts()[id]}×)`) + (e.caf ? ` · +${Monster.MG} mg caffeine` : ''), () => { Monster.undrink(e.id); render(); });
 }
 function openCan(id) {
   const c = canById(id), m = meta(id), mine = LOG.all().filter(e => e.can === id).sort((a, b) => a.date < b.date ? 1 : -1);
@@ -279,7 +214,7 @@ function openCan(id) {
       if (newPhoto) { if (m.photo) K.files.del(m.photo); m.photo = await K.files.put(newPhoto, 'monster.jpg'); K.files.keep(); }
       META.upsert(m); render();
     },
-    del: c.mine ? () => { if (!confirm(`Delete ${c.name}? Your +1s for it are deleted too.`)) return false; MINE.remove(id); LOG.save(LOG.all().filter(e => e.can !== id)); render(); } : null,
+    del: c.mine ? () => { if (!confirm(`Delete ${c.name}? Your +1s for it are deleted too.`)) return false; MINE.remove(id); LOG.all().filter(e => e.can === id).forEach(e => Monster.undrink(e.id)); render(); } : null,
   });
   f.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
@@ -313,21 +248,22 @@ function addCan() {
     ],
     save(v) {
       const c = MINE.upsert({ id: 'my-' + K.uid(), name: v.name, color: v.color, status: v.status });
-      if (v.had) LOG.upsert({ id: K.uid(), can: c.id, date: K.ymd() });
+      if (v.had) Monster.drink(c.id);
       render(); K.toast(`${v.name} added`); loadImages();
     },
   });
 }
 function editEntry(e) {
   const c = canById(e.can) || { name: 'Deleted can' };
-  K.form({ title: c.name, fields: [{ k: 'date', label: 'When', type: 'date', value: e.date }], save(v) { e.date = v.date || e.date; LOG.upsert(e); render(); }, del: () => { LOG.remove(e.id); render(); } });
+  K.form({ title: c.name, fields: [{ k: 'date', label: 'When', type: 'date', value: e.date }], save(v) { e.date = v.date || e.date; LOG.upsert(e); render(); }, del: () => { Monster.undrink(e.id); render(); } });
 }
 function settings() {
   K.form({
     title: 'Monster settings', saveLabel: 'Close', focus: false,
-    fields: [{ type: 'html', k: '_s', html: `<p class="small muted" style="margin:0 0 12px">Can pictures come from the Monster Energy wiki (monsterenergy.fandom.com) and are kept on your phone. If a picture is wrong, open the can and take your own photo or paste a picture link.</p>
+    fields: [{ k: 'caf', label: `Also log ${Monster.MG} mg caffeine in Workout for every +1`, type: 'checkbox', value: Monster.cafOn() },
+      { type: 'html', k: '_s', html: `<p class="small muted" style="margin:0 0 12px">Can pictures come from the Monster Energy wiki (monsterenergy.fandom.com) and are kept on your phone. If a picture is wrong, open the can and take your own photo or paste a picture link.</p>
       <button class="btn block" type="button" data-act="reimg">🔄 Look up all pictures again</button>` }],
-    save() {},
+    save(v) { K.put('monster.caf', !!v.caf); },
   });
 }
 
@@ -339,8 +275,9 @@ document.addEventListener('click', ev => {
   else if (d.line != null && !b.closest('.sheet')) { line = d.line; render(); }
   else if (d.entry) editEntry(LOG.byId(d.entry));
   else if (d.plussheet) { b.closest('.sheet-bg').remove(); plusOne(d.plussheet); }
-  else if (d.minus) { const last = LOG.all().filter(e => e.can === d.minus).sort((a, b) => (a.date + a.created) < (b.date + b.created) ? 1 : -1)[0]; if (last) LOG.remove(last.id); b.closest('.sheet-bg').remove(); render(); K.toast('−1'); }
+  else if (d.minus) { const last = LOG.all().filter(e => e.can === d.minus).sort((a, b) => (a.date + a.created) < (b.date + b.created) ? 1 : -1)[0]; if (last) Monster.undrink(last.id); b.closest('.sheet-bg').remove(); render(); K.toast('−1'); }
   else if (d.act === 'settings') settings();
+  else if (d.act === 'unpick') { pick = null; history.replaceState(null, '', location.pathname); render(); }
   else if (d.act === 'reimg') { b.closest('.sheet-bg').remove(); K.toast('Looking up pictures…'); loadImages(true).then(render); }
   else if (b.id === 'fab') addCan();
 });
