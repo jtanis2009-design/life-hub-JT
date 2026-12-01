@@ -5138,7 +5138,7 @@ function rankData(){
       var T=[-.01,.1,.2,.32,.45,.6,.8,1];                    /* how much stronger than your first session */
       o.t=T.map(function(x){ return o.first*(1+x)*feelOf(o.logName); });
       o.score=rankScore(v*feelOf(o.logName),o.t);
-      o.how='self'; o.gain=g;
+      o.how='self'; o.gain=o.first?v/o.first-1:0;
     }
     o.rank=Math.min(RTOP,Math.floor(o.score)); o.div=rankDiv(o.score);
     out.push(o);
