@@ -102,9 +102,32 @@ function privateHtml() {
 }
 function stats() { return mode === 'competitive' ? data.comp : data.qp; }
 function modeTabs() { return `<div class="seg" style="margin-bottom:12px">${[['competitive', 'Competitive (this season)'], ['quickplay', 'Quick Play']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>`; }
+/* 💪 Gamer Gains card */
+function gainsHtml() {
+  const o = OW.gainsOwed(); if (!o) return '';
+  const c = o.cfg, sets = o.reps ? Math.ceil(o.reps / c.set) : 0;
+  if (!c.on) return `<p class="hint">💪 Gamer Gains is off. <button class="act" type="button" data-act="gcfg" style="color:var(--ct);font-weight:700">Turn on</button></p>`;
+  return `<div class="card" style="border-color:#ff8a3d"><div class="k">💪 Gamer Gains · forearm debt<button class="act" type="button" data-act="gcfg" style="margin-left:auto">⚙️</button></div>
+    ${o.fresh ? `<p class="small muted" style="margin:6px 0 0">Counting starts now: every death costs ${c.perDeath} ${esc(c.ex.toLowerCase())}${c.perLoss ? `, every loss ${c.perLoss} extra` : ''}. Play, then check back.</p>`
+    : o.reps ? `<div class="big num" style="margin:6px 0 2px">${o.reps} <span style="font-size:16px;font-weight:600;color:var(--muted)">${esc(c.ex)}</span></div>
+      <div class="small muted">${o.deaths} deaths${o.losses ? ` · ${o.losses} losses` : ''}${o.wins && c.perWin ? ` · ${o.wins} wins (−${o.wins * c.perWin})` : ''} in ${K.plural(o.games, 'game')} · ${sets} × ${Math.min(c.set, o.reps)} (each arm)${o.reps >= c.max ? ` · capped at ${c.max}` : ''}</div>
+      <div class="row-btns" style="margin-top:10px"><button class="btn primary" type="button" data-act="gdone">✓ Done, paid off</button></div>`
+    : `<p class="small muted" style="margin:6px 0 0">All paid off 💪${o.games ? ` (${K.plural(o.games, 'game')} since, no deaths counted yet)` : ''}. Deaths show up after Blizzard updates your profile (a while after each game) and you tap Refresh.</p>`}</div>`;
+}
+function gainsCfgForm() {
+  const c = OW.gainsCfg();
+  K.form({ title: '💪 Gamer Gains', fields: [{ k: 'on', label: 'Turn deaths into forearm reps', type: 'checkbox', value: c.on },
+    { k: 'ex', label: 'Exercise', type: 'select', value: c.ex, options: ['Hammer curls', 'Wrist curls', 'Reverse curls', 'Reverse wrist curls', 'Farmer carry (seconds)', 'Dead hang (seconds)', 'Gripper squeezes'] },
+    { k: 'perDeath', label: 'Reps per death', type: 'number', value: c.perDeath, half: true }, { k: 'perLoss', label: 'Extra per lost game', type: 'number', value: c.perLoss, half: true },
+    { k: 'perWin', label: 'Reps off per win', type: 'number', value: c.perWin, half: true }, { k: 'max', label: 'Max at once', type: 'number', value: c.max, half: true },
+    { k: 'set', label: 'Reps per set', type: 'number', value: c.set },
+    { type: 'html', k: 'h', html: '<p class="small muted">Counts Quick Play and Competitive deaths from your public profile. Use a light weight and good form: lots of reps, not heavy.</p>' }],
+    save(v) { const n = OW.gainsCfg(); Object.assign(n, { on: v.on, ex: v.ex, perDeath: Math.max(0, +v.perDeath || 0), perLoss: Math.max(0, +v.perLoss || 0), perWin: Math.max(0, +v.perWin || 0), max: Math.max(10, +v.max || 150), set: Math.max(5, +v.set || 15) }); K.put('owgains', n); render(); } });
+}
 function profileHtml() {
   const s = data.summary || {}, comp = (s.competitive || {}), plat = comp.pc ? 'pc' : comp.console ? 'console' : null, c = plat ? comp[plat] : null;
   let h = `<div class="prof" style="${s.namecard ? `background-image:url('${esc(s.namecard)}')` : ''}">${s.avatar ? `<img onerror="this.style.visibility='hidden'" src="${esc(s.avatar)}" alt="">` : ''}<div><b>${esc(s.username || cfg().tag)}</b><span class="small muted">${esc(s.title || '')}${s.endorsement ? ` · Endorsement ${s.endorsement.level}` : ''}</span></div></div>`;
+  h += gainsHtml();
   if (c) h += `<div class="sec">Competitive rank${c.season ? ` · season ${c.season}` : ''}${comp.pc && comp.console ? ` · ${plat.toUpperCase()}` : ''}</div>
     <div class="rank openq"><div>${c.open ? `<img onerror="this.style.visibility='hidden'" src="${esc(c.open.rank_icon)}" alt="">` : ''}</div><div style="text-align:left"><div class="k">Open Queue</div><div class="v" style="font-size:24px">${c.open ? OW.rankText(c.open) : 'Unranked'}</div>${c.open ? '' : '<div class="small muted">Play your placement matches</div>'}</div></div>
     <div class="ranks">${['tank', 'damage', 'support'].map(r => `<div class="rank"><div class="k">${r}</div>${c[r] ? `<img onerror="this.style.visibility='hidden'" src="${esc(c[r].rank_icon)}" alt=""><div class="v">${OW.rankText(c[r])}</div>` : `<div class="v muted" style="margin:16px 0">Unranked</div>`}</div>`).join('')}</div>`;
@@ -367,6 +390,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tab) { tab = d.tab; K.put('ow.tab', tab); role = 'all'; q = ''; render(); window.scrollTo(0, 0); }
   else if (d.mode) { mode = d.mode; K.put('ow.mode', mode); render(); }
+  else if (d.act === 'gcfg') gainsCfgForm();
+  else if (d.act === 'gdone') { const o = OW.gainsDone(); render(); K.toast(`💪 ${o ? o.reps : 0} reps paid off. Forearms say thanks!`); if (navigator.vibrate) navigator.vibrate(120); }
   else if (d.past) pastSeason(d.past);
   else if (d.act === 'pastimport') pastImport();
   else if (d.hmode) { hmode = d.hmode; K.put('ow.hmode', hmode); render(); }
