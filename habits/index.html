@@ -69,7 +69,7 @@ function habitRow(h, today) {
   const weekly = h.goal && h.goal !== 'daily';
   const ws = K.weekStart(today);
   const dots = Array.from({ length: 7 }, (_, i) => { const s = K.addDays(ws, i); const y = K.habitDone(h, s); const off = !weekly && !K.habitDueOn(h, s); return `<i class="${y ? 'y' : ''} ${off ? 'off' : ''}" title="${K.fmtDay(s)}">${'MTWTFSS'[i]}</i>`; }).join('');
-  const sub = weekly ? `${weekCount(h, today)}/${h.goal} this week` : !K.habitDueOn(h, today) ? 'Not today' : on ? 'Done today' : h.remindAt ? `🔔 ${h.remindAt}` : '';
+  const sub = weekly ? `${weekCount(h, today)}/${h.goal} this week` : st.saved && st.saved.length && !on ? '🧊 Freeze saved your streak' : !K.habitDueOn(h, today) ? 'Not today' : on ? 'Done today' : h.remindAt ? `🔔 ${h.remindAt}` : '';
   return `<div class="habit ${on ? 'on' : ''}" style="--hc:${h.color || '#f25f8a'}">
     <button class="emo" type="button" data-tick="${h.id}" aria-pressed="${on}" aria-label="${on ? 'Undo' : 'Tick off'}: ${esc(h.name)}">${on ? '✓' : esc(h.emoji || '•')}</button>
     <button class="body" type="button" data-detail="${h.id}"><div class="name">${esc(h.name)} ${h.auto ? '<span class="tag">auto</span>' : ''}</div>
@@ -82,7 +82,7 @@ function tick(id, s = K.ymd()) {
   if (h.auto && !h.log[s] && K.habitDone(h, s)) { K.toast('This one ticks itself from your other apps'); return; }
   if (h.log[s]) delete h.log[s]; else h.log[s] = 1;
   H.upsert(h); render();
-  if (h.log[s]) { const st = K.habitStreak(h); if (st.n > 1 && [3, 7, 14, 21, 30, 50, 100, 365].includes(st.n)) K.toast(`🔥 ${st.n}-${st.unit} streak! Keep it up!`); else if (navigator.vibrate) navigator.vibrate(30); }
+  if (h.log[s]) { const st = K.habitStreak(h); if (st.n > 1 && [3, 7, 14, 21, 30, 50, 100, 365].includes(st.n)) K.toast(`🔥 ${st.n}-${st.unit} streak!${st.unit === 'day' && st.n % 7 === 0 && st.freezes ? ' 🧊 You earned a streak freeze.' : ' Keep it up!'}`); else if (navigator.vibrate) navigator.vibrate(30); }
 }
 
 function detail(h) {
@@ -95,7 +95,8 @@ function detail(h) {
   const f = K.form({
     title: `${h.emoji || ''} ${h.name}`, saveLabel: 'Close',
     fields: [{ type: 'html', k: 'x', html: `
-      <div class="grid2"><div class="stat"><div class="k">Streak</div><div class="v num">🔥 ${st.n}<small> ${st.unit}s</small></div></div><div class="stat"><div class="k">Best (year)</div><div class="v num">${best}<small> days</small></div></div></div>
+      <div class="grid2"><div class="stat"><div class="k">Streak</div><div class="v num">🔥 ${st.n}<small> ${st.unit}s</small></div></div><div class="stat"><div class="k">Best ever</div><div class="v num">${st.best != null ? Math.max(st.best, best) : best}<small> days</small></div></div></div>
+      ${st.freezes != null ? `<p class="small muted" style="margin:-4px 2px 10px">🧊 ${st.freezes ? K.plural(st.freezes, 'streak freeze') + ' saved up' : 'No freezes yet'}: every 7 days in a row earns one (max 2). A missed day uses one by itself, so your streak survives.${st.saved && st.saved.length ? ` <b>Used this week on ${st.saved.map(K.fmtDay).join(', ')}.</b>` : ''} · ${st.total} days done in total</p>` : ''}
       <div class="sec" style="margin-top:4px">Last ${weeks} weeks · ${total} times</div><div class="heat" style="--hc:${h.color}">${cells}</div>
       <div class="row-btns" style="margin-top:14px"><button class="btn sm" type="button" data-yest="${h.id}">${h.log && h.log[K.addDays(today, -1)] ? 'Undo yesterday' : 'I did it yesterday'}</button><button class="btn sm" type="button" data-editfrom="${h.id}">Edit habit</button></div>` }],
     save: () => {},

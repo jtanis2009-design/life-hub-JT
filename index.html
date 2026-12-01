@@ -196,6 +196,11 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
       <div class="sub" id="h-sub">&nbsp;</div>
     </a>
 
+    <div class="card" data-block="morning" id="c-morning" style="--c:#ffcf5c" data-off="1" hidden>
+      <div class="k"><span class="dot"></span><span id="mo-title">☀️ Your plan for today</span></div>
+      <div id="mo-list" style="white-space:pre-line;line-height:1.75;font-size:15px;margin-top:6px"></div>
+    </div>
+
     <a class="card" data-block="steps" id="c-steps" href="#" style="--c:#6fdc8c" data-off="1" hidden>
       <div class="k"><span class="dot"></span><span>👟 Steps today</span><span class="go">›</span></div>
       <div class="big num" id="st-main"></div><div class="progress" style="margin:8px 0 6px"><i id="st-bar" style="width:0"></i></div><div class="sub" id="st-sub"></div>
@@ -350,8 +355,9 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
 
     <div class="sec" id="s-brief">Morning brief</div>
     <div class="panel">
-      <div class="row"><div class="t"><b>Morning brief</b><small>One notification with your day: lessons, your bus, tests, homework, to-dos, workout.</small></div><input type="checkbox" id="brOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Morning brief on"></div>
-      <div class="row"><div class="t"><b>At</b></div><input type="time" id="brTime" value="07:00" aria-label="Morning brief time"></div>
+      <div class="row"><div class="t"><b>Morning brief</b><small>Your plan for the day: bus, lessons, tests, homework, work shift, study, to-dos, workout and habits.</small></div><input type="checkbox" id="brOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Morning brief on"></div>
+      <div class="row"><div class="t"><b>Right after my alarm</b><small>10 minutes after your first alarm of the day</small></div><input type="checkbox" id="brWake" style="width:22px;height:22px;accent-color:var(--accent)"></div>
+      <div class="row" id="brTimeRow"><div class="t"><b>At</b></div><input type="time" id="brTime" value="07:00" aria-label="Morning brief time"></div>
       <div class="row"><div class="t"><b>On</b></div><select id="brDays" aria-label="Morning brief days"><option value="all">Every day</option><option value="weekdays">Weekdays</option><option value="school">School days only</option></select></div>
       <div class="row"><div class="t"><b>See what it looks like</b><small id="br-sub">Comes even when Life Hub is closed if “Reminders when closed” is on.</small></div><button class="btn" id="brPrev" type="button">Preview</button></div>
     </div>
@@ -543,6 +549,13 @@ function busCard() {
 /* 🏠 on school days: the first ride home after your last lesson (school → home of your Travel trip), with live delays */
 /* 📰 a few fresh headlines from your interests (collected by the background job) */
 /* 👟 steps from the Android app (other devices see the synced numbers) */
+/* ☀️ in the morning (until 12:00) the day's plan sits at the top of Today */
+function drawMorning() {
+  const el = $('#c-morning'); if (!el || !window.K || !K.briefFor) return;
+  if (new Date().getHours() >= 12) { el.dataset.off = '1'; el.hidden = true; return; }
+  const b = K.briefFor(K.ymd()); $('#mo-title').textContent = b.title.replace('Good morning! ', 'Your plan · ');
+  $('#mo-list').textContent = b.body; delete el.dataset.off; if (!layout().hidden.includes('morning')) el.hidden = false;
+}
 function drawSteps() {
   const el = $('#c-steps'); if (!el || !window.K || !K.stepsOn) return;
   const N = window.LifeHubNative;
@@ -775,6 +788,7 @@ function drawBackupBanner() {
 
 /* ---------- apps ---------- */
 const ICON = {
+  work: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17"/>',
   focus: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
   news: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2M7.5 9h6M7.5 12.5h6M7.5 16h4"/>',
   review: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -817,6 +831,7 @@ const APPS = [
   { id: 'alarm', name: 'Alarms', sub: 'Night mode & school', c: '#9b8cff', href: 'alarm/' },
   { id: 'music', name: 'Music', sub: 'Spotify stats', c: '#1ed760', href: 'music/' },
   { id: 'anime', name: 'Anime', sub: 'Your watch list', c: '#ff7eb6', href: 'anime/' },
+  { id: 'work', name: 'Work', sub: 'Shifts & pay', c: '#f2c94c', href: 'work/' },
   { id: 'focus', name: 'Focus', sub: 'Block apps', c: '#ff7a59', href: 'focus/' },
   { id: 'news', name: 'News', sub: 'Headlines for you', c: '#56ccf2', href: 'news/' },
   { id: 'review', name: 'Week review', sub: 'Your week in numbers', c: '#8b7cff', href: 'review/' },
@@ -1095,12 +1110,12 @@ async function installApp() {
 $('#suHide').onclick = () => { const L = layout(); if (!L.hidden.includes('setup')) L.hidden.push('setup'); set('hub.layout', L); applyLayout(); drawLayout(); toast('Hidden. Turn it back on in Settings → Today screen.'); };
 
 /* ---------- morning brief ---------- */
-function drawBrief() { const c = K.briefCfg(); $('#brOn').checked = c.on; $('#brTime').value = c.time; $('#brDays').value = c.days; }
-function saveBrief() { const c = K.briefCfg(); Object.assign(c, { on: $('#brOn').checked, time: $('#brTime').value || '07:00', days: $('#brDays').value }); K.put('brief', c); drawSetup(); }
-$('#brOn').onchange = () => { saveBrief(); if ($('#brOn').checked) { if (!K.notifyOn()) K.askNotify(); toast(`Morning brief at ${K.briefCfg().time}`); } };
-$('#brTime').onchange = saveBrief; $('#brDays').onchange = saveBrief;
+function drawBrief() { const c = K.briefCfg(); $('#brOn').checked = c.on; $('#brWake').checked = c.time === 'wake'; $('#brTimeRow').hidden = c.time === 'wake'; $('#brTime').value = c.time === 'wake' ? '07:30' : c.time; $('#brDays').value = c.days; }
+function saveBrief() { const c = K.briefCfg(); Object.assign(c, { on: $('#brOn').checked, time: $('#brWake').checked ? 'wake' : ($('#brTime').value || '07:00'), days: $('#brDays').value }); K.put('brief', c); drawBrief(); drawSetup(); }
+$('#brOn').onchange = () => { saveBrief(); if ($('#brOn').checked) { if (!K.notifyOn()) K.askNotify(); toast(`Morning brief at ${K.briefTime(K.ymd())}`); } };
+$('#brTime').onchange = saveBrief; $('#brDays').onchange = saveBrief; $('#brWake').onchange = saveBrief;
 $('#brPrev').onclick = async () => {
-  const d = K.hm(new Date()) < K.briefCfg().time ? K.ymd() : K.addDays(K.ymd(), 1);   /* the next brief you'll get */
+  const d = K.hm(new Date()) < K.briefTime(K.ymd()) ? K.ymd() : K.addDays(K.ymd(), 1);   /* the next brief you'll get */
   $('#brPrev').textContent = '…'; await K.planMorning(d); $('#brPrev').textContent = 'Preview';
   const b = K.briefFor(d);
   if (K.notifyOn()) K.showNotification(b.title, b.body, location.href, 'brief-preview');
@@ -1123,12 +1138,12 @@ document.addEventListener('change', e => {
 });
 
 /* ---------- Today layout (which cards, in which order) ---------- */
-const BLOCKS = [['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Uquna'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'],
+const BLOCKS = [['morning', '☀️ Morning plan'], ['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Uquna'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'],
   ['life', '✅ To-do · Habits · Countdown'], ['fun', '⏰ Alarm · Music · Anime'], ['daily', '😴 Sleep · Money · Shopping'], ['body', '💧 Water · Protein · Caffeine']];
-function layout() { const l = get('hub.layout', null) || {}; const order = (l.order || []).filter(k => BLOCKS.some(b => b[0] === k)); if (order.length && !order.includes('home')) order.splice(order.indexOf('trip') + 1 || order.length, 0, 'home'); BLOCKS.forEach(b => { if (!order.includes(b[0])) order.push(b[0]); }); return { order, hidden: l.hidden || [] }; }
+function layout() { const l = get('hub.layout', null) || {}; const order = (l.order || []).filter(k => BLOCKS.some(b => b[0] === k)); if (order.length && !order.includes('morning')) order.unshift('morning'); if (order.length && !order.includes('home')) order.splice(order.indexOf('trip') + 1 || order.length, 0, 'home'); BLOCKS.forEach(b => { if (!order.includes(b[0])) order.push(b[0]); }); return { order, hidden: l.hidden || [] }; }
 function applyLayout() {
   const L = layout(), su = $('#c-setup'); main = $('#v-today'), note = main.querySelector('[data-block-note]');
-  for (const k of L.order) { const el = main.querySelector(`[data-block="${k}"]`); if (!el) continue; main.appendChild(el); el.hidden = L.hidden.includes(k) || (k === 'setup' && (el.dataset.all === '1' || !$('#su-list').innerHTML)) || ((k === 'home' || k === 'news' || k === 'steps') && el.dataset.off === '1'); if (k === 'body' && note) { main.appendChild(note); note.hidden = el.hidden; } }
+  for (const k of L.order) { const el = main.querySelector(`[data-block="${k}"]`); if (!el) continue; main.appendChild(el); el.hidden = L.hidden.includes(k) || (k === 'setup' && (el.dataset.all === '1' || !$('#su-list').innerHTML)) || ((k === 'home' || k === 'news' || k === 'steps' || k === 'morning') && el.dataset.off === '1'); if (k === 'body' && note) { main.appendChild(note); note.hidden = el.hidden; } }
 }
 function drawLayout() {
   const L = layout();
@@ -1147,11 +1162,11 @@ document.addEventListener('change', e => {
 });
 
 /* ---------- start ---------- */
-function refreshAll() { greet(); drawWorkout(); drawPlan(); drawBackupBanner(); loadTrip(); loadHome(); drawNews(); drawSteps(); loadWeather(); drawSetup(); planMornings(); }
+function refreshAll() { greet(); drawWorkout(); drawPlan(); drawBackupBanner(); loadTrip(); loadHome(); drawNews(); drawSteps(); drawMorning(); loadWeather(); drawSetup(); planMornings(); }
 /* the bus-based school morning, so the alarm tile and brief are right */
 async function planMornings() { if (!K.alarms.all().some(a => a.smart && a.on) && !K.briefCfg().on) return; const d = K.nextSchoolDay(); if (d && await K.planMorning(d)) drawPlan(); }
 drawApps(); applyLayout(); route(); refreshAll(); drawSettings(); drawLayout(); drawPins();
-setInterval(() => { if (document.visibilityState === 'visible') { loadTrip(); loadHome(); drawNews(); drawSteps(); drawWorkout(); drawPlan(); } }, 60000);
+setInterval(() => { if (document.visibilityState === 'visible') { loadTrip(); loadHome(); drawNews(); drawSteps(); drawMorning(); drawWorkout(); drawPlan(); } }, 60000);
 setInterval(() => { if (document.visibilityState === 'visible') loadWeather(); }, 15 * 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshAll(); });
 addEventListener('storage', () => { drawWorkout(); drawPlan(); });

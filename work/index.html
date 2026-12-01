@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Work · Life Hub</title>
+<meta name="theme-color" content="#0d0f14">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+</head>
+<body style="--c:#f2c94c">
+<div class="wrap" id="app"></div>
+<button class="fab" id="fab" type="button" aria-label="Add a shift"></button>
+<script src="../lib/kit.js"></script>
+<script src="../lib/agenda.js"></script>
+<script src="../lib/ai.js"></script>
+<script>
+const { esc } = K, SH = K.shifts;
+let month = K.ymd().slice(0, 7);
+const mName = ym => { const [y, m] = ym.split('-').map(Number); return K.MONTHS[m - 1] + ' ' + y; };
+const addMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number), d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + K.pad(d.getMonth() + 1); };
+function render() {
+  const c = K.workCfg(), list = SH.all().filter(s => s.date.slice(0, 7) === month).sort((a, b) => (a.date + a.start) < (b.date + b.start) ? -1 : 1);
+  const today = K.ymd(), past = list.filter(s => s.date < today || (s.date === today && s.end <= K.hm(new Date())));
+  const hrs = past.reduce((a, s) => a + K.shiftHours(s), 0), gross = past.reduce((a, s) => a + K.shiftPay(s), 0), planned = list.reduce((a, s) => a + K.shiftPay(s), 0);
+  let h = K.header('Work', 'work', `<button class="iconbtn" type="button" data-act="cfg" aria-label="Pay settings">${K.svg('gear')}</button>`);
+  h += `<div class="card hl"><div class="k">Pay</div><div class="big num">${K.eur(c.rate)} <span class="muted" style="font-size:15px">/ hour</span></div><div class="small muted">${c.auto ? `Youth minimum wage for age ${K.workAge()}` : 'Your own rate'} · + 8% holiday pay${c.rate < K.minWage(K.workAge()) - 0.005 ? ` · <b style="color:var(--bad)">below the legal minimum (${K.eur(K.minWage(K.workAge()))})!</b>` : ''}</div></div>`;
+  h += `<div class="wk" style="display:flex;align-items:center;gap:8px;margin:4px 0 12px"><button class="btn sm" type="button" data-m="-1">‹</button><b style="flex:1;text-align:center">${mName(month)}</b><button class="btn sm" type="button" data-m="1">›</button></div>`;
+  h += `<div class="grid2"><div class="stat"><div class="k">Worked</div><div class="v num">${hrs.toFixed(1).replace('.0', '')}<small> h</small></div><div class="s">${K.plural(past.length, 'shift')}${list.length > past.length ? ` · ${list.length - past.length} to go` : ''}</div></div>
+    <div class="stat"><div class="k">Earned (gross)</div><div class="v num">${K.eur(gross)}</div><div class="s">+ ${K.eur(gross * 0.08)} holiday pay${planned > gross ? ` · ${K.eur(planned)} if all shifts done` : ''}</div></div></div>`;
+  const slip = (K.get('payslips', {}) || {})[month];
+  if (slip != null && gross) { const diff = slip - gross; h += `<p class="small" style="margin:-4px 2px 10px;${Math.abs(diff) > 5 ? 'color:var(--bad)' : 'color:var(--muted)'}">Payslip says ${K.eur(slip)} gross: ${Math.abs(diff) <= 5 ? 'matches ✓' : diff < 0 ? `${K.eur(-diff)} less than your shifts add up to. Ask your boss!` : `${K.eur(diff)} more than expected (extra hours or a bonus?)`}</p>`; }
+  h += `<div class="row-btns" style="margin:0 2px 12px"><button class="btn sm" type="button" data-act="slip">🧾 Check payslip</button>${gross ? `<button class="btn sm" type="button" data-act="tomoney">💰 Add to Money</button>` : ''}<button class="btn sm" type="button" data-act="rota">📸 Rota photo</button></div>`;
+  h += list.length ? `<div class="list">${list.map(s => `<button class="item" type="button" data-sh="${s.id}" style="width:100%"><span class="bar"></span><span class="body"><span class="title">${K.fmtDay(s.date)} · ${s.start}–${s.end}</span><span class="meta"><span>${K.shiftHours(s).toFixed(2).replace(/\.?0+$/, '')} h${s.brk ? ` (${s.brk} min break)` : ''}</span>${s.note ? `<span>${esc(s.note)}</span>` : ''}</span></span><span class="right">${K.eur(K.shiftPay(s))}</span></button>`).join('')}</div>`
+    : `<div class="empty"><b>No shifts in ${mName(month)}</b>Tap + to add one, or send a photo of your rota.</div>`;
+  h += `<p class="hint" style="margin-top:12px">Gross pay before tax. Under the tax-free amount most of it comes back if you file a tax return (belastingaangifte) after the year.</p>`;
+  K.$('#app').innerHTML = h;
+}
+function editShift(s) {
+  const isNew = !s, last = SH.all().sort((a, b) => (b.created || 0) - (a.created || 0))[0];
+  s = s || { id: K.uid(), date: K.ymd(), start: (last && last.start) || '16:00', end: (last && last.end) || '20:00', brk: last ? last.brk : 0, note: '' };
+  K.form({ title: isNew ? 'New shift' : 'Shift', fields: [{ k: 'date', label: 'Date', type: 'date', value: s.date, required: true }, { k: 'start', label: 'Start', type: 'time', value: s.start, half: true }, { k: 'end', label: 'End', type: 'time', value: s.end, half: true },
+    { k: 'brk', label: 'Unpaid break (minutes)', type: 'number', value: s.brk || 0, half: true }, { k: 'remind', label: 'Remind me 1 hour before', type: 'checkbox', value: s.remind !== false, half: true }, { k: 'note', label: 'Note', value: s.note, placeholder: 'e.g. closing, register' }],
+    save(v) { Object.assign(s, { date: v.date, start: v.start, end: v.end, brk: Math.max(0, Math.round(v.brk || 0)), note: v.note, remind: v.remind }); SH.upsert(s); month = s.date.slice(0, 7); render(); },
+    del: isNew ? null : () => { SH.remove(s.id); render(); K.toast('Shift deleted', () => { SH.upsert(s); render(); }); } });
+}
+function cfg() {
+  const c = K.workCfg();
+  K.form({ title: 'Pay settings', fields: [{ k: 'birth', label: 'Your birthday (for the youth minimum wage)', type: 'date', value: c.birth || '' }, { k: 'auto', label: 'Use the legal minimum for my age', type: 'checkbox', value: c.auto },
+    { k: 'rate', label: 'Or my own hourly rate (€)', type: 'number', value: c.own || '' }, { k: 'job', label: 'Job name', value: c.job || '', placeholder: 'e.g. Albert Heijn' },
+    { type: 'html', k: 'h', html: `<p class="small muted">Minimum wage per hour (from 1 July 2026): 15 → €${K.minWage(15).toFixed(2)}, 16 → €${K.minWage(16).toFixed(2)}, 17 → €${K.minWage(17).toFixed(2)}, 18 → €${K.minWage(18).toFixed(2)}, 21+ → €14.99. It changes every January and July; Life Hub uses your age on each shift's date.</p>` }],
+    save(v) { K.put('workcfg', { birth: v.birth, auto: v.auto, own: +v.rate || 0, job: v.job }); render(); } });
+}
+async function rota() {
+  if (!K.aiReady()) return K.toast('Reading a rota photo needs the AI key (Settings → AI assistant).');
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
+  i.onchange = async () => { const f = i.files[0]; if (!f) return; K.toast('Reading your rota…');
+    try { const raw = await K.ai(`This is a photo of a work rota/schedule. Today is ${K.ymd()}. ${K.workCfg().job ? 'The person works at ' + K.workCfg().job + '. ' : ''}Find the shifts of the person whose phone this is (if names are shown and you can't tell which is theirs, return all rows with a "name" field). Reply JSON: {"shifts":[{"date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","name":""}]}`, { json: true, images: [f] });
+      const j = JSON.parse(String(raw).replace(/^```json|```$/g, '').trim()), sh = (j.shifts || []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x.date) && /^\d\d:\d\d$/.test(x.start) && /^\d\d:\d\d$/.test(x.end));
+      if (!sh.length) return K.toast('No shifts found in that photo.');
+      const names = [...new Set(sh.map(x => x.name).filter(Boolean))]; let pick = sh;
+      if (names.length > 1) { const who = prompt('Which name is you? ' + names.join(', ')); if (!who) return; pick = sh.filter(x => (x.name || '').toLowerCase().includes(who.toLowerCase())); }
+      if (!confirm('Add these shifts?\n' + pick.map(x => `${K.fmtDay(x.date)} ${x.start}–${x.end}`).join('\n'))) return;
+      pick.forEach(x => { if (!SH.all().some(s => s.date === x.date && s.start === x.start)) SH.upsert({ id: K.uid(), date: x.date, start: x.start, end: x.end, brk: 0, note: '' }); });
+      month = pick[0].date.slice(0, 7); render(); K.toast(`Added ${K.plural(pick.length, 'shift')} ✓`);
+    } catch { K.toast('Couldn’t read that photo.'); } };
+  i.click();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.m) { month = addMonth(month, +d.m); render(); }
+  else if (d.sh) editShift(SH.byId(d.sh));
+  else if (b.id === 'fab') editShift();
+  else if (d.act === 'cfg') cfg();
+  else if (d.act === 'rota') rota();
+  else if (d.act === 'slip') { const v = prompt(`Gross pay on your payslip for ${mName(month)} (€), without holiday pay:`, ''); if (v == null) return; const all = K.get('payslips', {}) || {}; all[month] = K.num(v); K.put('payslips', all); render(); }
+  else if (d.act === 'tomoney') {
+    const list = SH.all().filter(s => s.date.slice(0, 7) === month && s.date <= K.ymd()), gross = list.reduce((a, s) => a + K.shiftPay(s), 0), id = 'pay-' + month;
+    if (K.money.byId(id) && !confirm('Pay for this month is already in Money. Update it?')) return;
+    K.money.upsert({ id, type: 'in', amount: Math.round(gross * 100) / 100, note: `Pay ${mName(month)}${K.workCfg().job ? ' · ' + K.workCfg().job : ''} (gross, ${list.length} shifts)`, cat: 'Job', date: K.addDays(addMonth(month, 1) + '-01', -1) > K.ymd() ? K.ymd() : K.addDays(addMonth(month, 1) + '-01', -1) });
+    K.toast('Added to Money 💰');
+  }
+});
+K.$('#fab').innerHTML = K.svg('plus');
+render();
+</script>
+</body>
+</html>
