@@ -16,7 +16,9 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 2; }
+    @JavascriptInterface public int version() { return 3; }
+    /** the Accessibility blocker was removed: Play Protect blocks home-made apps that use it */
+    @JavascriptInterface public boolean hasBlocker() { return false; }
     @JavascriptInterface public void setAlarms(String json) { Store.setAlarms(a, json); }
     @JavascriptInterface public void setReminders(String json) { Store.setReminders(a, json); }
     @JavascriptInterface public void notify(String title, String body, String url) { NotifyReceiver.show(a, ("now" + title).hashCode(), title, body, url); }

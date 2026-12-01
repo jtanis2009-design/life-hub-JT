@@ -34,7 +34,13 @@ const active = c => { if (left(c)) return 'Focus now'; const d = new Date(), m =
 function render() {
   const c = cfg(); let h = K.header('Focus', 'lock');
   if (!N || !N.listApps) { h += `<div class="card"><b>Blocking apps needs the Life Hub Android app</b><p class="small muted" style="margin:6px 0 10px">A website can’t close other apps. The Life Hub app can: it sends blocked apps back to the home screen during the times you choose.</p><a class="btn primary" href="https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk">Download the app</a></div>`; K.$('#app').innerHTML = h; return; }
-  if (!N.blockerOn()) h += `<div class="card" style="border-color:var(--c)"><b>One switch to turn on</b><p class="small muted" style="margin:6px 0 10px">Android → <b>Accessibility → Installed apps → Life Hub Focus → On</b>. Life Hub only sees <i>which</i> app opens, nothing you type or read. (If Android says the setting is restricted: Settings → Apps → Life Hub → ⋮ → <b>Allow restricted settings</b>, then try again.)</p><button class="btn primary" type="button" data-act="settings">Open Accessibility settings</button></div>`;
+  if (N.hasBlocker && !N.hasBlocker()) {
+    h += `<div class="card" style="border-color:var(--c)"><b>Block apps with your phone’s Digital Wellbeing</b><p class="small muted" style="margin:6px 0 10px">Google Play Protect doesn’t let home-made apps block other apps (it treats that as a scam risk), so Life Hub uses Android’s own blocker. It works even better: Life Hub can’t be switched off to get around it.</p>
+      <ol class="small" style="line-height:1.7;padding-left:18px;margin:0 0 10px"><li>Settings → <b>Digital Wellbeing and parental controls</b>.</li><li><b>App timers</b>: tap an app (TikTok, Instagram…) and set e.g. 30 min a day. After that it’s greyed out until midnight.</li>
+      <li><b>Focus modes</b> → add one (e.g. School, Bedtime), pick the apps to pause, and turn on <b>Schedule</b> with your times.</li></ol>
+      <button class="btn primary" type="button" data-act="wellbeing">Open Digital Wellbeing</button></div>`;
+    h += `<div class="sec">Your plan</div><p class="hint">Keep your list and times here as a reminder, and Life Hub tells you when a focus time starts (Settings → Reminders → 🔒 Focus).</p>`;
+  } else if (!N.blockerOn()) h += `<div class="card" style="border-color:var(--c)"><b>One switch to turn on</b><p class="small muted" style="margin:6px 0 10px">Android → <b>Accessibility → Installed apps → Life Hub Focus → On</b>. Life Hub only sees <i>which</i> app opens, nothing you type or read. (If Android says the setting is restricted: Settings → Apps → Life Hub → ⋮ → <b>Allow restricted settings</b>, then try again.)</p><button class="btn primary" type="button" data-act="settings">Open Accessibility settings</button></div>`;
   const a = active(c);
   h += `<div class="card hl"><div class="k">${a ? '🔒 Blocking now' : 'Not blocking'}</div><div class="big-on">${a ? (left(c) ? 'until ' + K.hm(new Date(c.until)) : esc(a)) : 'Free'}</div><div class="small muted">${c.apps.length ? K.plural(c.apps.length, 'app') + ' on your block list' : 'Pick the apps to block first'}</div>
     <div class="row-btns" style="margin-top:12px">${left(c) ? (c.strict ? `<span class="small muted">Strict mode: it can’t be stopped early.</span>` : `<button class="btn" type="button" data-act="stop">Stop now</button>`) : [30, 60, 120, 240].map(m => `<button class="btn ${m === 60 ? 'primary' : ''}" type="button" data-focus="${m}">${m < 60 ? m + ' min' : m / 60 + ' h'}</button>`).join('')}</div>
@@ -59,6 +65,7 @@ function editSch(s) {
 document.addEventListener('click', e => {
   const b = e.target.closest('button,input[type=checkbox]'); if (!b) return; const d = b.dataset, c = cfg();
   if (d.act === 'settings') N.openBlockerSettings();
+  else if (d.act === 'wellbeing') location.href = 'intent:#Intent;component=com.samsung.android.forest/.launcher.LauncherActivity;S.browser_fallback_url='+encodeURIComponent('intent:#Intent;action=android.settings.SETTINGS;end')+';end';
   else if (d.act === 'pick') { picking = !picking; render(); }
   else if (d.app) { const i = c.apps.indexOf(d.app); if (i >= 0) c.apps.splice(i, 1); else { c.apps.push(d.app); c.names[d.app] = d.name; } save(c); render(); }
   else if (d.focus) { if (!c.apps.length) return K.toast('Choose apps to block first.'); c.until = Date.now() + +d.focus * 60000; save(c); render(); K.toast('🔒 Focus on until ' + K.hm(new Date(c.until))); }
