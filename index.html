@@ -708,7 +708,7 @@ function drawPlan() {
     rows.push({ time: first.time, color: '#f2994a', href: 'school/', title: next ? (next.time <= nowHm ? `Now: ${next.title}` : `Next: ${next.title}`) : 'School’s done for today ✓',
       small: next ? `${next.time}–${next.end}${next.sub ? ' · ' + next.sub : ''}` : `${first.time}–${last.end}` });
   }
-  for (const x of items.filter(x => x.kind !== 'lesson')) rows.push({ time: x.time, color: x.color, href: x.href, title: x.title, small: x.kind === 'event' ? x.sub : '', done: x.done });
+  for (const x of items.filter(x => x.kind !== 'lesson')) rows.push({ time: x.time, color: x.color, href: x.href, title: x.title, small: x.kind === 'event' || x.kind === 'study' ? x.sub : '', done: x.done });
   const overdue = K.tasks.all().filter(t => !t.done && t.due && t.due < d);
   if (overdue.length) rows.push({ time: '', color: 'var(--bad)', href: 'todo/', title: `${overdue.length} overdue to-do${overdue.length > 1 ? 's' : ''}`, late: true });
   const tmr = K.homework.all().filter(h => !h.done && h.due === K.addDays(d, 1));

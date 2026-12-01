@@ -16,7 +16,7 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 3; }
+    @JavascriptInterface public int version() { return 4; }
     /** the Accessibility blocker was removed: Play Protect blocks home-made apps that use it */
     @JavascriptInterface public boolean hasBlocker() { return false; }
     @JavascriptInterface public void setAlarms(String json) { Store.setAlarms(a, json); }
@@ -79,6 +79,8 @@ final class Bridge {
     @JavascriptInterface public void openBlockerSettings() { a.runOnUiThread(() -> a.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))); }
     @JavascriptInterface public String blockedNow(String pkg) { return BlockService.blockedNow(a, pkg); }
 
+    /** what the home screen widget shows (Life Hub sends it whenever things change) */
+    @JavascriptInterface public void setWidget(String json) { Store.prefs(a).edit().putString("widget", json).apply(); HubWidget.draw(a); }
     @JavascriptInterface public void testAlarm() {
         try { org.json.JSONObject t = new org.json.JSONObject().put("id", "snooze-test" + System.currentTimeMillis()).put("at", System.currentTimeMillis() + 10000).put("label", "Test alarm").put("group", "test").put("snooze", 5);
             Store.addAlarm(a, t); } catch (Exception ignored) {}

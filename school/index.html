@@ -347,6 +347,9 @@ function hwHtml() {
   let html = '';
   const tests = open.filter(h => h.type === 'test' && h.due >= today).slice(0, 3);
   if (tests.length) html += `<div class="grid2">${tests.slice(0, 2).map(t => { const n = K.daysUntil(t.due); return `<div class="stat" style="--c:${K.subjectColor(t.subject)}"><div class="k">Test · ${esc(t.subject || '')}</div><div class="v num">${n === 0 ? 'Today' : n}<small>${n === 0 ? '' : n === 1 ? ' day' : ' days'}</small></div><div class="s">${esc(t.title)}</div></div>`; }).join('')}</div>`;
+  /* 📚 study plan for the coming week */
+  const sessions = []; for (let i = 0; i < 8; i++) sessions.push(...K.studyOn(K.addDays(today, i)));
+  if (sessions.length) html += `<div class="sec">📚 Study plan<button class="act" type="button" data-act="studycfg">Settings</button></div><div class="list">${sessions.map(x => `<div class="item ${x.done ? 'done' : ''}"><button class="check" type="button" data-study="${x.test.id}|${x.date}" aria-pressed="${x.done}" aria-label="Done" style="width:28px;height:28px;border-radius:9px;border:2px solid ${K.subjectColor(x.test.subject)};background:${x.done ? K.subjectColor(x.test.subject) : 'transparent'};color:#0d0f14;font-weight:900;flex:none">${x.done ? '✓' : ''}</button><span class="body"><span class="title">${esc(x.test.subject || x.test.title)}: ${x.min} min</span><span class="meta"><span class="${x.date === today ? 'soon' : ''}">${x.date === today ? 'Today' : K.fmtDay(x.date)}</span><span>session ${x.n} of ${x.of}</span><span>test ${K.fmtDay(x.test.due)}</span></span></span></div>`).join('')}</div>`;
   if (!open.length) html += `<div class="empty"><b>All homework done 🎉</b>Tap + to add homework, a test or an assignment.</div>`;
   const groups = [['Overdue', h => h.due && h.due < today], ['Today', h => h.due === today], ['Tomorrow', h => h.due === K.addDays(today, 1)],
     ['This week', h => h.due > K.addDays(today, 1) && h.due <= K.addDays(today, 7)], ['Later', h => h.due > K.addDays(today, 7)], ['No date', h => !h.due]];
@@ -382,8 +385,10 @@ function editHw(h) {
       { k: 'due', label: 'Due', type: 'date', value: h.due },
       { type: 'html', k: '_nl', html: `<div class="row-btns" style="margin:-4px 0 12px"><button class="btn sm" type="button" data-due="1">Tomorrow</button><button class="btn sm" type="button" data-due="next">Next lesson</button><button class="btn sm" type="button" data-due="7">In a week</button></div>` },
       { k: 'notes', label: 'Notes', type: 'textarea', value: h.notes, attrs: 'rows="2" style="min-height:60px"' },
+      { k: 'sdays', label: '📚 Study sessions before a test', type: 'seg', value: String((h.study || {}).days || K.studyCfg().days), options: [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['7', '7']] },
+      { k: 'smin', label: 'Minutes each', type: 'seg', value: String((h.study || {}).min || K.studyCfg().min), options: [['15', '15'], ['30', '30'], ['45', '45'], ['60', '60']] },
     ],
-    save(v) { Object.assign(h, { type: v.type, subject: v.subject, title: v.title, due: v.due, notes: v.notes }); K.homework.upsert(h); render(); if (isNew && !K.notifyOn() && K.school().remindHw !== false) K.askNotify(); },
+    save(v) { Object.assign(h, { type: v.type, subject: v.subject, title: v.title, due: v.due, notes: v.notes }); if (v.type === 'test') h.study = { days: +v.sdays, min: +v.smin }; if (!h.created) h.created = Date.now(); K.homework.upsert(h); render(); if (isNew && !K.notifyOn() && K.school().remindHw !== false) K.askNotify(); },
     del: isNew ? null : () => { K.homework.remove(h.id); render(); K.toast('Deleted', () => { K.homework.upsert(h); render(); }); },
   });
   form.addEventListener('click', e => {
@@ -513,6 +518,9 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); render(); }
   else if (d.act === 'att-shot') attShot();
+  else if (d.study) { const [id, dt] = d.study.split('|'); const on = b.getAttribute('aria-pressed') !== 'true'; K.studyTick(id, dt, on); render(); if (on) K.toast('📚 Session done! 💪'); }
+  else if (d.act === 'studycfg') { const c = K.studyCfg(); K.form({ title: 'Study planner', fields: [{ k: 'on', label: 'Plan study sessions before tests', type: 'checkbox', value: c.on }, { k: 'days', label: 'Sessions per test', type: 'number', value: c.days, half: true }, { k: 'min', label: 'Minutes each', type: 'number', value: c.min, half: true }, { k: 'time', label: 'Reminder time', type: 'time', value: c.time, half: true }, { k: 'skipWeekend', label: 'Skip weekends', type: 'checkbox', value: c.skipWeekend, half: true }, { type: 'html', k: 'h', html: '<p class="small muted">Each test can have its own number in its edit screen.</p>' }],
+    save(v) { K.put('studycfg', { on: v.on, days: Math.max(1, Math.min(7, Math.round(v.days || 3))), min: Math.max(5, Math.round(v.min || 30)), time: v.time || '17:00', skipWeekend: v.skipWeekend }); render(); } }); }
   else if (d.act === 'att-type') attType();
   else if (d.att) { const A = ATT(), cur = A.marks[d.att] || 'present', nx = { present: 'excused', excused: 'unexcused', unexcused: 'present' }[cur]; if (nx === 'present') delete A.marks[d.att]; else A.marks[d.att] = nx; K.put('attend', A); render(); }
   else if (d.absent) { const A = ATT(), t = K.ymd(); if (!A.base && !A.started) A.started = t; for (const l of K.lessonsOn(t).filter(l => l.end > K.hm(new Date()))) { if (d.absent === 'present') delete A.marks[lk(t, l)]; else A.marks[lk(t, l)] = d.absent; } K.put('attend', A); render(); K.toast(d.absent === 'excused' ? 'Marked as excused absent today. Get well soon 🤒' : d.absent === 'present' ? 'Undone' : 'Marked as unexcused absent today'); }

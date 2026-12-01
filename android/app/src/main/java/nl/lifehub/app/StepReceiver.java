@@ -10,7 +10,7 @@ import android.content.Intent;
 public class StepReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent in) {
         PendingResult r = goAsync();
-        Steps.poll(c.getApplicationContext(), r::finish);
+        Steps.poll(c.getApplicationContext(), () -> { HubWidget.draw(c.getApplicationContext()); r.finish(); });
     }
     static void schedule(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
