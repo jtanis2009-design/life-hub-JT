@@ -483,7 +483,7 @@
     <button data-act="tab" data-tab="today"><span class="d">▣</span>TODAY</button>
     <button data-act="tab" data-tab="plan"><span class="d">▦</span>PLAN</button>
     <button data-act="tab" data-tab="food"><span class="d">◍</span>FOOD</button>
-    <button data-act="tab" data-tab="coach"><span class="d">✦</span>COACH</button>
+    <button data-act="tab" data-tab="coach"><span class="d">✦</span><span id="coachTab">RADIANT</span></button>
     <button data-act="tab" data-tab="history"><span class="d">◷</span>STATS</button>
     <button data-act="tab" data-tab="you"><span class="d">◎</span>YOU</button>
   </div>
@@ -7020,7 +7020,7 @@ function cardFooter(c,img,cy){
   x.textBaseline='middle'; x.fillStyle='#ffffff'; x.font='800 40px '+CARD_FONT;
   x.fillText(coachName(),cx+r+30,cy-22);
   x.fillStyle='#8b93a7'; x.font='500 30px '+CARD_FONT;
-  x.fillText(T_('Coach')+(S.profile.name?' · '+String(S.profile.name):''),cx+r+30,cy+24);
+  x.fillText(coachName()+(S.profile.name?' · '+String(S.profile.name):''),cx+r+30,cy+24);
   x.textAlign='right'; x.fillStyle=c.acc; x.font='900 34px '+CARD_FONT; x.fillText('WORKOUT LOG',c.W-72,cy);
   x.textAlign='left';
 }
@@ -8231,7 +8231,8 @@ function photosBody(){
 
 /* ---------------- views ---------------- */
 function head(){
-  var t={today:'Today',plan:'Plan',food:'Food',coach:'Coach',history:'Stats',you:'You'};
+  var t={today:'Today',plan:'Plan',food:'Food',coach:coachName(),history:'Stats',you:'You'};
+  try{ var ct=document.getElementById('coachTab'); if(ct) ct.textContent=String(coachName()).toUpperCase(); }catch(x){}
   var n=finished().length, ft=dayTotals(foodDate()), fg=num(S.profile.calGoal);
   var sub={today:new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}),
     plan:mainDayNames(),
