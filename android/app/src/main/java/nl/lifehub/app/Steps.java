@@ -14,6 +14,19 @@ import org.json.JSONObject;
 /** Steps from the phone's own step counter (counts all day, also when Life Hub is closed). */
 final class Steps {
     private Steps() {}
+    private static long lastDraw;
+    private static SensorEventListener live;
+    /** while Life Hub is open: every step event is counted straight away */
+    static void listen(Context c) {
+        if (live != null) return;
+        SensorManager sm = c.getSystemService(SensorManager.class); Sensor s = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if (s == null) return;
+        final Context app = c.getApplicationContext();
+        live = new SensorEventListener() { @Override public void onSensorChanged(SensorEvent e) { record(app, e.values[0]); } @Override public void onAccuracyChanged(Sensor x, int a) {} };
+        try { sm.registerListener(live, s, SensorManager.SENSOR_DELAY_UI); } catch (Exception e) { live = null; }
+    }
+    static void stop(Context c) { if (live == null) return; SensorManager sm = c.getSystemService(SensorManager.class); if (sm != null) sm.unregisterListener(live); live = null; HubWidget.draw(c.getApplicationContext()); }
+    static boolean listening() { return live != null; }
     static String today() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()); }
 
     /** add what the counter moved since the last look to today's total */
@@ -29,6 +42,7 @@ final class Steps {
             if (delta < 50000) steps += (int) delta;
             hist.put(t, steps);
             p.edit().putFloat("st_last", counter).putString("st_day", day).putInt("st_today", steps).putString("st_hist", hist.toString()).apply();
+            long now = System.currentTimeMillis(); if (now - lastDraw > 20000) { lastDraw = now; HubWidget.draw(c); }   /* widget follows along */
         } catch (Exception ignored) {}
     }
 

@@ -1168,6 +1168,7 @@ function refreshAll() { greet(); drawWorkout(); drawPlan(); drawBackupBanner(); 
 /* the bus-based school morning, so the alarm tile and brief are right */
 async function planMornings() { if (!K.alarms.all().some(a => a.smart && a.on) && !K.briefCfg().on) return; const d = K.nextSchoolDay(); if (d && await K.planMorning(d)) drawPlan(); }
 drawApps(); applyLayout(); route(); refreshAll(); drawSettings(); drawLayout(); drawPins();
+setInterval(() => { if (document.visibilityState === 'visible' && window.LifeHubNative) drawSteps(); }, 10000);   /* steps count live while the app is open */
 setInterval(() => { if (document.visibilityState === 'visible') { loadTrip(); loadHome(); drawNews(); drawSteps(); drawMorning(); drawWorkout(); drawPlan(); } }, 60000);
 setInterval(() => { if (document.visibilityState === 'visible') loadWeather(); }, 15 * 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshAll(); });

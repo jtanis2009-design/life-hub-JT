@@ -72,6 +72,9 @@ public class MainActivity extends Activity {
         return Store.HOME;
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (i.hasExtra("url") || i.hasExtra(Intent.EXTRA_TEXT)) web.loadUrl(startUrl(i)); }
+    @Override protected void onResume() { super.onResume(); if (Build.VERSION.SDK_INT < 29 || checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) Steps.listen(this); }
+    @Override protected void onPause() { Steps.stop(this); super.onPause(); }
+    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { super.onRequestPermissionsResult(r, p, g); if (r == 9) Steps.listen(this); }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == 7 && fileCb != null) { fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); fileCb = null; return; }

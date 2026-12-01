@@ -54,6 +54,7 @@ final class Bridge {
     /** today's steps and earlier days; looks at the counter first (up to 4 s) */
     @JavascriptInterface public String steps() {
         if (!stepsAllowed()) return "{}";
+        if (Steps.listening()) return Steps.json(a);   /* already live */
         java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
         a.runOnUiThread(() -> Steps.poll(a, l::countDown));
         try { l.await(4500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
