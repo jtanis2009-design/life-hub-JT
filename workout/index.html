@@ -3816,11 +3816,19 @@ function isMuscleWord(n){ return /^\s*(abs|abdominal muscles|stomach|core|buik|b
 var ABS_MSG='Abs is the muscle group, not one exercise. For that group: Abdominals (the B-Fit machine), Abdominal Crunch Machine ("abdominal crunches"), Cable Crunch, Decline Crunch, Leg Raise or Plank.';
 /* one key per exercise, so "Abdominal Machine" and "Abdominal Crunches" share history and weights */
 var EXKEYC={};
+/* a second machine of the same kind: a label in brackets, "#2", or for leg presses the type in the name */
+function exVariant(n,l){
+  var b=n.match(/\(([^)]+)\)/); if(b) return b[1].trim().toLowerCase().replace(/\s+/g,' ').replace(/°/g,'');
+  var h=n.match(/(?:#|\bnr\.?\s*|\bno\.?\s*|\bmachine\s+)(\d)\b/i); if(h) return h[1];
+  if(l&&l.id==='leg-press'){ if(/\b45\b|sled|incline|plate.?loaded/i.test(n)) return 'sled'; if(/horizontal|seated|lying|zittend/i.test(n)) return 'seated'; if(/vertical/i.test(n)) return 'vertical'; }
+  return '';
+}
+function exVariantLabel(name){ var l=exLib(name), v=l?exVariant(String(name||''),l):''; return v?(/^\d$/.test(v)?' #'+v:' ('+v+')'):''; }
 function exKey(name){
   var n=String(name||'').trim().toLowerCase();
   if(n in EXKEYC) return EXKEYC[n];
-  var l=exLib(n);
-  return (EXKEYC[n]=l?'#'+l.id:n.replace(/\s+/g,' '));
+  var l=exLib(n), v=l?exVariant(n,l):'';
+  return (EXKEYC[n]=l?'#'+l.id+(v?':'+v:''):n.replace(/\s+/g,' '));
 }
 function titleCase(s){ return String(s||'').trim().replace(/\s+/g,' ').replace(/(^|[\s\/(-])([a-z])/g,function(m,a,b){ return a+b.toUpperCase(); }); }
 function exInfo(l){
@@ -5047,8 +5055,11 @@ var RSTD={
 /* which average each exercise is compared with; leg press asks which type it is */
 var RMAP={'leg-press':'hlp','chest-press':'chp','pec-deck':'fly','lat-pulldown':'lpd','seated-row':'row','low-row':'row',
   'shoulder-press':'shp','bicep-machine':'bic','pushdown':'tri','tricep-press':'tri','leg-ext':'lex','leg-curl':'lcu'};
-var RANKS=[['Iron','#7a808c'],['Bronze','#c07a43'],['Silver','#b9c2cf'],['Gold','#e5b73b'],['Platinum','#56d0c3'],['Diamond','#8fb2ff']];
-var RPCT=[0,5,20,50,80,95,99];
+/* 9 tiers like Overwatch, each with divisions 5 → 1. From the averages: Bronze < beginner (5%), Silver < novice (20%), Gold < intermediate (50%),
+   Platinum and Emerald split intermediate→advanced (80%), Diamond < elite (95%), Master < elite +12% (~98%), Grandmaster < elite +25% (~99.5%), Champion above. */
+var RANKS=[['Bronze','#c07a43'],['Silver','#b9c2cf'],['Gold','#e5b73b'],['Platinum','#56d0c3'],['Emerald','#2ecc71'],['Diamond','#8fb2ff'],['Master','#c77dff'],['Grandmaster','#ff6b6b'],['Champion','#ffb000']];
+var RPCT=[0,5,20,50,65,80,95,98,99.5,99.9];
+var RTOP=RANKS.length-1;
 
 /* strength vs a 23–40 year old: rough factors from age-graded lifting tables */
 function ageFactor(a){
@@ -5069,17 +5080,20 @@ function stdFor(key,bw,sex,age){
   var t=sex?rows(sex):rows('m').map(function(v,j){ return (v+rows('f')[j])/2; }), af=ageFactor(age);
   return t.map(function(v){ return v*af; });
 }
-function rankScore(v,t){
-  if(!t||!v) return 0;
-  if(v<t[0]) return Math.max(0,v/t[0]);
-  for(var i=0;i<4;i++) if(v<t[i+1]) return i+1+(v-t[i])/(t[i+1]-t[i]);
-  return Math.min(5.99,5+(v-t[4])/t[4]);
+/* the 8 tier borders from the 5 averages (beginner … elite) */
+function rankBounds(t){ return t?[t[0],t[1],t[2],(t[2]+t[3])/2,t[3],t[4],t[4]*1.12,t[4]*1.25]:null; }
+function rankScore(v,B){
+  if(!B||!v) return 0;
+  if(v<B[0]) return Math.max(0,v/B[0]);
+  for(var i=0;i<B.length-1;i++) if(v<B[i+1]) return i+1+(v-B[i])/(B[i+1]-B[i]);
+  return Math.min(RTOP+.99,RTOP+(v-B[B.length-1])/B[B.length-1]);
 }
-function scorePct(s){ var i=Math.floor(s); if(i>=6) return 99; return Math.round(RPCT[i]+(RPCT[i+1]-RPCT[i])*(s-i)); }
+function scorePct(s){ var i=Math.floor(s); if(i>=RTOP+1) return 99.9; var p=RPCT[i]+(RPCT[i+1]-RPCT[i])*(s-i); return p>=99?Math.round(p*10)/10:Math.round(p); }
+function rankDiv(score){ var f=score-Math.floor(score); return 5-Math.min(4,Math.floor(f*5)); }   /* 5 = just in, 1 = almost the next tier */
 function machType(name){
   var lb=exLib(name); if(!lb) return '';
   var m=machOf(name);
-  if(lb.id==='leg-press') return m.mtype==='sled'?'slp':m.mtype==='vert'?'':'hlp';
+  if(lb.id==='leg-press'){ var vt=m.mtype||(/\b45\b|sled|incline|plate.?loaded/i.test(name)?'sled':/vertical/i.test(name)?'vert':''); return vt==='sled'?'slp':vt==='vert'?'':'hlp'; }
   return RMAP[lb.id]||'';
 }
 var BRAND_FEEL=[['light','feels light',.9],['',' normal',1],['heavy','feels heavy',1.1]];
@@ -5095,7 +5109,7 @@ function rankData(){
     (s.ex||[]).forEach(function(e){
       if(e.kind==='protocol'||isTimed(e)) return;
       var lb=exLib(e.name); if(!lb||lb.load!=='kg') return;
-      var k=lb.id, o=ex[k]||(ex[k]={id:k,name:lb.name,logName:e.name,first:0,best:0,bestOld:0,bestSet:null});
+      var k=exKey(e.name), o=ex[k]||(ex[k]={id:lb.id,key:k,name:lb.name+exVariantLabel(e.name),logName:e.name,first:0,best:0,bestOld:0,bestSet:null});
       (e.sets||[]).forEach(function(x){ if(!x.done) return; var v=e1rm(e,x); if(!v) return;
         if(!o.first) o.first=v;
         if(s.finishedAt>=cut){ if(v>o.best){ o.best=v; o.bestSet={kg:num(x.kg),reps:num(x.reps)}; } }
@@ -5109,14 +5123,14 @@ function rankData(){
     o.old=!o.best; o.e1=v*feelOf(o.logName);
     var ty=machType(o.logName), m=machOf(o.logName);
     o.brand=m.brand||''; o.type=ty;
-    if(ty&&bw){ o.t=stdFor(ty,bw,sex,age); o.score=rankScore(o.e1,o.t); o.pct=scorePct(o.score); o.how='avg'; o.vs=RSTD[ty].name; }
+    if(ty&&bw){ o.t=rankBounds(stdFor(ty,bw,sex,age)); o.score=rankScore(o.e1,o.t); o.pct=scorePct(o.score); o.how='avg'; o.vs=RSTD[ty].name; }
     else {                                              /* no average for this one: rank on your own progress */
-      var g=o.first?v/o.first-1:0, T=[0,.15,.3,.5,.75];
+      var T=[-.01,.1,.2,.32,.45,.6,.8,1];                    /* how much stronger than your first session */
       o.t=T.map(function(x){ return o.first*(1+x)*feelOf(o.logName); });
-      o.score=g<0?1:Math.min(5.99,1+ (g<.15?g/.15:g<.3?1+(g-.15)/.15:g<.5?2+(g-.3)/.2:g<.75?3+(g-.5)/.25:4+Math.min(.99,(g-.75)/.75)));
+      o.score=rankScore(v*feelOf(o.logName),o.t);
       o.how='self'; o.gain=g;
     }
-    o.rank=Math.min(5,Math.floor(o.score));
+    o.rank=Math.min(RTOP,Math.floor(o.score)); o.div=rankDiv(o.score);
     out.push(o);
   });
   out.sort(function(a,b){ return b.score-a.score; });
@@ -5131,20 +5145,23 @@ function muscleRanks(){
   var r={}; Object.keys(acc).forEach(function(m){ var a=acc[m]; r[m]=a.reduce(function(x,y){ return x+y; },0)/a.length; });
   return r;
 }
-function rankBadge(i,small){ var R=RANKS[i]; return '<span class="rkb" style="--rk:'+R[1]+(small?';font-size:11px;padding:1px 7px':'')+'">'+R[0]+'</span>'; }
+function rankBadge(i,small,score){ var R=RANKS[i]; return '<span class="rkb" style="--rk:'+R[1]+(small?';font-size:11px;padding:1px 7px':'')+'">'+R[0]+(score!=null?' '+rankDiv(score):'')+'</span>'; }
 /* what it takes to reach the next rank, as a set you could actually do */
 function nextRankText(o){
-  if(o.rank>=5||!o.t) return 'Top rank.';
+  if((o.rank>=RTOP&&o.div===1)||!o.t) return 'Top rank. Champion 1!';
+  if(o.rank>=RTOP) return 'Champion: every 5% more climbs a division.';
   var need=o.t[o.rank]/feelOf(o.logName), reps=8, kg=need/(1+reps/30), st=machStep(o.logName)||2.5;
   kg=Math.ceil(kg/st)*st;
-  return RANKS[o.rank+1][0]+' at about '+fmt(Math.round(need))+' kg 1-rep max, e.g. '+fmt(kg)+' kg × '+reps;
+  return RANKS[o.rank+1][0]+' 5 at about '+fmt(Math.round(need))+' kg 1-rep max, e.g. '+fmt(kg)+' kg × '+reps;
 }
 function rankStats(){
   var d=rankData();
-  return {rankGold:d.filter(function(o){ return o.how==='avg'&&o.rank>=3; }).length,
-          rankPlat:d.filter(function(o){ return o.how==='avg'&&o.rank>=4; }).length,
+  return {rankGold:d.filter(function(o){ return o.how==='avg'&&o.rank>=2; }).length,
+          rankPlat:d.filter(function(o){ return o.how==='avg'&&o.rank>=3; }).length,
           rankDiamond:d.filter(function(o){ return o.how==='avg'&&o.rank>=5; }).length,
-          rankSilver:d.filter(function(o){ return o.how==='avg'&&o.rank>=2; }).length};
+          rankMaster:d.filter(function(o){ return o.how==='avg'&&o.rank>=6; }).length,
+          rankChampion:d.filter(function(o){ return o.how==='avg'&&o.rank>=8; }).length,
+          rankSilver:d.filter(function(o){ return o.how==='avg'&&o.rank>=1; }).length};
 }
 function ranksBody(){
   var p=S.profile, bw=rankBW(), d=rankData(), h='';
@@ -5158,10 +5175,10 @@ function ranksBody(){
   }
   if(!d.length) return h+'<div class="hint" style="margin:0">Log a few weighted machine sets and your ranks show up here.</div>';
   var mr=muscleRanks();
-  h+=bodySVG(function(m){ return mr[m]!=null?RANKS[Math.min(5,Math.floor(mr[m]))][1]:'#262b38'; });
+  h+=bodySVG(function(m){ return mr[m]!=null?RANKS[Math.min(RTOP,Math.floor(mr[m]))][1]:'#262b38'; });
   h+='<div class="mleg">'+RANKS.map(function(r){ return '<span><i style="background:'+r[1]+'"></i>'+r[0]+'</span>'; }).join('')+'</div>';
   var ms=Object.keys(mr).sort(function(a,b){ return mr[b]-mr[a]; });
-  if(ms.length) h+='<div class="chips" style="margin:8px 0 4px">'+ms.map(function(m){ return '<span class="chipi">'+esc(MNAME[m]||m)+' '+rankBadge(Math.min(5,Math.floor(mr[m])),1)+'</span>'; }).join('')+'</div>';
+  if(ms.length) h+='<div class="chips" style="margin:8px 0 4px">'+ms.map(function(m){ return '<span class="chipi">'+esc(MNAME[m]||m)+' '+rankBadge(Math.min(RTOP,Math.floor(mr[m])),1,mr[m])+'</span>'; }).join('')+'</div>';
   d.forEach(function(o,i){
     var open=S.rkOpen===o.id, m=machOf(o.logName);
     h+='<div style="padding:11px 0;border-top:1px solid var(--line)">'
@@ -5169,7 +5186,7 @@ function ranksBody(){
       + '<div style="min-width:0"><b>'+esc(o.name)+'</b>'+(o.brand?' <span style="color:var(--mut2);font-size:12px">'+esc(o.brand)+'</span>':'')
       + '<div style="font-size:12px;color:var(--mut2)">'
       + (o.how==='avg'?'stronger than about '+o.pct+'% of lifters ('+esc(o.vs)+')':'your own progress: '+(o.gain>=0?'+':'')+Math.round(o.gain*100)+'% since your first log')
-      + (o.old?' · from an older workout':'')+'</div></div>'+rankBadge(o.rank)+'</div>'
+      + (o.old?' · from an older workout':'')+'</div></div>'+rankBadge(o.rank,false,o.score)+'</div>'
       + '<div style="font-size:12px;color:var(--mut2);margin-top:3px">'+esc(nextRankText(o))+'</div>';
     if(open){
       h+='<div class="fld" style="margin-top:8px"><label>Brand</label><input data-fkey="rkb'+i+'" data-in="rk-brand" data-n="'+esc(o.logName)+'" value="'+esc(m.brand||'')+'" placeholder="e.g. Technogym" list="rk-brands"></div>';
@@ -5189,12 +5206,12 @@ function ranksBody(){
 }
 function ranksSub(){
   var d=rankData().filter(function(o){ return o.how==='avg'; }); if(!d.length) return 'how you compare, per muscle';
-  var top=d[0]; return 'best: '+top.name+' '+RANKS[top.rank][0];
+  var top=d[0]; return 'best: '+top.name+' '+RANKS[top.rank][0]+' '+top.div;
 }
 function ranksBrief(){
   var d=rankData(); if(!d.length) return '';
   return 'STRENGTH RANKS (rough, vs Strength Level averages for their sex/age/bodyweight; tiers Iron<Bronze<Silver<Gold<Platinum<Diamond): '
-    + d.slice(0,10).map(function(o){ return o.name+' '+RANKS[o.rank][0]+(o.how==='self'?' (own progress)':' (~'+o.pct+'th percentile)'); }).join('; ')+'.';
+    + d.slice(0,10).map(function(o){ return o.name+' '+RANKS[o.rank][0]+' '+o.div+(o.how==='self'?' (own progress)':' (~'+o.pct+'th percentile)'); }).join('; ')+'.';
 }
 
 /* ================= GYM ================= */
@@ -5394,7 +5411,9 @@ var TITLES=[
  {id:'t23',name:'Silver lining',need:{k:'rankSilver',n:3}},
  {id:'t24',name:'Gold standard',need:{k:'rankGold',n:3}},
  {id:'t25',name:'Platinum',need:{k:'rankPlat',n:1}},
- {id:'t26',name:'Diamond',need:{k:'rankDiamond',n:1}}
+ {id:'t26',name:'Diamond',need:{k:'rankDiamond',n:1}},
+ {id:'t27',name:'Master',need:{k:'rankMaster',n:1}},
+ {id:'t28',name:'Champion',need:{k:'rankChampion',n:1}}
 ];
 function applyTheme(){
   var ms=milestones();
@@ -5593,7 +5612,7 @@ var NEED_LABEL={sessions:'workouts logged',streak:'weeks in a row',onTarget:'wee
   weighIns:'weigh-ins',checkins:'weekly check-ins',prs:'PRs set',earlyBird:'workouts started before 9:00',
   nightOwl:'workouts started after 20:00',hours:'hours trained',cardioMin:'minutes of cardio',months:'months with a workout',
   waterDays:'days you hit your water goal',measures:'measurement days',meals:'meals logged',volume:'kg lifted in total',
-  rankSilver:'machines at Silver or higher',rankGold:'machines at Gold or higher',rankPlat:'machines at Platinum or higher',rankDiamond:'machines at Diamond'};
+  rankSilver:'machines at Silver or higher',rankGold:'machines at Gold or higher',rankPlat:'machines at Platinum or higher',rankDiamond:'machines at Diamond or higher',rankMaster:'machines at Master or higher',rankChampion:'machines at Champion'};
 function unlocked(c,ms){ return !c.need || (ms[c.need.k]||0)>=c.need.n; }
 function unlockList(ms){
   var L=[];
