@@ -24,6 +24,7 @@ My all-in-one everyday app. One icon on my phone for travel, workouts and (soon)
 - **Music** (`music/`): now playing, minutes listened, top 5 songs this week with play counts and top artists, through Last.fm (free) or Spotify directly (needs Premium).
 - **Clothes** (`clothes/`): wardrobe with photos, daily outfit log, outfit suggestions from the weather, laundry, cost per wear, forgotten clothes.
 - **Shaving** (`shaving/`): days since and next shave per area, blade use, spare blades to the shopping list, skin tips, reminders.
+- **Monster** (`monster/`): every Monster Energy can with its picture, +1 each time you drink one, a checklist of what you've had and haven't, which cans are in Dutch shops now, ratings, your own photos and stats.
 - **Bottom bar and shortcuts**: one bar on every page (Today, three apps you pick, Apps for everything else) and long-press shortcuts to Assistant, To-do, Travel and Workout.
 - **Account and sync**: log in once in Settings → Account (same login as Workout) and everything, including receipt files and clothing photos, is on all your devices.
 - **Privacy lock**: a PIN for the whole app, with an extra lock on Notes and Money.
