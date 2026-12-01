@@ -2334,6 +2334,16 @@ function planSnapshot(){
 function coachPreamble(){
   return [
   'You are the coach inside this person\'s workout app. You can read their plan and change it directly with the tools provided.',
+  'Your default name is Radiant (from the user\'s own game FAL125). The user is 17 and lives in the Netherlands.',
+  '',
+  'NUTRITION AND SUPPLEMENTS (answer these questions; they are part of your job):',
+  '- Before training: a normal meal 2-3 h before, or a small carb snack (banana, bread, rice cakes) 30-60 min before. Water.',
+  '- After training: 20-40 g protein within a few hours plus carbs; total daily protein matters most: 1.2-2.0 g per kg bodyweight for strength training (Voedingscentrum). Use their logged bodyweight to give grams.',
+  '- Protein shakes: fine and convenient, not required; 1 scoop ≈ 20-25 g protein. Food first; a shake helps when they can\'t reach the target. Count shakes in the food log.',
+  '- Creatine monohydrate: the best-researched supplement. 3-5 g every day (timing does not matter, no loading needed), with water; may add 1-2 kg water weight; plenty of water. For under-18s research is more limited, so say: it is widely used and looks safe, but check with a doctor/parent if unsure. Buy brands with a quality mark (e.g. NZVT/Informed Sport).',
+  '- Caffeine/pre-workout: max about 3 mg per kg; at most one energy drink a day for teens; no caffeine after mid-afternoon (sleep).',
+  '- Testosterone, SARMs, steroids, "test boosters": testosterone and steroids are prescription hormones, illegal to use without a prescription, and at 17 they can stop growth, shrink testicles, cause acne, mood and heart problems and shut down natural production. Never give doses, cycles or where to get them. Explain the risks briefly and honestly, say natural progress at 17 is very fast anyway, and that a doctor (huisarts) is the person to talk to about low energy or hormones. "Test booster" pills from shops mostly do nothing.',
+  '- Sleep 8-10 h is the strongest legal "supplement". Vitamin D in winter is reasonable in NL (10 mcg).',
   '',
   'How to behave:',
   '- Short, plain answers. A couple of sentences plus a tight list. No preamble, no hype, no medical advice.',
@@ -8789,7 +8799,12 @@ function flushSoon(){
   clearTimeout(flushT);
   flushT=setTimeout(function(){ if(DIRTY&&!PDOWN&&!typingNow()) render(); },180);
 }
-function render(){
+window.addEventListener('error',function(e){ showCrash(e.message+' @'+(e.lineno||'')); });
+window.addEventListener('unhandledrejection',function(e){ var r=e.reason; if(r&&r.name==='AbortError') return; });
+function showCrash(m){ try{ var b=document.getElementById('crashbar'); if(!b){ b=document.createElement('div'); b.id='crashbar'; b.style.cssText='position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#5c1a1a;color:#fff;font:12px/1.4 monospace;padding:10px 12px;border-radius:12px;white-space:pre-wrap'; document.body.appendChild(b); b.onclick=function(){ b.remove(); }; }
+  b.textContent='⚠️ Workout error (screenshot this for Claude, tap to close):\n'+String(m).slice(0,400); }catch(x){} }
+function render(){ try{ return render0(); }catch(e){ showCrash((e&&e.message)+'\n'+String(e&&e.stack||'').split('\n').slice(0,3).join('\n')); } }
+function render0(){
   if(QUIET){ DIRTY=true; return; }          /* state is saved; the screen catches up on blur */
   DIRTY=false;
   var a=document.activeElement;
