@@ -34,13 +34,20 @@
   .bar .mic { background: var(--surface); border: 1px solid var(--line); }
   .bar .mic.on { background: var(--bad); color: #fff; border-color: var(--bad); animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: .6; } }
+  #picPrev { position: fixed; left: 12px; bottom: calc(var(--hubnav-h, 0px) + 74px); z-index: 41; display: flex; gap: 8px; }
+  #picPrev .th { position: relative; }
+  #picPrev img, .msg img.att { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); display: block; }
+  #picPrev button { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 12px; font-weight: 800; }
+  .msg img.att { width: 160px; height: auto; max-height: 220px; margin-bottom: 6px; }
   .sugg { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
   .sugg button { padding: 8px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--muted); text-align: left; }
 </style>
 </head>
 <body style="--c:#b48cff">
 <div class="wrap" id="app"></div>
+<div id="picPrev" hidden></div>
 <form class="bar" id="form" autocomplete="off"><div class="wrap">
+  <button class="mic" type="button" id="pic" aria-label="Add a photo">📷</button>
   <button class="mic" type="button" id="mic" aria-label="Speak">🎤</button>
   <textarea id="q" rows="1" placeholder="Ask Uquna anything…" aria-label="Message"></textarea>
   <button class="send" type="submit" aria-label="Send">➜</button>
@@ -182,6 +189,7 @@ Use the tools to look things up before answering questions about their day, scho
 When they ask you to add, log, change or remind something, call the matching tool(s) right away (they will confirm on screen). Work out exact dates (YYYY-MM-DD) and times (HH:MM, 24h) yourself from words like "tomorrow", "friday", "next week", "tonight" (19:00). "Remind me" means add_task with a time and remind=true.
 Their to-do lists: ${lists.join(', ')}. School subjects: ${subs.join(', ') || 'none yet'}. Habits: ${K.habits.all().map(h => h.name).join(', ') || 'none'}.
 Already looked up for you (use these; only call get_day/get_week/get_status for other days or more detail): ${facts()}
+When they send a photo, look at it closely and use it: homework or a worksheet → help explain it and offer to add it as homework; a receipt → offer log_money; a schedule, poster or flyer → offer the events or to-dos; food → rough calories and protein; anything else → just answer about it.
 Answer short and friendly (usually 1-4 sentences or a short list). Answer in Dutch if they write Dutch. You can't control the Workout app (sets, food, water): tell them to use the Workout coach for that.`;
 }
 function render() {
@@ -192,7 +200,7 @@ function render() {
   if (!has) html += `<div class="msg ai"><i class="muted">Uquna tilts its head, claws tapping the floor…</i><br>Hi, I’m Uquna. I can see your whole Life Hub: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>
     <div class="sugg">${['What do I have tomorrow?', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
   for (const m of chat) {
-    if (m.role === 'user') html += `<div class="msg me">${esc(m.content)}</div>`;
+    if (m.role === 'user') html += `<div class="msg me">${(m.thumbs || []).map(t => `<img class="att" src="${t}" alt="Photo you sent">`).join('')}${esc(m.content)}</div>`;
     else if (m.kind === 'done') html += `<div class="preview done"><div class="k">Done</div><ul>${m.items.map(i => `<li>${i}</li>`).join('')}</ul></div>`;
     else html += `<div class="msg ai ${m.err ? 'err' : ''}">${K.md(m.content)}</div>`;
   }
@@ -204,14 +212,33 @@ function render() {
   setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 0);
 }
 const save = () => K.put('ai.chat', chat.slice(-40));
+/* 📷 photos: shrunk to max 1600 px for the AI, a small thumbnail is kept in the chat */
+let pics = [];
+const shrink = (file, max, q) => new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file);
+  img.onload = () => { const r = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', q)); };
+  img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('That picture couldn’t be opened.')); }; img.src = u; });
+function drawPics() { const el = K.$('#picPrev'); el.hidden = !pics.length; el.innerHTML = pics.map((p, i) => `<div class="th"><img src="${p.thumb}" alt=""><button type="button" data-rmpic="${i}" aria-label="Remove photo">✕</button></div>`).join(''); }
+async function addPics(files) {
+  for (const f of [...files].slice(0, 4 - pics.length)) { if (!/^image\//.test(f.type)) continue;
+    try { pics.push({ data: (await shrink(f, 1600, .85)).split(',')[1], thumb: await shrink(f, 240, .7) }); } catch (e) { K.toast(e.message); } }
+  drawPics(); K.$('#q').focus();
+}
+K.$('#pic').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = () => addPics(i.files); i.click(); };
+K.$('#picPrev').addEventListener('click', e => { const b = e.target.closest('[data-rmpic]'); if (b) { pics.splice(+b.dataset.rmpic, 1); drawPics(); } });
+document.addEventListener('paste', e => { const f = [...(e.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addPics(f); } });
 async function send(q) {
-  q = String(q || '').trim(); if (!q || busy) return;
+  q = String(q || '').trim(); if ((!q && !pics.length) || busy) return;
+  if (!q) q = 'What can you tell me about this?';
   if (pending) { pending = null; }
-  chat.push({ role: 'user', content: q }); save();
+  const sent = pics; pics = []; drawPics();
+  chat.push(Object.assign({ role: 'user', content: q }, sent.length ? { thumbs: sent.map(p => p.thumb) } : {})); save();
+  if (sent.length && !K.aiReady()) { chat.push({ role: 'assistant', content: 'I need the AI key to look at photos (Settings → AI assistant).', err: true }); save(); render(); return; }
   if (!K.aiReady()) { offline(q); return; }
   busy = true; render();
   try {
     let msgs = chat.filter(m => !m.kind && !m.err).slice(-12).map(m => ({ role: m.role, content: m.content }));
+    if (sent.length) msgs[msgs.length - 1] = { role: 'user', parts: [{ text: q }].concat(sent.map(p => ({ inline_data: { mime_type: 'image/jpeg', data: p.data } }))) };   /* only this message carries the photos */
     for (let round = 0; round < 5; round++) {
       const res = await K.aiTools(msgs, { system: system(), tools: TOOLS, bg: true, notify: K.root + 'assistant/' });
       const reads = res.calls.filter(c => READS.has(c.name)), writes = res.calls.filter(c => !READS.has(c.name) && DO[c.name]);
