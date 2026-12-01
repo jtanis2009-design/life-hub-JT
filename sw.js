@@ -1,7 +1,7 @@
 /* Life Hub offline cache for every module (travel/, workout/, ...).
    Network first so a new version shows up right away; the saved copy is used when offline or on a weak signal.
    Live data (bus times, weather, AI, cloud sync) is never cached here: other sites go straight to the network. */
-var CACHE = 'life-hub-v47';
+var CACHE = 'life-hub-v48';
 var SHELL = ['./', 'index.html', 'hub.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js',
   'travel/', 'travel/map.js', 'travel/icons/icon.svg', 'workout/', 'workout/icon-192.png',
@@ -72,7 +72,7 @@ self.addEventListener('message', function (e) {
     var text = '', calls = false;
     try { var parts = (((JSON.parse(out.body || '{}').candidates || [])[0] || {}).content || {}).parts || []; text = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim(); calls = parts.some(function (p) { return p.functionCall; }); } catch (x) {}
     if (out.status !== 200 && !out.error) return;
-    await self.registration.showNotification(out.error ? '✨ Assistant couldn’t answer' : calls && !text ? '✨ Assistant: tap to finish' : '✨ Assistant',
+    await self.registration.showNotification(out.error ? '✨ Uquna couldn’t answer' : calls && !text ? '✨ Uquna: tap to finish' : '✨ Uquna',
       { body: out.error || (text ? text.replace(/\*\*/g, '').slice(0, 220) : 'It needs you to confirm or look something up.'), tag: 'ai', data: { url: d.notify }, icon: self.registration.scope + 'icons/icon-192.png' });
   })());
 });

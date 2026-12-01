@@ -175,7 +175,7 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
     </div>
 
     <form class="ask" data-block="ask" action="assistant/" method="get" autocomplete="off">
-      <span aria-hidden="true">✦</span><input name="q" placeholder="Ask Life Hub… e.g. what do I have tomorrow?" aria-label="Ask Life Hub"><button type="submit" aria-label="Ask">➜</button>
+      <span aria-hidden="true">✦</span><input name="q" placeholder="Ask Uquna… e.g. what do I have tomorrow?" aria-label="Ask Uquna"><button type="submit" aria-label="Ask">➜</button>
     </form>
 
     <a class="card" data-block="weather" id="c-weather" href="#settings" style="--c:var(--warn)">
@@ -336,7 +336,7 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
 
     <div class="sec" id="s-ai">AI assistant</div>
     <div class="panel" style="padding:14px 16px">
-      <p style="margin:0 0 10px;color:var(--muted);font-size:13.5px" id="ai-state">The Assistant and the Workout coach use a free Google Gemini key.</p>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:13.5px" id="ai-state">Uquna (the assistant) and the Workout coach use a free Google Gemini key.</p>
       <ol id="ai-steps" style="margin:0 0 10px;padding-left:20px;color:var(--muted);font-size:13.5px;line-height:1.6">
         <li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">aistudio.google.com/app/apikey</a> and log in with a Google account.</li>
         <li>Tap <b>Create API key</b> and copy it (it starts with <b>AIza</b> or <b>AQ.</b>).</li>
@@ -801,7 +801,7 @@ const ICON = {
   ai: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>',
 };
 const APPS = [
-  { id: 'ai', name: 'Assistant', sub: 'Ask or tell anything', c: '#b48cff', href: 'assistant/' },
+  { id: 'ai', name: 'Uquna', sub: 'Your AI assistant', c: '#b48cff', href: 'assistant/' },
   { id: 'travel', name: 'Travel', sub: 'Live trips & map', c: 'var(--travel)', href: 'travel/' },
   { id: 'workout', name: 'Workout', sub: 'Gym, food, water', c: 'var(--workout)', href: 'workout/' },
   { id: 'todo', name: 'To-do', sub: 'Tasks & reminders', c: '#8b7cff', href: 'todo/' },
@@ -1019,7 +1019,7 @@ $('#acctOut').onclick = () => {
 /* ---------- AI key (shared with the Workout coach, synced to your devices) ---------- */
 function drawAI() {
   const k = localStorage.getItem('wl_aikey') || '';
-  $('#ai-state').textContent = k ? '✓ AI key saved. The Assistant and the Workout coach can use it.' : 'The Assistant and the Workout coach use a free Google Gemini key.';
+  $('#ai-state').textContent = k ? '✓ AI key saved. Uquna (the assistant) and the Workout coach can use it.' : 'Uquna (the assistant) and the Workout coach use a free Google Gemini key.';
   $('#ai-steps').hidden = !!k; $('#aiDel').hidden = !k; $('#aiKey').placeholder = k ? 'Key saved (•••• ' + k.slice(-4) + '). Paste a new one to replace it.' : 'Paste your key (AIza… or AQ.…)';
 }
 $('#aiSave').onclick = () => {
@@ -1123,7 +1123,7 @@ document.addEventListener('change', e => {
 });
 
 /* ---------- Today layout (which cards, in which order) ---------- */
-const BLOCKS = [['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Life Hub'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'],
+const BLOCKS = [['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Uquna'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'],
   ['life', '✅ To-do · Habits · Countdown'], ['fun', '⏰ Alarm · Music · Anime'], ['daily', '😴 Sleep · Money · Shopping'], ['body', '💧 Water · Protein · Caffeine']];
 function layout() { const l = get('hub.layout', null) || {}; const order = (l.order || []).filter(k => BLOCKS.some(b => b[0] === k)); if (order.length && !order.includes('home')) order.splice(order.indexOf('trip') + 1 || order.length, 0, 'home'); BLOCKS.forEach(b => { if (!order.includes(b[0])) order.push(b[0]); }); return { order, hidden: l.hidden || [] }; }
 function applyLayout() {

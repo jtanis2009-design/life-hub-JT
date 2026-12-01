@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Assistant · Life Hub</title>
+<title>Uquna · Life Hub</title>
 <meta name="theme-color" content="#0d0f14">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -42,7 +42,7 @@
 <div class="wrap" id="app"></div>
 <form class="bar" id="form" autocomplete="off"><div class="wrap">
   <button class="mic" type="button" id="mic" aria-label="Speak">🎤</button>
-  <textarea id="q" rows="1" placeholder="Ask or tell me anything…" aria-label="Message"></textarea>
+  <textarea id="q" rows="1" placeholder="Ask Uquna anything…" aria-label="Message"></textarea>
   <button class="send" type="submit" aria-label="Send">➜</button>
 </div></form>
 <script src="../lib/kit.js"></script>
@@ -176,7 +176,7 @@ function facts() {
 function system() {
   const n = new Date(), lists = K.get('lists', ['Inbox', 'School', 'Personal', 'Gym']);
   const subs = [...new Set(K.school().lessons.map(l => l.subject).concat(K.school().subjects.map(s => s.name)))];
-  return `You are the assistant inside "Life Hub", the user's personal all-in-one app (a teenager in the Netherlands who goes to school, works a part-time job and goes to the gym).
+  return `Your name is Uquna. You are the assistant inside "Life Hub". The user named you after their own character from their game FAL-125: Uquna, a white-haired, alien-like Containment creature with claws that needs daily feeding and never speaks in the game (only "..." and actions). Here you were tamed and you talk, friendly and helpful, short and clear. Now and then (not every message) you may add one tiny in-character action in italics, like *taps a claw on the table*, or call a finished job being "fed". Never let the character get in the way of the answer. Life Hub is the user's personal all-in-one app (a teenager in the Netherlands who goes to school, works a part-time job and goes to the gym).
 Now: ${K.DAYS[n.getDay()]} ${K.ymd()} ${K.hm(n)}. Tomorrow is ${K.DAYS[(n.getDay() + 1) % 7]} ${K.addDays(K.ymd(), 1)}.
 Use the tools to look things up before answering questions about their day, school, plans, habits, money or lists. Never invent data.
 When they ask you to add, log, change or remind something, call the matching tool(s) right away (they will confirm on screen). Work out exact dates (YYYY-MM-DD) and times (HH:MM, 24h) yourself from words like "tomorrow", "friday", "next week", "tonight" (19:00). "Remind me" means add_task with a time and remind=true.
@@ -186,10 +186,10 @@ Answer short and friendly (usually 1-4 sentences or a short list). Answer in Dut
 }
 function render() {
   const has = chat.length || pending;
-  let html = K.header('Assistant', 'ai', chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">🗑️</button>` : '');
-  if (!K.aiReady()) html += `<div class="card"><div class="k">Set up the AI</div><p class="small muted" style="margin:6px 0 0">The assistant uses your free Gemini key from the Workout app: <a href="../workout/" style="color:var(--ct)">Workout</a> → You → AI coach. Until then you can still type <b>“remind me …”</b> or <b>“add …”</b> to make a to-do.</p></div>`;
+  let html = K.header('Uquna', 'ai', chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">🗑️</button>` : '');
+  if (!K.aiReady()) html += `<div class="card"><div class="k">Set up the AI</div><p class="small muted" style="margin:6px 0 0">Uquna needs a free Gemini key: <a href="../#settings:ai" style="color:var(--ct)">Settings → AI assistant</a>. Until then you can still type <b>“remind me …”</b> or <b>“add …”</b> to make a to-do.</p></div>`;
   html += `<div class="chat" id="chat">`;
-  if (!has) html += `<div class="msg ai">Hi! I can see your whole Life Hub: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>
+  if (!has) html += `<div class="msg ai"><i class="muted">Uquna tilts its head, claws tapping the floor…</i><br>Hi, I’m Uquna. I can see your whole Life Hub: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>
     <div class="sugg">${['What do I have tomorrow?', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
   for (const m of chat) {
     if (m.role === 'user') html += `<div class="msg me">${esc(m.content)}</div>`;
