@@ -210,7 +210,7 @@
   .snum{font-size:12px;font-weight:800;color:var(--mut2);text-align:center}
   .unit{position:relative}
   .unit span{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:10.5px;font-weight:700;color:var(--mut2);pointer-events:none;text-transform:lowercase}
-  .unit input{padding-right:30px;text-align:center;font-weight:700}
+  .unit input{padding-right:30px;text-align:center;font-weight:700} .unit input:has(+.fbtn){padding-right:36px}
   .srow.seg input{font-size:13px;text-align:left;font-weight:600;padding:10px 9px}
   .chk{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);display:flex;
     align-items:center;justify-content:center;font-size:15px;color:var(--mut2)}
@@ -446,7 +446,7 @@
   .vsl{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--mut2);margin:-2px 0 6px}
   .vsl b.up{color:var(--acc)} .vsl b.dn{color:#e8b04a}
   .srow button.snum{background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer}
-  .srow.warm{opacity:.7} .srow.warm button.snum{color:#e8b04a;font-weight:800} .srow.drop button.snum{color:#56ccf2;font-weight:800} .srow.fail button.snum{color:#ff6b6b;font-weight:800}
+  .fbtn{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:1px solid #3a4152;background:transparent;border-radius:9px;font-size:15px;padding:3px 4px;line-height:1.2;filter:grayscale(1);opacity:.55;flex:none} .fbtn.on{filter:none;opacity:1;background:#ff6b6b33;border-color:#ff6b6b} .srow.warm{opacity:.7} .srow.warm button.snum{color:#e8b04a;font-weight:800} .srow.drop button.snum{color:#56ccf2;font-weight:800} .srow.fail button.snum{color:#ff6b6b;font-weight:800}
   .pickrow{display:flex;justify-content:space-between;width:100%;padding:9px 4px;border-top:1px solid var(--line);font-size:13px;text-align:left}
   .pickrow.on{color:var(--acc)}
   .chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
@@ -8881,7 +8881,7 @@ function liveView(ses){
         h+='<div class="srow'+(st.done?' done':'')+(st.warm?' warm':'')+(st.drop?' drop':'')+(st.fail?' fail':'')+'"><button class="snum" data-act="set-warm" data-ei="'+ei+'" data-si="'+si+'" title="Tap to change the set type: warm-up, drop set, to failure">'+(st.warm?'W':st.drop?'D':st.fail?'F':(si+1))+'</button>'
           + '<div class="unit"><input data-fkey="sk'+ei+'_'+si+'" data-in="set-kg" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="decimal" value="'+esc(st.kg)+'"><span>kg</span></div>'
           + '<div class="unit"><input data-fkey="sr'+ei+'_'+si+'" data-in="set-reps" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="numeric" value="'+esc(st.reps)+'"><span>'+(isTimed(e)?'sec':'reps')+'</span></div>'
-          + '<div class="unit"><input data-fkey="si'+ei+'_'+si+'" data-in="set-rir" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="numeric" value="'+esc(st.rir==null?'':st.rir)+'" placeholder="'+(st.fail?'0':'–')+'"><span>'+(st.fail?'fail':'rir')+'</span></div>'
+          + '<div class="unit"><input data-fkey="si'+ei+'_'+si+'" data-in="set-rir" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="numeric" value="'+esc(st.rir==null?'':st.rir)+'" placeholder="'+(st.fail?'0':'–')+'">'+(isTimed(e)?'<span>rir</span>':'<button class="fbtn'+(st.fail?' on':'')+'" data-act="set-fail" data-ei="'+ei+'" data-si="'+si+'" aria-label="To failure" title="Tap: this set went to failure">💀</button>')+'</div>'
           + '<button class="chk'+(st.done?' on':'')+'" data-act="tick" data-ei="'+ei+'" data-si="'+si+'">'+(st.done?'✓':'')+'</button></div>';
       });
       h+=vsLast(e);
@@ -9651,6 +9651,7 @@ document.addEventListener('click',function(ev){
     else if(nf<ws.length){ ws.forEach(function(x){ delete x.drop; x.fail=true; }); msg='💀 All '+ws.length+' sets to failure · tap again to clear'; }
     else { ws.forEach(function(x){ delete x.fail; }); msg='Not to failure'; }
     put('sessions',c2); toast(msg); } return; }
+  if(act==='set-fail'){ var fs=c2.ex[ei].sets[si]; if(fs){ if(fs.fail){ delete fs.fail; } else { delete fs.drop; delete fs.warm; fs.fail=true; fs.rir='0'; } if(!fs.fail&&fs.rir==='0') fs.rir=''; put('sessions',c2); toast(fs.fail?'💀 Set '+(si+1)+' to failure':'Set '+(si+1)+': not to failure'); } return; }
   if(act==='set-warm'){ var ws=c2.ex[ei].sets[si]; if(ws){ var nx=ws.warm?'drop':ws.drop?'fail':ws.fail?'':'warm'; delete ws.warm; delete ws.drop; delete ws.fail; if(nx) ws[nx]=true; put('sessions',c2); toast({warm:'Warm-up set (doesn’t count for stats)',drop:'Drop set',fail:'Set to failure','':'Normal set'}[nx]); } return; }
   if(act==='plates'){ platesSheet(c2.ex[ei]); return; }
   if(act==='warmups'){ addWarmups(c2,ei); return; }
