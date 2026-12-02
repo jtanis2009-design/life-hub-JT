@@ -8888,7 +8888,7 @@ function liveView(ses){
       var nsi=nextSetIdx(e);
       if(nsi>=0){ var pv=JSON.parse(JSON.stringify(e)); fillSet(pv,nsi); var ps=pv.sets[nsi];
         h+='<button class="btn g onetap" data-act="tick-next" data-ei="'+ei+'">✓ Set '+(nsi+1)+(ps.warm?' (warm-up)':'')+': '+(isTimed(e)?esc(ps.reps||'?')+' s':esc(ps.kg||'?')+' kg × '+esc(ps.reps||'?'))+'</button>'; }
-      h+='<div class="mini"><button data-act="add-set" data-ei="'+ei+'">add set</button>'+(isTimed(e)?'':(function(){ var ff=(e.sets||[]).some(function(x){ return x.fail; }); return '<button data-act="ex-fail" data-ei="'+ei+'"'+(ff?' style="color:#ff6b6b;border-color:#ff6b6b;font-weight:800"':'')+'>💀 '+(ff?'to failure ✓':'to failure')+'</button>'; })())+(isTimed(e)?'':'<button data-act="plates" data-ei="'+ei+'">🏋️ plates</button>'+((e.sets||[]).some(function(x){ return x.warm||x.done; })?'':'<button data-act="warmups" data-ei="'+ei+'">🔥 warm-up</button>')+'<button data-act="busy" data-ei="'+ei+'">🔄 busy</button>'+'<button data-act="mnote" data-ei="'+ei+'">📝 '+(machOf(e.name).note?esc(String(machOf(e.name).note).slice(0,22)):'machine')+'</button>')
+      h+='<div class="mini"><button data-act="add-set" data-ei="'+ei+'">add set</button>'+(isTimed(e)?'':(function(){ var wk=(e.sets||[]).filter(function(x){ return !x.warm; }), ff=wk.filter(function(x){ return x.fail; }).length; return '<button data-act="ex-fail" data-ei="'+ei+'"'+(ff?' style="color:#ff6b6b;border-color:#ff6b6b;font-weight:800"':'')+'>💀 '+(!ff?'to failure':ff>=wk.length?'all to failure ✓':ff+' to failure · all?')+'</button>'; })())+(isTimed(e)?'':'<button data-act="plates" data-ei="'+ei+'">🏋️ plates</button>'+((e.sets||[]).some(function(x){ return x.warm||x.done; })?'':'<button data-act="warmups" data-ei="'+ei+'">🔥 warm-up</button>')+'<button data-act="busy" data-ei="'+ei+'">🔄 busy</button>'+'<button data-act="mnote" data-ei="'+ei+'">📝 '+(machOf(e.name).note?esc(String(machOf(e.name).note).slice(0,22)):'machine')+'</button>')
           +(isTimed(e)||nextSetIdx(e)<0?'':'</div><div class="mini kgq">'+[-5,-2.5,2.5,5].map(function(d){ return '<button data-act="kgq" data-ei="'+ei+'" data-d="'+d+'">'+(d>0?'+':'−')+fmt(Math.abs(d))+'</button>'; }).join('')+(lastAllHit(e)&&!(e.sets||[]).some(function(x){ return x.done; })?'<button data-act="bump" data-ei="'+ei+'" style="color:#34d399">⬆️ all hit last time: +'+fmt(machStep(e.name)||2.5)+' kg</button>':''))
         + ((e.sets||[]).length>1?'<button data-act="del-set" data-ei="'+ei+'">remove set</button>':'')+'</div>';
     }
@@ -9646,9 +9646,11 @@ document.addEventListener('click',function(ev){
   }
   if(act==='stamp'){ c2.ex[ei][t.dataset.k==='t1'?'t1':'t0']=nowHM(); put('sessions',c2); return; }
   if(act==='ex-fail'){ var fe=c2.ex[ei]; if(fe&&fe.sets){ var on=fe.sets.some(function(x){ return x.fail; });
-    if(on) fe.sets.forEach(function(x){ delete x.fail; });
-    else { var ws=fe.sets.filter(function(x){ return !x.warm; }), dn=ws.filter(function(x){ return x.done; }), tg=dn.length?dn[dn.length-1]:ws[ws.length-1]; if(tg){ delete tg.drop; tg.fail=true; } }
-    put('sessions',c2); toast(on?'Not to failure':'💀 Marked: last set to failure'); } return; }
+    var ws=fe.sets.filter(function(x){ return !x.warm; }), nf=ws.filter(function(x){ return x.fail; }).length, msg;
+    if(!nf){ var dn=ws.filter(function(x){ return x.done; }), tg=dn.length?dn[dn.length-1]:ws[ws.length-1]; if(tg){ delete tg.drop; tg.fail=true; } msg='💀 Last set to failure · tap again for ALL sets'; }
+    else if(nf<ws.length){ ws.forEach(function(x){ delete x.drop; x.fail=true; }); msg='💀 All '+ws.length+' sets to failure · tap again to clear'; }
+    else { ws.forEach(function(x){ delete x.fail; }); msg='Not to failure'; }
+    put('sessions',c2); toast(msg); } return; }
   if(act==='set-warm'){ var ws=c2.ex[ei].sets[si]; if(ws){ var nx=ws.warm?'drop':ws.drop?'fail':ws.fail?'':'warm'; delete ws.warm; delete ws.drop; delete ws.fail; if(nx) ws[nx]=true; put('sessions',c2); toast({warm:'Warm-up set (doesn’t count for stats)',drop:'Drop set',fail:'Set to failure','':'Normal set'}[nx]); } return; }
   if(act==='plates'){ platesSheet(c2.ex[ei]); return; }
   if(act==='warmups'){ addWarmups(c2,ei); return; }
