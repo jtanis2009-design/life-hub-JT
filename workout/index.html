@@ -80,6 +80,7 @@
   .lookgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .lookgrid button{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--card2,#151821);border:1px solid var(--line);border-radius:14px;padding:10px 4px;color:inherit;font:inherit;cursor:pointer;min-width:0}
   .lookgrid button.on{border-color:var(--acc)}
+  @keyframes champglow{50%{box-shadow:0 0 0 3px #ffb000,0 0 26px 8px #ffb000}}
   .lookgrid button.lk{opacity:.55;cursor:default}
   .lookgrid b{font-size:12px}
   .lookgrid small{font-size:10px;color:var(--mut2);text-align:center;line-height:1.3}
@@ -5165,6 +5166,50 @@ function nextRankText(o){
   kg=Math.ceil(kg/st)*st;
   return RANKS[o.rank+1][0]+' 5 at about '+fmt(Math.round(need))+' kg 1-rep max, e.g. '+fmt(kg)+' kg × '+reps;
 }
+/* best rank you ever reached on any machine (for the ring) */
+function topRank(){ try{ var d=rankData().filter(function(o){ return o.how==='avg'; }); if(!d.length) return null; var t=d.slice().sort(function(a,b){ return b.score-a.score; })[0]; return t; }catch(e){ return null; } }
+function rankRing(){
+  if(S.profile.ring===false) return '';
+  var t=topRank(); if(!t) return '';
+  var c=RANKS[t.rank][1], glow=t.rank>=6;
+  return ' style="border-radius:50%;box-shadow:0 0 0 3px '+c+(glow?',0 0 16px 4px '+c:'')+';'+(t.rank>=8?'animation:champglow 2.4s ease-in-out infinite;':'')+'" title="'+esc(RANKS[t.rank][0]+' '+t.div+' · '+t.name)+'"';
+}
+/* rank-ups: compare with what we remembered; first time only remembers */
+var RANKUP_T=0;
+function checkRankUps(){
+  if(Date.now()-RANKUP_T<3000) return; RANKUP_T=Date.now();
+  var mem={}; try{ mem=JSON.parse(localStorage.getItem('wl_rankmem')||'{}'); }catch(e){}
+  var first=!mem._seen, ups=[];
+  rankData().forEach(function(o){ var k=o.key||o.id, lvl=o.rank*5+(5-o.div), old=mem[k];
+    if(old!=null&&lvl>old&&o.how==='avg') ups.push({o:o,tier:Math.floor(old/5)!==o.rank,from:old});
+    if(old==null||lvl>old) mem[k]=lvl; });
+  mem._seen=1; mem._ups=(mem._ups||0)+ups.length;
+  try{ localStorage.setItem('wl_rankmem',JSON.stringify(mem)); }catch(e){}
+  if(first||!ups.length) return;
+  var big=ups.filter(function(u){ return u.tier; })[0]||ups[0], o=big.o, fromT=Math.floor(big.from/5), fromD=5-(big.from%5);
+  if(navigator.vibrate) navigator.vibrate(big.tier?[100,60,100,60,300]:[80,60,120]);
+  prBurst((big.tier?'⬆️ '+RANKS[o.rank][0]+'! ':'⬆️ Rank up: ')+o.name, RANKS[fromT][0]+' '+fromD+' → '+RANKS[o.rank][0]+' '+o.div+(ups.length>1?' · +'+(ups.length-1)+' more':''));
+}
+/* showcase: 3 machines you choose to show off on You */
+function showcaseHTML(){
+  var d=rankData().filter(function(o){ return o.how==='avg'; }); if(!d.length) return '';
+  var pick=(S.profile.showcase||[]).map(function(k){ return d.filter(function(o){ return (o.key||o.id)===k; })[0]; }).filter(Boolean);
+  if(!pick.length) pick=d.slice().sort(function(a,b){ return b.score-a.score; }).slice(0,3);
+  return '<div class="card"><div class="card-h"><div style="flex:1;font-weight:800">🏆 Showcase</div><button class="lnk" data-act="showcase-edit">Choose</button></div><div class="card-b" style="display:grid;grid-template-columns:repeat('+pick.length+',1fr);gap:8px">'
+    + pick.map(function(o){ var c=RANKS[o.rank][1]; return '<div style="text-align:center;border:1px solid '+c+';border-radius:14px;padding:10px 6px;background:color-mix(in srgb,'+c+' 10%,transparent)"><div style="font-size:22px;font-weight:900;color:'+c+'">'+RANKS[o.rank][0].slice(0,4).toUpperCase()+' '+o.div+'</div><div style="font-size:12px;font-weight:700;margin-top:3px">'+esc(o.name)+'</div><div style="font-size:11px;color:var(--mut2)">'+fmt(Math.round(o.e1))+' kg max · top '+Math.max(.1,Math.round((100-o.pct)*10)/10)+'%</div></div>'; }).join('')
+    + '</div></div>';
+}
+function showcaseEdit(){
+  var d=rankData().filter(function(o){ return o.how==='avg'; }).sort(function(a,b){ return b.score-a.score; }), sel=(S.profile.showcase||[]).slice();
+  var bg=document.createElement('div'); bg.style.cssText='position:fixed;inset:0;z-index:9990;background:#0009;display:flex;align-items:flex-end;justify-content:center';
+  var draw=function(){ bg.innerHTML='<div style="background:var(--card,#16181f);width:100%;max-width:520px;max-height:80vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px;color:inherit"><div style="font-weight:800;font-size:17px;margin-bottom:4px">🏆 Pick up to 3 machines</div><div style="font-size:12px;opacity:.7;margin-bottom:10px">None picked = your 3 best.</div>'
+    + d.map(function(o){ var k=o.key||o.id, on=sel.indexOf(k)>=0; return '<button data-k="'+esc(k)+'" style="display:flex;width:100%;align-items:center;gap:10px;padding:10px;margin-bottom:6px;border-radius:12px;border:1px solid '+(on?'var(--acc)':'#2a2f3c')+';background:'+(on?'color-mix(in srgb,var(--acc) 14%,transparent)':'transparent')+';color:inherit;text-align:left"><b style="flex:1">'+esc(o.name)+'</b>'+rankBadge(o.rank,true,o.score)+'</button>'; }).join('')
+    + '<button id="scOk" style="margin-top:8px;width:100%;padding:13px;border-radius:14px;background:var(--acc);color:var(--acc-d);font-weight:800">Done</button></div>';
+    bg.querySelectorAll('[data-k]').forEach(function(b){ b.onclick=function(){ var k=b.dataset.k, i=sel.indexOf(k); if(i>=0) sel.splice(i,1); else { if(sel.length>=3) sel.shift(); sel.push(k); } draw(); }; });
+    bg.querySelector('#scOk').onclick=function(){ bg.remove(); saveProfile({showcase:sel}); };
+  };
+  bg.onclick=function(e){ if(e.target===bg) bg.remove(); }; draw(); document.body.appendChild(bg);
+}
 function rankStats(){
   var d=rankData();
   return {rankGold:d.filter(function(o){ return o.how==='avg'&&o.rank>=2; }).length,
@@ -5172,7 +5217,16 @@ function rankStats(){
           rankDiamond:d.filter(function(o){ return o.how==='avg'&&o.rank>=5; }).length,
           rankMaster:d.filter(function(o){ return o.how==='avg'&&o.rank>=6; }).length,
           rankChampion:d.filter(function(o){ return o.how==='avg'&&o.rank>=8; }).length,
-          rankSilver:d.filter(function(o){ return o.how==='avg'&&o.rank>=1; }).length};
+          rankSilver:d.filter(function(o){ return o.how==='avg'&&o.rank>=1; }).length,
+          rankEmerald:d.filter(function(o){ return o.how==='avg'&&o.rank>=4; }).length,
+          rankGM:d.filter(function(o){ return o.how==='avg'&&o.rank>=7; }).length,
+          allGold:(function(a){ return a.length>=4&&a.every(function(o){ return o.rank>=2; })?1:0; })(d.filter(function(o){ return o.how==='avg'; })),
+          allPlat:(function(a){ return a.length>=4&&a.every(function(o){ return o.rank>=3; })?1:0; })(d.filter(function(o){ return o.how==='avg'; })),
+          allDiamond:(function(a){ return a.length>=4&&a.every(function(o){ return o.rank>=5; })?1:0; })(d.filter(function(o){ return o.how==='avg'; })),
+          legsMaster:(function(){ try{ var mr=muscleRanks(); return ['quads','hams','glutes'].some(function(m){ return mr[m]>=6; })?1:0; }catch(e){ return 0; } })(),
+          armsDiamond:(function(){ try{ var mr=muscleRanks(); return ['biceps','triceps'].some(function(m){ return mr[m]>=5; })?1:0; }catch(e){ return 0; } })(),
+          gainsReps:(function(){ try{ return ((JSON.parse(localStorage.getItem('hub.owgains')||'{}').log)||[]).reduce(function(a,x){ return a+(+x.reps||0); },0); }catch(e){ return 0; } })(),
+          rankUps:(function(){ try{ return +(JSON.parse(localStorage.getItem('wl_rankmem')||'{}')._ups||0); }catch(e){ return 0; } })()};
 }
 function ranksBody(){
   var p=S.profile, bw=rankBW(), d=rankData(), h='';
@@ -5434,7 +5488,13 @@ var THEMES=[
  {id:'rose',name:'Rose',acc:'#ff9ec4',ink:'#2a0a17',need:{k:'foodDays',n:60}},
  {id:'ocean',name:'Ocean',acc:'#4f8bff',ink:'#04112b',need:{k:'cardioMin',n:600}},
  {id:'blood',name:'Blood',acc:'#e0242f',ink:'#1f0204',need:{k:'topSet',n:140}},
- {id:'toxic',name:'Toxic',acc:'#9dff3d',ink:'#0f1a02',need:{k:'hours',n:100}}
+ {id:'toxic',name:'Toxic',acc:'#9dff3d',ink:'#0f1a02',need:{k:'hours',n:100}},
+ {id:'tierplat',name:'Platinum tier',acc:'#56d0c3',ink:'#03191a',need:{k:'rankPlat',n:1}},
+ {id:'tierem',name:'Emerald tier',acc:'#2ecc71',ink:'#03190d',need:{k:'rankEmerald',n:1}},
+ {id:'tierdia',name:'Diamond tier',acc:'#8fb2ff',ink:'#050f2a',need:{k:'rankDiamond',n:1}},
+ {id:'tiermas',name:'Master tier',acc:'#c77dff',ink:'#1b0430',need:{k:'rankMaster',n:1}},
+ {id:'tiergm',name:'Grandmaster tier',acc:'#ff6b6b',ink:'#2a0404',need:{k:'rankGM',n:1}},
+ {id:'tierchamp',name:'Champion tier',acc:'#ffb000',ink:'#261a00',need:{k:'rankChampion',n:1}}
 ];
 var TITLES=[
  {id:'',name:'No title',need:null},
@@ -5465,7 +5525,20 @@ var TITLES=[
  {id:'t25',name:'Platinum',need:{k:'rankPlat',n:1}},
  {id:'t26',name:'Diamond',need:{k:'rankDiamond',n:1}},
  {id:'t27',name:'Master',need:{k:'rankMaster',n:1}},
- {id:'t28',name:'Champion',need:{k:'rankChampion',n:1}}
+ {id:'t28',name:'Champion',need:{k:'rankChampion',n:1}},
+ {id:'t29',name:'Emerald Lifter',need:{k:'rankEmerald',n:1}},
+ {id:'t30',name:'Iron Master',need:{k:'rankMaster',n:3}},
+ {id:'t31',name:'Grandmaster of Gains',need:{k:'rankGM',n:1}},
+ {id:'t32',name:'The Champion',need:{k:'rankChampion',n:3}},
+ {id:'t33',name:'Solid Gold',need:{k:'allGold',n:1}},
+ {id:'t34',name:'Platinum Physique',need:{k:'allPlat',n:1}},
+ {id:'t35',name:'Diamond Body',need:{k:'allDiamond',n:1}},
+ {id:'t36',name:'Leg Day Legend',need:{k:'legsMaster',n:1}},
+ {id:'t37',name:'Diamond Arms',need:{k:'armsDiamond',n:1}},
+ {id:'t38',name:'Climber',need:{k:'rankUps',n:10}},
+ {id:'t39',name:'Unstoppable Climb',need:{k:'rankUps',n:50}},
+ {id:'t40',name:'Death Tax Collector',need:{k:'gainsReps',n:1000}},
+ {id:'t41',name:'Forearms of Steel',need:{k:'gainsReps',n:5000}}
 ];
 function applyTheme(){
   var ms=milestones();
@@ -5664,7 +5737,7 @@ var NEED_LABEL={sessions:'workouts logged',streak:'weeks in a row',onTarget:'wee
   weighIns:'weigh-ins',checkins:'weekly check-ins',prs:'PRs set',earlyBird:'workouts started before 9:00',
   nightOwl:'workouts started after 20:00',hours:'hours trained',cardioMin:'minutes of cardio',months:'months with a workout',
   waterDays:'days you hit your water goal',measures:'measurement days',meals:'meals logged',volume:'kg lifted in total',
-  rankSilver:'machines at Silver or higher',rankGold:'machines at Gold or higher',rankPlat:'machines at Platinum or higher',rankDiamond:'machines at Diamond or higher',rankMaster:'machines at Master or higher',rankChampion:'machines at Champion'};
+  rankSilver:'machines at Silver or higher',rankGold:'machines at Gold or higher',rankPlat:'machines at Platinum or higher',rankDiamond:'machines at Diamond or higher',rankMaster:'machines at Master or higher',rankChampion:'machines at Champion',rankEmerald:'machines at Emerald or higher',rankGM:'machines at Grandmaster or higher',allGold:'all machines at Gold+ (4 or more)',allPlat:'all machines at Platinum+ (4 or more)',allDiamond:'all machines at Diamond+ (4 or more)',legsMaster:'a leg muscle at Master',armsDiamond:'biceps or triceps at Diamond',rankUps:'rank-ups (tier or division)',gainsReps:'Gamer Gains reps paid off (Overwatch)'};
 function unlocked(c,ms){ return !c.need || (ms[c.need.k]||0)>=c.need.n; }
 function unlockList(ms){
   var L=[];
@@ -5745,7 +5818,7 @@ function viewYouInner(){
 
   /* identity, always visible */
   h+='<div class="card"><div class="card-b" style="padding-top:17px;display:flex;align-items:center;gap:14px">'
-    + '<div class="avwrap" data-act="av-open">'+avatarHTML(64)+'<span class="cam">✎</span></div>'
+    + '<div class="avwrap" data-act="av-open"'+rankRing()+'>'+avatarHTML(64)+'<span class="cam">✎</span></div>'
     + '<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:800;letter-spacing:-.02em">'
     + esc(S.profile.name||'Your profile')+'</div>'
     + (ti?'<div style="font-size:12.5px;font-weight:700;color:var(--acc)">'+esc(ti)+'</div>':'')
@@ -5807,7 +5880,8 @@ function viewYouInner(){
     return b;
   });
 
-  h+=panel('look','Appearance','theme, colour and title',function(){
+  try{ h+=showcaseHTML(); }catch(e){}
+  h+=panel('look','Appearance','theme, colour, title and rank ring',function(){
     var b='<div style="font-size:12px;color:var(--mut2);margin:0 0 6px">Theme</div><div class="chips" style="margin:0 0 12px">'
       + BASES.map(function(x){ return '<button class="'+((S.profile.base||'dark')===x[0]?'on':'')+'" data-act="pick-base" data-v="'+x[0]+'">'+esc(x[1])+'</button>'; }).join('')+'</div>'
       + '<div style="font-size:12px;color:var(--mut2);margin:0 0 6px">Colour</div><div class="swatch">';
@@ -5817,7 +5891,8 @@ function viewYouInner(){
         + 'style="background:'+th.acc+'"'+(ok?' data-act="pick-theme" data-t="'+th.id+'"':' data-act="lock-info" data-k="'+th.need.k+'" data-n="'+th.need.n+'"')+'>'
         + (ok?'':'<i>🔒</i>')+'</button>';
     });
-    b+='</div><div class="hint">Locked colours open up as you train.</div>'
+    b+='</div><div class="hint">Locked colours open up as you train. Tier colours open up when a machine reaches that tier.</div>'
+      + '<div class="chips" style="margin:10px 0 0"><button class="'+(S.profile.ring===false?'':'on')+'" data-act="ring-tog">'+(S.profile.ring===false?'Rank ring: off':'Rank ring: on')+'</button></div>'
       + '<div class="fld" style="margin-top:14px"><label>Title</label></div><div class="chips" style="margin-top:6px">';
     TITLES.forEach(function(x){
       var ok=unlocked(x,ms);
@@ -7016,11 +7091,12 @@ function cardFooter(c,img,cy){
     x.drawImage(img.el,cx-iw*sc/2,cy-ih*sc/2,iw*sc,ih*sc);
   }
   x.restore();
-  x.strokeStyle=c.acc; x.lineWidth=5; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.stroke();
+  var tr0=null; try{ tr0=topRank(); }catch(e){}
+  x.strokeStyle=tr0?RANKS[tr0.rank][1]:c.acc; x.lineWidth=tr0&&tr0.rank>=6?8:5; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.stroke();
   x.textBaseline='middle'; x.fillStyle='#ffffff'; x.font='800 40px '+CARD_FONT;
   x.fillText(coachName(),cx+r+30,cy-22);
   x.fillStyle='#8b93a7'; x.font='500 30px '+CARD_FONT;
-  x.fillText(coachName()+(S.profile.name?' · '+String(S.profile.name):''),cx+r+30,cy+24);
+  x.fillText((S.profile.name?String(S.profile.name):'')+(tr0?(S.profile.name?' · ':'')+RANKS[tr0.rank][0]+' '+tr0.div:''),cx+r+30,cy+24);
   x.textAlign='right'; x.fillStyle=c.acc; x.font='900 34px '+CARD_FONT; x.fillText('WORKOUT LOG',c.W-72,cy);
   x.textAlign='left';
 }
@@ -8876,7 +8952,7 @@ window.addEventListener('error',function(e){ showCrash(e.message+' @'+(e.lineno|
 window.addEventListener('unhandledrejection',function(e){ var r=e.reason; if(r&&r.name==='AbortError') return; });
 function showCrash(m){ try{ var b=document.getElementById('crashbar'); if(!b){ b=document.createElement('div'); b.id='crashbar'; b.style.cssText='position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#5c1a1a;color:#fff;font:12px/1.4 monospace;padding:10px 12px;border-radius:12px;white-space:pre-wrap'; document.body.appendChild(b); b.onclick=function(){ b.remove(); }; }
   b.textContent='⚠️ Workout error (screenshot this for Claude, tap to close):\n'+String(m).slice(0,400); }catch(x){} }
-function render(){ try{ return render0(); }catch(e){ showCrash((e&&e.message)+'\n'+String(e&&e.stack||'').split('\n').slice(0,3).join('\n')); } }
+function render(){ try{ var r=render0(); if(S.ready) setTimeout(function(){ try{ checkRankUps(); }catch(x){} },700); return r; }catch(e){ showCrash((e&&e.message)+'\n'+String(e&&e.stack||'').split('\n').slice(0,3).join('\n')); } }
 function render0(){
   if(QUIET){ DIRTY=true; return; }          /* state is saved; the screen catches up on blur */
   DIRTY=false;
@@ -9145,6 +9221,8 @@ document.addEventListener('click',function(ev){
   if(act==='cstrip'){ S.coachPick=!S.coachPick; render(); return; }
   if(act==='pick-theme'){ saveProfile({theme:t.dataset.t}); applyTheme(); return; }
   if(act==='pick-title'){ saveProfile({title:t.dataset.t}); return; }
+  if(act==='showcase-edit'){ showcaseEdit(); return; }
+  if(act==='ring-tog'){ saveProfile({ring:S.profile.ring===false}); return; }
   if(act==='new-char'){ S.charEdit={name:'',tag:'',voice:'',img:''}; S.view='you'; render(); return; }
   if(act==='edit-char'){ var ec=byId('chars',t.dataset.c); if(ec){ S.charEdit=Object.assign({},ec); S.view='you'; render(); } return; }
   if(act==='char-cancel'){ S.charEdit=null; render(); return; }
