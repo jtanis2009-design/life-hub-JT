@@ -1908,6 +1908,26 @@ function prevSession(dayId,notId){
   for(var i=0;i<f.length;i++){ if(f[i].dayId===dayId&&f[i].id!==notId) return f[i]; }
   return null;
 }
+/* ⭐ workout score out of 10: the app works it out from your own numbers, so it is fair and the same every time */
+function sessionScore(ses){
+  var c=counts(ses), v=volume(ses), prev=prevSession(ses.dayId,ses.id), parts=[];
+  var comp=c.total?c.done/c.total:0; parts.push(['Completed',Math.round(comp*4*10)/10,4,c.done+' of '+c.total+' planned sets/blocks done']);
+  var pv=prev?volume(prev):0, pr=0, ptxt='first time doing this day, so full marks';
+  if(pv){ var d=(v-pv)/pv; pr=d>=0.03?2:d>=-0.03?1.5:d>=-0.1?1:0.5; ptxt=(d>=0?'+':'')+Math.round(d*100)+'% load vs last time'; } else pr=2;
+  try{ var bs=bodyState(); if(pv&&bs&&bs.ready&&bs.phase==='cutting'&&pr<1.5){ pr=1.5; ptxt+=' (but you are cutting, so holding is fine)'; } }catch(e){}
+  parts.push(['Progress',pr,2,ptxt]);
+  var nPR=Object.keys(sessionPRs(ses)).length; parts.push(['Records',Math.min(1.5,nPR*0.75),1.5,nPR?nPR+' new PR'+(nPR>1?'s':''):'no PR this time']);
+  var hard=0, work=0; (ses.ex||[]).forEach(function(e){ (e.sets||[]).forEach(function(x){ if(!x.done||x.warm) return; work++; var r=String(x.rir==null?'':x.rir).trim(), top=topRep((e.target&&e.target.reps)||''); if(x.fail||x.drop||(r!==''?num(x.rir)<=2:(top>0&&num(x.reps)>=top))) hard++; }); });
+  var eff=work?Math.min(1,hard/work/0.6):0; parts.push(['Effort',Math.round(eff*1.5*10)/10,1.5,hard+' of '+work+' sets close to failure']);
+  var mins=((ses.finishedAt||Date.now())-ses.startedAt)/60000, pace=mins<20&&c.done>3?0.5:mins>120?0.5:1; parts.push(['Pace',pace,1,Math.round(mins)+' min'+(mins>120?' (long; rest less between sets)':mins<20&&c.done>3?' (very fast; rest enough to lift heavy)':'')]);
+  var tot=Math.round(parts.reduce(function(a,p){ return a+p[1]; },0)*10)/10;
+  return {score:Math.max(1,Math.min(10,tot)),parts:parts};
+}
+function scoreHtml(ses){
+  var sc=sessionScore(ses), col=sc.score>=8?'var(--acc)':sc.score>=6?'#e8b04a':'#ff6b6b', word=sc.score>=9?'Outstanding':sc.score>=8?'Great session':sc.score>=6.5?'Solid':sc.score>=5?'OK':'Tough day';
+  return '<div style="display:flex;align-items:center;gap:14px;margin:0 0 12px"><div style="font-size:42px;font-weight:900;color:'+col+';line-height:1">'+fmt(sc.score)+'<span style="font-size:18px;color:var(--mut2)">/10</span></div><div style="font-weight:800">'+word+'</div></div>'
+    + '<div style="display:grid;gap:5px;margin-bottom:12px">'+sc.parts.map(function(p){ return '<div style="font-size:12px"><div style="display:flex;justify-content:space-between"><b>'+p[0]+'</b><span>'+fmt(p[1])+' / '+p[2]+'</span></div><div style="height:6px;background:#232838;border-radius:6px;overflow:hidden;margin:3px 0"><i style="display:block;height:100%;width:'+(p[1]/p[2]*100)+'%;background:'+col+'"></i></div><div style="color:var(--mut2)">'+esc(p[3])+'</div></div>'; }).join('')+'</div>';
+}
 function statsBlock(ses){
   var c=counts(ses),v=volume(ses),prev=prevSession(ses.dayId,ses.id);
   var hard=0;
@@ -1970,13 +1990,17 @@ function buildPrompt(ses){
   }
   L.push(''); L.push("LIFTER'S COMMENTS: "+(ses.notes?('"'+ses.notes+'"'):'(none written)'));
   L.push('');
+  try{ var sc=sessionScore(ses); L.push('APP SCORE: '+sc.score+'/10 ('+sc.parts.map(function(p){ return p[0]+' '+p[1]+'/'+p[2]+': '+p[3]; }).join('; ')+'). Use this exact score; do not make up another.'); L.push(''); }catch(e){}
   L.push('Write the review in markdown with exactly these headings:');
+  L.push('## Score — start with the score as "X/10", then 2-3 sentences explaining in plain words why it is that number and what would have made it higher.');
   L.push('## Verdict — 2-3 sentences on the session overall.');
   L.push('## What stood out — 2-4 bullets citing their actual numbers.');
   L.push('## Watch out — 1-3 bullets on form, fatigue or skipped work. Omit the heading if there is nothing real to say.');
+  L.push('## Exercise by exercise — one short bullet per exercise: what you did, how it compares to last time, and what it means.');
   L.push('## Next time — 2-3 bullets with concrete weight or rep targets.');
+  L.push('## Recovery — 1-2 bullets: food/protein, sleep and when to train these muscles again.');
   L.push('If per-exercise times are given, comment briefly on pacing: which exercise ran long, and whether transitions dragged.');
-  L.push('Under 260 words. Address them as "you". Use only the data above — never invent lifts, numbers or injuries.');
+  L.push('Under 450 words. Plain, easy words (the reader is 17). Address them as "you". Use only the data above — never invent lifts, numbers or injuries.');
   return L.join('\n');
 }
 function mdToHtml(md){
@@ -8884,7 +8908,7 @@ function reviewView(ses){
   var h='<div class="card"><div class="card-h" style="padding-bottom:4px">'
     + '<div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:800">'+esc(ses.dayName||'Workout')+'</div>'
     + '<div style="font-size:12px;color:var(--mut2)">'+esc(stampLabel(ses.finishedAt||Date.now()))+', logged</div></div>'
-    + '<span class="chip a">review</span></div><div class="card-b">'+statsBlock(ses)+'<div style="margin:8px 0"><button class="btn g" data-act="again" data-id="'+esc(ses.id)+'">↻ Do this workout again today</button></div>';
+    + '<span class="chip a">review</span></div><div class="card-b">'+scoreHtml(ses)+statsBlock(ses)+'<div style="margin:8px 0"><button class="btn g" data-act="again" data-id="'+esc(ses.id)+'">↻ Do this workout again today</button></div>';
   if(ses.notes) h+='<p class="quote">'+esc(ses.notes)+'</p>';
   if(!S.reviewing&&S.reviewNote) h+='<div class="banner" style="margin-bottom:12px">'+esc(S.reviewNote)+'</div>';
   h+='<div class="rv" id="rvbody">'

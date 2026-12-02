@@ -28,3 +28,9 @@
 ## Later
 - Bank sync (Enable Banking) after turning 18
 - Register a free Google developer account before Android's 2027 sideloading rules
+
+## Garmin Forerunner 70 (WIP, wacht op het horloge)
+- Hartslag en calorieën per workout uit Garmin Connect / Health Connect
+- Slaap en stappen van het horloge in Sleep en Today
+- Hartslag meenemen in het workout-cijfer (/10) en de review van Radiant
+- Body Battery / herstel gebruiken voor de readiness en deload-tip
