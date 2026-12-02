@@ -1551,6 +1551,7 @@ function suggest(name,planKg,planReps,planSets,st){
   var enough=last.sets.length>=(num(planSets)||last.sets.length);
   var allTop=top>0&&last.sets.every(function(s){ return s.reps>=top; })&&enough;
   var hit=last.sets.map(function(s){ return fmt(s.reps); }).join(',');
+  var lb=exLib(name); if(lb&&lb.load==='time'&&!maxKg){ var bestS=Math.max.apply(null,last.sets.map(function(s){ return s.reps; })); return {kg:0,why:'Last time '+last.sets.map(function(s){ return fmt(s.reps)+' s'; }).join(', ')+' — try to hold longer than '+fmt(bestS)+' s'}; }
   var bs=null; try{ bs=bodyState(); }catch(e){}
   var cut=bs&&bs.ready&&bs.phase==='cutting', fastCut=cut&&bs.pct<=-0.75;
   if(allTop&&fastCut){
@@ -8844,7 +8845,7 @@ function liveView(ses){
     var mOpen=S.liveMenu===ei, pi=ssPartner(ses,ei);
     if(e.ss&&e.ss[1]==='1'&&pi!=null) h+='<div class="ssbar">Superset '+e.ss[0]+': alternate one set of each, rest after the second</div>';
     h+='<div class="ses-ex'+(e.ss&&pi!=null?' ss':'')+'"><div class="ses-ex-h"><span class="nm">'+(e.ss&&pi!=null?'<em class="sstag">'+e.ss+'</em>':(ei+1)+'. ')+esc(e.name||'Exercise')+(lprs[e.id]?prChip():'')+'</span>'
-      + '<span class="tg">'+esc(isTimed(e)&&e.kind!=='protocol'?(e.target&&e.target.sets||'?')+' × '+((e.target&&e.target.reps)||'?')+' s':target(e))+'</span>'
+      + '<span class="tg">'+esc(isTimed(e)&&e.kind!=='protocol'?(e.target&&e.target.sets||'?')+' × '+String((e.target&&e.target.reps)||'?').replace(/\s*(s|sec|secs|seconds)\b\.?$/i,'')+' s':target(e))+'</span>'
       + '<button class="lchg'+(mOpen?' on':'')+'" data-act="lv-menu" data-ei="'+ei+'">'+(mOpen?'Close':'Change')+'</button></div>';
     if(mOpen) h+=liveMenuHTML(ses,ei);
     if(S.liveMenu==='add'+(ei+1)) h+=liveAddHTML(ses,ei+1);
@@ -8859,7 +8860,7 @@ function liveView(ses){
       + '<div class="tcell"><label>End</label><input type="time" data-fkey="t1'+ei+'" data-in="ex-t1" data-ei="'+ei+'" value="'+esc(e.t1||'')+'">'
       + '<button data-act="stamp" data-ei="'+ei+'" data-k="t1">now</button></div>'
       + '<div class="tdur">'+(em!=null?em+' min':'')+'</div></div>';
-    if(!ei&&e.kind!=='protocol') h+='<div class="hint" style="margin:0 0 9px">'
+    if(!ei&&e.kind!=='protocol'&&!isTimed(e)) h+='<div class="hint" style="margin:0 0 9px">'
       + 'RIR is reps you had left. Leave it blank if you did not judge it.</div>';
     if(e.kind==='protocol'){
       (e.segs||[]).forEach(function(s,si){
@@ -8879,9 +8880,9 @@ function liveView(ses){
     } else {
       (e.sets||[]).forEach(function(st,si){
         h+='<div class="srow'+(st.done?' done':'')+(st.warm?' warm':'')+(st.drop?' drop':'')+(st.fail?' fail':'')+'"><button class="snum" data-act="set-warm" data-ei="'+ei+'" data-si="'+si+'" title="Tap to change the set type: warm-up, drop set, to failure">'+(st.warm?'W':st.drop?'D':st.fail?'F':(si+1))+'</button>'
-          + '<div class="unit"><input data-fkey="sk'+ei+'_'+si+'" data-in="set-kg" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="decimal" value="'+esc(st.kg)+'"><span>kg</span></div>'
-          + '<div class="unit"><input data-fkey="sr'+ei+'_'+si+'" data-in="set-reps" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="numeric" value="'+esc(st.reps)+'"><span>'+(isTimed(e)?'sec':'reps')+'</span></div>'
-          + '<div class="unit"><input data-fkey="si'+ei+'_'+si+'" data-in="set-rir" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="numeric" value="'+esc(st.rir==null?'':st.rir)+'" placeholder="'+(st.fail?'0':'–')+'">'+(isTimed(e)?'<span>rir</span>':'<button class="fbtn'+(st.fail?' on':'')+'" data-act="set-fail" data-ei="'+ei+'" data-si="'+si+'" aria-label="To failure" title="Tap: this set went to failure">💀</button>')+'</div>'
+          + (isTimed(e)&&!num(st.kg)?'':'<div class="unit"><input data-fkey="sk'+ei+'_'+si+'" data-in="set-kg" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="decimal" value="'+esc(st.kg)+'"><span>kg</span></div>')
+          + '<div class="unit"'+(isTimed(e)?' style="grid-column:span '+(num(st.kg)?2:3)+'"':'')+'><input data-fkey="sr'+ei+'_'+si+'" data-in="set-reps" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="numeric" value="'+esc(st.reps)+'"><span>'+(isTimed(e)?'sec':'reps')+'</span></div>'
+          + (isTimed(e)?'':'<div class="unit"><input data-fkey="si'+ei+'_'+si+'" data-in="set-rir" data-ei="'+ei+'" data-si="'+si+'" type="text" inputmode="numeric" value="'+esc(st.rir==null?'':st.rir)+'" placeholder="'+(st.fail?'0':'–')+'">'+(isTimed(e)?'<span>rir</span>':'<button class="fbtn'+(st.fail?' on':'')+'" data-act="set-fail" data-ei="'+ei+'" data-si="'+si+'" aria-label="To failure" title="Tap: this set went to failure">💀</button>')+'</div>')
           + '<button class="chk'+(st.done?' on':'')+'" data-act="tick" data-ei="'+ei+'" data-si="'+si+'">'+(st.done?'✓':'')+'</button></div>';
       });
       h+=vsLast(e);
