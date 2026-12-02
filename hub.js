@@ -17,6 +17,19 @@
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
   function hash(pin, salt) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin)).then(hex); }
 
+  /* red error bar on every page (Workout has its own): shows what broke so you can screenshot it */
+  if (!/\/workout\//.test(location.pathname)) {
+    var errShow = function (m) {
+      if (!m || /ResizeObserver|Script error/i.test(m)) return;
+      var go = function () { var b = document.getElementById('hubErr');
+        if (!b) { b = document.createElement('div'); b.id = 'hubErr'; b.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#5c1a1a;color:#fff;font:12px/1.4 monospace;padding:10px 12px;border-radius:12px;white-space:pre-wrap;max-height:40vh;overflow:auto'; b.onclick = function () { b.remove(); }; document.body.appendChild(b); }
+        b.textContent = '⚠ Something broke here (tap to close, screenshot it for Claude):\n' + String(m).slice(0, 400); };
+      if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+    };
+    window.addEventListener('error', function (e) { errShow(e.message + (e.filename ? ' @ ' + e.filename.split('/').slice(-2).join('/') + ':' + e.lineno : '')); });
+    window.addEventListener('unhandledrejection', function (e) { var r = e.reason; if (r && (r.name === 'AbortError' || /fetch|network|Load failed/i.test(r.message || ''))) return; errShow('Promise: ' + (r && r.message || r)); });
+  }
+
   function lockCfg() { return lsGet(LOCK_KEY, null); }
   function needsLock() {
     var c = lockCfg(); if (!c || !c.hash) return false;
@@ -110,6 +123,7 @@
     ['countdown', 'Countdowns', 'countdowns/', '#ffcf5c', '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>'],
     ['music', 'Music', 'music/', '#1ed760', '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'],
     ['work', 'Work', 'work/', '#f2c94c', '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17"/>'],
+    ['chess', 'Chess', 'chess/', '#c9b37e', '<path d="M12 3a2.5 2.5 0 0 1 1.6 4.4L15 12H9l1.4-4.6A2.5 2.5 0 0 1 12 3z"/><path d="M9 12l-1 5h8l-1-5M6 21h12l-1-4H7z"/>'],
     ['focus', 'Focus', 'focus/', '#ff7a59', '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>'],
     ['news', 'News', 'news/', '#56ccf2', '<path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2M7.5 9h6M7.5 12.5h6M7.5 16h4"/>'],
     ['review', 'Week review', 'review/', '#8b7cff', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],

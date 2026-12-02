@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess · Life Hub</title>
+<meta name="theme-color" content="#0d0f14">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; max-width: 480px; aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; touch-action: manipulation; user-select: none; }
+  .sq { position: relative; min-height: 0; overflow: hidden; display: grid; place-items: center; font-size: min(8.5vw, 42px); line-height: 1; cursor: pointer; }
+  .sq.l { background: #e9dcc3; } .sq.d { background: #a9805f; }
+  .sq .pc { filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+  .sq .pc.w { color: #fff; -webkit-text-stroke: 1.2px #222; } .sq .pc.b { color: #1b1b1b; }
+  .sq.sel { box-shadow: inset 0 0 0 4px #ffcf5c; }
+  .sq.last { background-image: linear-gradient(rgba(255,207,92,.35), rgba(255,207,92,.35)); }
+  .sq.chk { background-image: radial-gradient(circle, rgba(255,60,60,.85) 20%, transparent 75%); }
+  .sq.hintf, .sq.hintt { box-shadow: inset 0 0 0 4px #3ecf9a; }
+  .sq .dot { position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(20,20,20,.3); }
+  .sq .ring { position: absolute; inset: 6%; border-radius: 50%; border: 4px solid rgba(220,40,40,.6); }
+  .sq .co { position: absolute; font-size: 9px; font-weight: 700; color: rgba(0,0,0,.45); }
+  .sq .co.f { right: 3px; bottom: 1px; } .sq .co.r { left: 3px; top: 1px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .bar .btn { flex: 1; min-width: 70px; }
+  .msg { min-height: 44px; padding: 10px 12px; border-radius: 12px; background: var(--card); margin: 10px 0; font-size: 14px; line-height: 1.45; }
+  .lv { display: flex; gap: 6px; } .lv button { flex: 1; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); font-size: 12px; font-weight: 700; }
+  .lv button[aria-pressed="true"] { background: var(--c); color: #0d0f14; border-color: var(--c); }
+  .moves { font-size: 13px; line-height: 1.7; color: var(--muted); max-height: 90px; overflow: auto; }
+  .lesson { border-top: 1px solid var(--line); padding: 10px 0; } .lesson:first-child { border-top: 0; }
+  .lesson b { font-size: 15px; } .lesson .big { font-size: 28px; margin-right: 6px; vertical-align: middle; }
+  .promo { display: flex; gap: 8px; justify-content: center; } .promo button { font-size: 40px; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--line); }
+</style>
+</head>
+<body style="--c:#c9b37e">
+<div class="wrap" id="app"></div>
+<script src="../lib/kit.js"></script>
+<script src="engine.js"></script>
+<script>
+const C = window.Chess, { esc } = K, qa = s => [...document.querySelectorAll(s)];
+const GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+const NAME = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
+const HOW = {
+  P: 'Moves 1 square straight forward (2 on its very first move). It captures diagonally forward. Reach the other side and it becomes a queen.',
+  N: 'Jumps in an L: 2 squares one way, then 1 to the side. The only piece that can jump over others.',
+  B: 'Slides any distance diagonally. Each bishop stays on its own colour forever.',
+  R: 'Slides any distance straight: up, down, left or right.',
+  Q: 'The strongest piece: slides any distance straight OR diagonally (rook + bishop together).',
+  K: 'Moves 1 square in any direction. Never put it where it can be captured. Protect it!'
+};
+const VALUE = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
+const TIPS = [
+  'Opening tip: move your middle pawns (e2–e4 or d2–d4) first, then bring out knights and bishops.',
+  'Castle early: it moves your king to safety and your rook into play. Tap the king, then the square 2 to the side.',
+  'Before every move ask: “What is my opponent threatening?”',
+  'Don’t move the same piece twice in the opening; get all your pieces out.',
+  'A piece that is attacked and not defended is “hanging”. Check yours before you move!',
+  'Check = the king is attacked. Checkmate = attacked and no way out. That wins the game.',
+  'Knights on the edge are weak (“a knight on the rim is dim”). Keep them near the middle.',
+  'Trade pieces when you are ahead in material; avoid trades when you are behind.'
+];
+const LEVELS = ['Beginner', 'Easy', 'Medium', 'Hard'];
+let save = K.get('chess', null) || {}, st, sel = -1, legal = [], hint = null, msg = '', promo = null, thinking = false, tab = 'play';
+const cfg = Object.assign({ level: 0, side: 'w', help: true, wins: [0, 0, 0, 0], losses: [0, 0, 0, 0], draws: 0 }, save.cfg || {});
+function load() {
+  try { st = C.fromFen(save.fen || C.START); st.hist = save.hist || []; } catch (e) { st = C.fromFen(C.START); }
+  save.log = save.log || []; save.undo = save.undo || [];
+}
+function persist() { save.fen = C.fen(st); save.hist = st.hist; save.cfg = cfg; K.put('chess', save); }
+function newGame(side) {
+  cfg.side = side || cfg.side; st = C.fromFen(C.START); save.log = []; save.undo = []; save.last = null; save.over = false;
+  sel = -1; legal = []; hint = null; msg = cfg.side === 'w' ? 'You are white, you move first. Tap a piece to see where it can go.' : 'You are black. The computer moves first.';
+  persist(); render(); if (st.turn !== cfg.side) aiMove();
+}
+const myTurn = () => st.turn === cfg.side && !save.over;
+function material(side) { return st.board.filter(p => p && C.color(p) === side).reduce((a, p) => a + (VALUE[p.toUpperCase()] || 0), 0); }
+function hanging() { /* your pieces that can be taken for free (or by a cheaper piece) */
+  const opp = Object.assign({}, st, { turn: st.turn === 'w' ? 'b' : 'w', ep: -1 }); const out = [];
+  for (const m of C.moves(opp)) if (m.cap && C.color(m.cap) === cfg.side && m.cap.toUpperCase() !== 'K') {
+    const v = VALUE[m.cap.toUpperCase()], a = VALUE[m.piece.toUpperCase()] || 0;
+    const after = C.make(opp, m), defended = C.moves(after).some(x => x.to === m.to);
+    if ((!defended || a < v) && !out.includes(m.to)) out.push(m.to);
+  }
+  return out;
+}
+function endText(s) {
+  const st2 = C.status(st);
+  if (st2 === 'mate') return st.turn === cfg.side ? 'Checkmate. The computer wins this one. Tap “Undo” to see what went wrong.' : '🏆 Checkmate! You win!';
+  return { stalemate: 'Stalemate: no legal moves but not in check. It’s a draw.', fifty: 'Draw: 50 moves without a capture or pawn move.', repetition: 'Draw: same position three times.', material: 'Draw: not enough pieces left to checkmate.' }[st2] || '';
+}
+function finishIfOver() {
+  const s = C.status(st); if (['play', 'check'].includes(s)) return false;
+  if (!save.over) { save.over = true; if (s === 'mate') { if (st.turn === cfg.side) cfg.losses[cfg.level]++; else cfg.wins[cfg.level]++; } else cfg.draws++; }
+  msg = endText(); persist(); return true;
+}
+function play(m) {
+  save.undo.push({ fen: C.fen(st), hist: st.hist, log: save.log.length, last: save.last });
+  const name = C.san(st, m); save.log.push(name); st = C.make(st, m); save.last = [m.from, m.to]; sel = -1; legal = []; hint = null;
+  persist(); return name;
+}
+function explain(m, who) {
+  const t = NAME[m.piece.toUpperCase()]; let s = `${who} ${t.toLowerCase()} ${C.sq(m.from)} → ${C.sq(m.to)}`;
+  if (m.castle) s = `${who} castled (king to safety)`; if (m.cap) s += `, taking a ${NAME[m.cap.toUpperCase()].toLowerCase()}`;
+  if (m.promo) s += ' and became a queen'; return s + '.';
+}
+function aiMove() {
+  if (save.over || st.turn === cfg.side) return; thinking = true; render();
+  setTimeout(() => {
+    const m = C.best(st, cfg.level); if (!m) { finishIfOver(); thinking = false; render(); return; }
+    play(m); thinking = false;
+    if (!finishIfOver()) {
+      msg = explain(m, 'Computer:');
+      if (C.inCheck(st, st.turn)) msg += ' ⚠️ You are in check: you must protect your king.';
+      else if (cfg.help) { const h = hanging(); if (h.length) msg += ` ⚠️ Careful: your ${h.map(i => NAME[st.board[i].toUpperCase()].toLowerCase() + ' on ' + C.sq(i)).join(', ')} can be taken.`; else if (save.log.length < 12) msg += ' ' + TIPS[Math.floor(save.log.length / 2) % TIPS.length]; }
+    }
+    render();
+  }, 250);
+}
+function tap(i) {
+  if (!myTurn() || thinking) return;
+  const p = st.board[i];
+  if (sel >= 0) {
+    const ms = legal.filter(m => m.to === i);
+    if (ms.length) {
+      if (ms.some(m => m.promo)) { promo = ms; render(); return; }
+      const m = ms[0], before = C.evaluate(st); play(m);
+      if (!finishIfOver()) { msg = explain(m, 'You:'); if (cfg.help) { const h = hanging(); if (h.length) msg += ` Hmm, your ${NAME[st.board[h[0]].toUpperCase()].toLowerCase()} on ${C.sq(h[0])} can now be taken.`; } }
+      render(); aiMove(); return;
+    }
+  }
+  if (p && C.color(p) === cfg.side) {
+    sel = i; legal = C.moves(st).filter(m => m.from === i); hint = null;
+    const t = p.toUpperCase(); msg = `<b>${NAME[t]}</b>: ${HOW[t]}` + (legal.length ? '' : ' <i>(It can’t move right now.)</i>');
+  } else { sel = -1; legal = []; }
+  render();
+}
+function doPromo(q) { const m = promo.find(x => x.promo.toUpperCase() === q); promo = null; play(m); if (!finishIfOver()) msg = 'Your pawn became a ' + NAME[q].toLowerCase() + '!'; render(); aiMove(); }
+function undo() {
+  if (thinking || !save.undo.length) return; let u;
+  do { u = save.undo.pop(); } while (save.undo.length && C.fromFen(u.fen).turn !== cfg.side);
+  st = C.fromFen(u.fen); st.hist = u.hist; save.log.length = u.log; save.last = u.last; save.over = false;
+  sel = -1; legal = []; hint = null; msg = 'Move taken back. Try something else!'; persist(); render();
+}
+function giveHint() {
+  if (!myTurn()) return; const m = C.best(st, 3); if (!m) return; hint = m; sel = -1; legal = [];
+  msg = `💡 Hint: move your <b>${NAME[m.piece.toUpperCase()].toLowerCase()}</b> from ${C.sq(m.from)} to ${C.sq(m.to)}` + (m.cap ? ` to take a ${NAME[m.cap.toUpperCase()].toLowerCase()}` : '') + '.';
+  render();
+}
+function boardHtml() {
+  const order = [...Array(64).keys()]; if (cfg.side === 'b') order.reverse();
+  const chk = C.inCheck(st, st.turn) ? st.board.indexOf(st.turn === 'w' ? 'K' : 'k') : -1;
+  return '<div class="board">' + order.map((i, n) => {
+    const r = Math.floor(i / 8), c = i % 8, p = st.board[i], cls = ['sq', (r + c) % 2 ? 'd' : 'l'];
+    if (i === sel) cls.push('sel'); if (save.last && save.last.includes(i)) cls.push('last'); if (i === chk) cls.push('chk');
+    if (hint && (i === hint.from || i === hint.to)) cls.push('hintf');
+    const tgt = legal.some(m => m.to === i);
+    let inner = p ? `<span class="pc ${C.color(p)}">${GLYPH[p.toUpperCase()]}</span>` : '';
+    if (tgt) inner += p || legal.some(m => m.to === i && m.ep) ? '<span class="ring"></span>' : '<span class="dot"></span>';
+    if (n % 8 === 0) inner += `<span class="co r">${8 - r}</span>`;
+    if (n >= 56) inner += `<span class="co f">${'abcdefgh'[c]}</span>`;
+    return `<div class="${cls.join(' ')}" data-i="${i}">${inner}</div>`;
+  }).join('') + '</div>';
+}
+function lessons() {
+  return `<div class="card"><b>The goal</b><p class="small" style="margin:6px 0 0;line-height:1.5">Trap the other king so it can’t escape: that’s <b>checkmate</b> and you win. White always moves first, then you take turns. You capture a piece by moving onto its square.</p></div>
+  <div class="card"><b>How the pieces move</b>${'KQRBNP'.split('').map(t => `<div class="lesson"><span class="big">${GLYPH[t]}</span><b>${NAME[t]}</b>${VALUE[t] ? ` <span class="small muted">· worth ${VALUE[t]}</span>` : ''}<p class="small" style="margin:4px 0 0;line-height:1.5">${HOW[t]}</p></div>`).join('')}</div>
+  <div class="card"><b>Special moves</b>
+    <div class="lesson"><b>Castling</b><p class="small" style="margin:4px 0 0;line-height:1.5">Once per game: the king moves 2 squares towards a rook and the rook jumps over it. Only if neither has moved, nothing is in between, and the king isn’t in check. Tap the king, then the square 2 to the side.</p></div>
+    <div class="lesson"><b>Promotion</b><p class="small" style="margin:4px 0 0;line-height:1.5">A pawn that reaches the last row becomes any piece you want (almost always a queen).</p></div>
+    <div class="lesson"><b>En passant</b><p class="small" style="margin:4px 0 0;line-height:1.5">If an enemy pawn jumps 2 squares and lands right next to your pawn, you may take it diagonally as if it moved 1, but only on the very next move.</p></div></div>
+  <div class="card"><b>Check, mate and draws</b><p class="small" style="margin:6px 0 0;line-height:1.5"><b>Check</b>: your king is attacked. You must fix it right away (move the king, block, or take the attacker).<br><b>Checkmate</b>: in check with no way out. Game over.<br><b>Stalemate</b>: you have no legal move but aren’t in check. That’s a draw, so when you’re winning, leave the enemy king a square!</p></div>
+  <div class="card"><b>Beginner tips</b>${TIPS.map(t => `<p class="small" style="margin:8px 0 0;line-height:1.5">• ${t}</p>`).join('')}</div>`;
+}
+function render() {
+  let h = K.header('Chess', 'chess');
+  h += `<div class="seg" style="display:flex;gap:6px;margin-bottom:10px">${[['play', 'Play'], ['learn', 'Learn the rules']].map(([k, l]) => `<button class="btn${tab === k ? ' primary' : ''}" style="flex:1" data-tab="${k}">${l}</button>`).join('')}</div>`;
+  if (tab === 'learn') { K.$('#app').innerHTML = h + lessons(); bind(); return; }
+  const lvl = cfg.level, gone = s => 39 - material(s);
+  h += `<div class="lv">${LEVELS.map((l, i) => `<button data-lv="${i}" aria-pressed="${i === lvl}">${l}</button>`).join('')}</div>`;
+  h += `<div class="small muted" style="margin:8px 2px 6px;display:flex;justify-content:space-between"><span>Computer ${cfg.side === 'w' ? '(black)' : '(white)'}</span><span>${thinking ? 'thinking…' : ''}</span></div>`;
+  h += boardHtml();
+  h += `<div class="small muted" style="margin:6px 2px;display:flex;justify-content:space-between"><span>You ${cfg.side === 'w' ? '(white)' : '(black)'}</span><span>Material: you ${material(cfg.side)} · computer ${material(cfg.side === 'w' ? 'b' : 'w')}</span></div>`;
+  h += promo ? `<div class="msg"><b>Your pawn reached the end! Pick a piece:</b><div class="promo" style="margin-top:8px">${'QRBN'.split('').map(q => `<button data-promo="${q}">${GLYPH[q]}</button>`).join('')}</div></div>` : `<div class="msg">${msg || (myTurn() ? 'Your move. Tap a piece.' : '')}</div>`;
+  h += `<div class="bar"><button class="btn" data-a="hint">💡 Hint</button><button class="btn" data-a="undo">↩ Undo</button><button class="btn" data-a="new">New game</button></div>`;
+  h += `<label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 2px"><input type="checkbox" data-a="help" ${cfg.help ? 'checked' : ''}> Warn me about pieces that can be taken</label>`;
+  if (save.log.length) h += `<div class="card"><b class="small">Moves</b><div class="moves">${save.log.map((m, i) => (i % 2 ? '' : `<b>${i / 2 + 1}.</b> `) + esc(m)).join(' ')}</div></div>`;
+  h += `<div class="card small"><b>Your record</b><div style="margin-top:6px">${LEVELS.map((l, i) => `${l}: ${cfg.wins[i]}W ${cfg.losses[i]}L`).join(' · ')} · Draws: ${cfg.draws}</div></div>`;
+  K.$('#app').innerHTML = h; bind();
+}
+function bind() {
+  qa('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+  qa('.sq').forEach(b => b.onclick = () => tap(+b.dataset.i));
+  qa('[data-lv]').forEach(b => b.onclick = () => { cfg.level = +b.dataset.lv; persist(); msg = `Level: ${LEVELS[cfg.level]}. ` + (save.log.length ? 'Applies from the next move.' : ''); render(); });
+  qa('[data-promo]').forEach(b => b.onclick = () => doPromo(b.dataset.promo));
+  const a = n => K.$(`[data-a="${n}"]`);
+  if (a('hint')) a('hint').onclick = giveHint;
+  if (a('undo')) a('undo').onclick = undo;
+  if (a('new')) a('new').onclick = () => K.form({ title: 'New game', fields: [{ k: 'side', label: 'Play as', type: 'select', value: cfg.side, options: [['w', 'White (you start)'], ['b', 'Black']] }], save: v => newGame(v.side) });
+  if (a('help')) a('help').onchange = e => { cfg.help = e.target.checked; persist(); };
+}
+load();
+if (!save.fen) msg = 'Welcome! New to chess? Open “Learn the rules” first. Tap one of your white pieces to see where it can move.';
+else if (save.over) msg = endText();
+render(); if (!save.over && st.turn !== cfg.side) aiMove();
+</script>
+</body>
+</html>

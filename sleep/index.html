@@ -40,6 +40,15 @@ function caffeineAtBed(bed) {
   return Math.round(caf.reduce((s, x) => { const h = (bed - x[0]) / 36e5; return h < 0 ? s : s + K.num(x[1]) * Math.pow(.5, h / 5); }, 0));
 }
 
+/* ☕ caffeine today vs a safe teen limit, and the last time you can have some */
+function cafCard(bed) {
+  const w = K.workoutData(), t = K.ymd(), prof = w.prof || {}, kg = K.num(prof.weightKg), age = K.num(prof.age);
+  const caf = (w.water.find(x => x.date === t) || {}).caf || [], total = Math.round(caf.reduce((a, x) => a + K.num(x[1]), 0));
+  const limit = age && age < 18 ? (kg ? Math.round(kg * 3 / 10) * 10 : 200) : 400;
+  const cut = new Date(bed.getTime() - 8 * 36e5), past = Date.now() > cut.getTime();
+  return `<div class="card"><div class="k">☕ Caffeine today</div><div class="big num" style="color:${total > limit ? 'var(--bad)' : 'var(--ink)'}">${total} <span style="font-size:15px;font-weight:600;color:var(--muted)">/ ${limit} mg</span></div>
+    <div class="muted small">${age && age < 18 ? `Your limit is about 3 mg per kg body weight (you’re under 18). One energy drink (~80–160 mg) is already a big part. ` : ''}${past ? `<b style="color:var(--warn)">No more caffeine today</b>: it’s past ${K.hm(cut)} (8 hours before bed).` : `Last caffeine by <b>${K.hm(cut)}</b>, so it’s out of your system by bedtime.`} Log drinks on Today (caffeine tile) or in Workout.</div></div>`;
+}
 function render() {
   const c = K.sleepCfg(), pending = K.get('sleep.pending', null);
   const log = S.all().filter(e => e.bed && e.wake && K.sleepMins(e)).sort((a, b) => a.wake < b.wake ? 1 : -1);
@@ -65,6 +74,16 @@ function render() {
   const bedAvg = week.length ? (() => { const ms = week.map(e => { const d = new Date(e.bed); let m = d.getHours() * 60 + d.getMinutes(); if (m < 12 * 60) m += 24 * 60; return m; }); const a = Math.round(ms.reduce((x, y) => x + y, 0) / ms.length) % (24 * 60); return K.pad(Math.floor(a / 60)) + ':' + K.pad(a % 60); })() : '–';
   html += `<div class="grid2"><div class="stat"><div class="k">Last night</div><div class="v num">${fmtH(K.sleepMins(last))}</div><div class="s">${last.bed.slice(11)} → ${last.wake.slice(11)} ${last.q ? '· ' + '★'.repeat(last.q) : ''}</div></div>
     <div class="stat"><div class="k">7-day average</div><div class="v num" style="color:${avg >= c.goal * 60 - 15 ? 'var(--good)' : 'var(--warn)'}">${fmtH(avg)}</div><div class="s">goal ${c.goal} h · usual bedtime ${bedAvg}</div></div></div>`;
+  /* 14-night debt (only nights you logged), weekday vs weekend rhythm, caffeine */
+  const two = log.filter(e => e.wake.slice(0, 10) > K.addDays(K.ymd(), -14));
+  const debt14 = two.reduce((a, e) => a + (c.goal * 60 - K.sleepMins(e)), 0);
+  const mid = e => { const b = new Date(e.bed).getTime(), w = new Date(e.wake).getTime(), d = new Date((b + w) / 2); let m = d.getHours() * 60 + d.getMinutes(); if (m > 18 * 60) m -= 24 * 60; return m; };
+  const isWk = e => [0, 6].includes(new Date(e.wake).getDay()), wd = two.filter(e => !isWk(e)), we = two.filter(e => isWk(e)), avgM = l => l.reduce((a, e) => a + mid(e), 0) / l.length;
+  const gap = wd.length && we.length ? Math.round(avgM(we) - avgM(wd)) : null;
+  html += `<div class="card"><div class="k">Sleep debt · last 14 nights</div><div class="big num" style="color:${debt14 > 120 ? 'var(--bad)' : debt14 > 0 ? 'var(--warn)' : 'var(--good)'}">${debt14 > 0 ? fmtH(Math.round(debt14)) + ' short' : 'None 🎉'}</div>
+    <div class="muted small">${two.length} of 14 nights logged (nights you didn’t log don’t count). ${debt14 > 240 ? 'That’s a lot: you can’t fix it in one weekend lie-in. Go to bed 30–45 min earlier for a week.' : debt14 > 0 ? 'Pay it back slowly: 20–30 min extra a night.' : ''}</div>
+    ${gap != null ? `<div class="small" style="margin-top:8px;${Math.abs(gap) >= 90 ? 'color:var(--warn)' : ''}">🔁 Weekend vs school days: your sleep is shifted <b>${fmtH(Math.abs(gap))}</b> ${gap >= 0 ? 'later' : 'earlier'} on weekends. ${Math.abs(gap) >= 90 ? 'That feels like jet lag every Monday. Try to keep weekends within 1 hour of school nights.' : 'Nice and steady.'}</div>` : ''}</div>`;
+  html += cafCard(plan.bed);
   html += `<div class="card"><div class="k">Sleep debt this week</div><div class="big num" style="color:${debt > 60 ? 'var(--bad)' : 'var(--good)'}">${debt > 0 ? fmtH(Math.round(debt)) + ' short' : 'None 🎉'}</div>
     <div class="muted small">${debt > 120 ? 'Try going to bed 30 minutes earlier for a few nights.' : debt > 0 ? 'Almost there. One early night fixes it.' : 'You’re sleeping enough. Nice.'}</div></div>`;
   /* chart, last 14 nights */

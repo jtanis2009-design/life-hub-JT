@@ -402,6 +402,7 @@ function editHw(h) {
 
 /* ---------- grades ---------- */
 function avgOf(gs) { const w = gs.reduce((s, g) => s + (+g.weight || 1), 0); return w ? gs.reduce((s, g) => s + K.num(g.grade) * (+g.weight || 1), 0) / w : 0; }
+function needNext(l, target = 5.5, w = 1) { const W = l.reduce((a, g) => a + (+g.weight || 1), 0), S = l.reduce((a, g) => a + K.num(g.grade) * (+g.weight || 1), 0); return (target * (W + w) - S) / w; }
 function gradesHtml() {
   const gs = K.grades.all();
   if (!gs.length) return `<div class="empty"><b>No grades yet</b>Tap + to add a grade. You’ll see your average per subject and what you need on the next test.</div>`;
@@ -413,13 +414,13 @@ function gradesHtml() {
     <div class="stat"><div class="k">Below 5.5</div><div class="v num" style="color:${lows ? 'var(--bad)' : 'var(--good)'}">${lows}</div><div class="s">${lows ? 'Needs work' : 'All passing'}</div></div></div>`;
   html += `<div class="sec">Per subject</div><div class="list">${subjAvg.sort((a, b) => a[0].localeCompare(b[0])).map(([s, a, l]) => `
     <button class="subj" type="button" data-subj="${esc(s)}"><span class="bar" style="width:4px;height:34px;border-radius:4px;background:${K.subjectColor(s)}"></span>
-    <span style="flex:1;min-width:0"><b>${esc(s)}</b><span class="small muted" style="display:block">${l.map(g => K.num(g.grade).toFixed(1)).slice(-6).join(' · ')}</span></span>
+    <span style="flex:1;min-width:0"><b>${esc(s)}</b><span class="small muted" style="display:block">${l.map(g => K.num(g.grade).toFixed(1)).slice(-6).join(' · ')}</span><span class="small" style="display:block;color:${needNext(l) > 10 ? 'var(--bad)' : 'var(--muted)'}">${(n => n < 1 ? 'Next test: anything keeps you ≥ 5.5' : n > 10 ? 'Can’t reach 5.5 with 1 test' : `Next test: need ${n.toFixed(1)} for 5.5`)(needNext(l))}</span></span>
     <span class="avg num ${a < 5.5 ? 'low' : ''}" style="font-size:19px">${a.toFixed(1)}</span></button>`).join('')}</div>`;
   html += `<div class="sec">Latest</div><div class="list">${gs.slice().sort((a, b) => (b.date || '') < (a.date || '') ? -1 : 1).slice(0, 15).map(g => `
     <button class="item" type="button" data-grade="${g.id}" style="width:100%;--dot:${K.subjectColor(g.subject)}"><span class="bar"></span><span class="body"><span class="title">${esc(g.title || g.subject)}</span>
     <span class="meta"><span>${esc(g.subject || '')}</span>${g.date ? `<span>${esc(K.fmtDay(g.date))}</span>` : ''}${+g.weight !== 1 ? `<span>weight ${g.weight}×</span>` : ''}</span></span>
     <span class="right num ${K.num(g.grade) < 5.5 ? 'late' : ''}" style="font-size:18px;${K.num(g.grade) < 5.5 ? 'color:var(--bad)' : ''}">${K.num(g.grade).toFixed(1)}</span></button>`).join('')}</div>
-    <p class="hint">Tap a subject to see what you need on your next test.</p>`;
+    <p class="hint">Tap a subject for the full calculator: pick the average you want and how much the next test counts.</p>`;
   return html;
 }
 function editGrade(g) {
