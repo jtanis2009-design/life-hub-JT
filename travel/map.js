@@ -232,6 +232,7 @@
         if (tracked.follow && tracked.lastPos) map.panTo(aboveCenter(tracked.lastPos));
         renderPanel();
       }
+      if (e.target.closest("[data-both]") && tracked?.lastPos) { tracked.follow = false; renderPanel(); const pts = [tracked.lastPos]; if (me) pts.push(me.ll); else startWatch(); map.fitBounds(L.latLngBounds(pts).pad(.3), { paddingTopLeft: [30, 70], paddingBottomRight: [30, panelHeight() + 20], maxZoom: 16 }); }
       if (e.target.closest("[data-fit]") && tracked?.line) { tracked.follow = false; renderPanel(); map.fitBounds(tracked.line.getBounds(), { paddingTopLeft: [30, 70], paddingBottomRight: [30, panelHeight() + 20] }); }
     });
   }
@@ -432,7 +433,7 @@
   // ---------- one tracked vehicle ----------
   async function track(tripId, board) {
     if (tracked?.id === tripId) { tracked.follow = true; if (board) tracked.board = board; render(); renderPanel(); return; }
-    untrack(true);
+    untrack(true); startWatch();
     const v = vehicles.get(tripId);
     tracked = { id: tripId, board: board || null, follow: true, loading: true, firstPaint: true, name: v?.name, color: v?.color, cat: v?.cat };
     renderPanel();
@@ -539,7 +540,7 @@
   function aboveCenter(ll, z = map.getZoom()) { return map.unproject(map.project(ll, z).add([0, panelHeight() / 2]), z); }
   function untrack(silent) {
     if (!tracked) return;
-    clearInterval(tracked.timer);
+    clearInterval(tracked.timer); stopWatch();
     ["line", "casing", "stopLayer"].forEach(k => tracked[k]?.remove());
     tracked = null;
     if (!silent) { renderPanel(); render(); }
@@ -584,9 +585,9 @@
     let boardLine = "";
     const bi = st.findIndex(isBoard);
     if (bi >= 0) {
-      const b = st[bi], bt = bi === 0 ? b.dep : b.arr;
+      const b = st[bi], bt = bi === 0 ? b.dep : b.arr, away = bi - nextIdx + (p.state === "stop" && p.i === bi ? 0 : 0);
       boardLine = bt > t - 30_000
-        ? `<div class="tp-board">At your stop <strong>${esc(b.name)}</strong> <span class="num">${hm(bt)}</span> · <strong>${countdown(bt - t)}</strong></div>`
+        ? `<div class="tp-board">🚌 Bus is bij jouw halte <strong>${esc(b.name)}</strong> om <span class="num">${hm(bt)}</span> · <strong>${countdown(bt - t)}</strong>${away > 0 ? ` · nog ${away} ${away === 1 ? "halte" : "haltes"} te gaan` : ""}</div>${youLine(bi)}`
         : `<div class="tp-board past">Already passed your stop ${esc(b.name)}</div>`;
     }
 
@@ -615,6 +616,7 @@
       <div class="tp-actions">
         <button class="btn sm" type="button" data-follow aria-pressed="${tr.follow}">${tr.follow ? "Following" : "Follow"}</button>
         <button class="btn sm" type="button" data-fit>Whole route</button>
+        <button class="btn sm" type="button" data-both>🚌 + 📍 Bus en JIJ</button>
       </div>
       <ol class="tp-stops" style="--c:#${esc(tr.color || DEFAULT_COLORS[tr.cat])}">${rows}</ol>`;
     const list = el.querySelector(".tp-stops");
@@ -625,6 +627,34 @@
     } else if (scrollTop != null) list.scrollTop = scrollTop;
   }
 
+  // ---------- YOU: live position while tracking ----------
+  let watchId = null, me = null;
+  function youIcon() {
+    return L.divIcon({ className: "", iconSize: [64, 64], iconAnchor: [32, 32], html:
+      `<div class="you-wrap"><div class="you-pulse"></div><div class="you-dot"></div><div class="you-tag">JIJ</div></div>` });
+  }
+  function setMe(ll, acc) {
+    me = { ll, acc, at: Date.now() };
+    if (!meMarker || !meMarker.setIcon) { meMarker?.remove(); meMarker = L.marker(ll, { icon: youIcon(), zIndexOffset: 2000, interactive: false }).addTo(map); }
+    else meMarker.setLatLng(ll);
+    if (acc && acc < 300) { if (!window.__meAcc) window.__meAcc = L.circle(ll, { radius: acc, color: "#1A73E8", weight: 1, opacity: .4, fillOpacity: .08, interactive: false }).addTo(map); else window.__meAcc.setLatLng(ll).setRadius(acc); }
+  }
+  function startWatch() {
+    if (watchId != null || !navigator.geolocation) return;
+    watchId = navigator.geolocation.watchPosition(pos => { setMe([pos.coords.latitude, pos.coords.longitude], pos.coords.accuracy); renderPanel(); },
+      () => {}, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  }
+  function stopWatch() { if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
+  const metres = (a, b) => dist(a, b);
+  function youLine(bi) {
+    if (!me || bi < 0) return "";
+    const b = tracked.stops[bi], m = metres(me.ll, [b.lat, b.lon]), walk = Math.max(1, Math.round(m / 80)), bt = (bi === 0 ? b.dep : b.arr) - Date.now();
+    const d = m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km";
+    if (m < 60) return `<div class="tp-you ok">📍 <b>JIJ</b> staat bij je halte. Wachten maar!</div>`;
+    const late = bt > 0 && walk * 60000 > bt;
+    return `<div class="tp-you${late ? " bad" : ""}">📍 <b>JIJ</b> bent ${d} van je halte · ±${walk} min lopen${bt > 0 ? (late ? " · <b>rennen, je haalt hem net niet lopend!</b>" : ` · nog ${Math.round((bt - walk * 60000) / 60000)} min speling`) : ""}</div>`;
+  }
+
   // ---------- my location ----------
   function locate() {
     if (!navigator.geolocation) return;
@@ -632,8 +662,7 @@
     navigator.geolocation.getCurrentPosition(pos => {
       $("#locateBtn").classList.remove("busy");
       const ll = [pos.coords.latitude, pos.coords.longitude];
-      if (!meMarker) meMarker = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: "#1A73E8", fillOpacity: 1 }).addTo(map);
-      else meMarker.setLatLng(ll);
+      setMe(ll, pos.coords.accuracy);
       if (tracked) tracked.follow = false;
       map.setView(ll, Math.max(map.getZoom(), 15));
       renderPanel();

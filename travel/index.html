@@ -235,6 +235,13 @@ body.map-mode .head-wrap { width: 100%; padding-bottom: 12px; }
 .flag.sched-flag { color: var(--muted); border: 1px dashed currentColor; }
 .tp-where { font-size: 15px; }
 .tp-board { font-size: 15px; background: var(--accent-soft); border-radius: 10px; padding: 7px 10px; }
+.tp-you { font-size: 14px; background: rgba(26,115,232,.14); border-radius: 10px; padding: 7px 10px; margin-top: 6px; }
+.tp-you.ok { background: rgba(46,204,113,.16); } .tp-you.bad { background: rgba(255,80,80,.18); }
+.you-wrap { position: relative; width: 64px; height: 64px; }
+.you-dot { position: absolute; left: 22px; top: 22px; width: 20px; height: 20px; border-radius: 50%; background: #1A73E8; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.45); }
+.you-pulse { position: absolute; left: 12px; top: 12px; width: 40px; height: 40px; border-radius: 50%; background: rgba(26,115,232,.35); animation: youp 1.8s ease-out infinite; }
+@keyframes youp { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+.you-tag { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); background: #1A73E8; color: #fff; font: 800 11px/1 Inter, sans-serif; padding: 4px 7px; border-radius: 8px; letter-spacing: .5px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .tp-board.past { background: var(--surface-2); color: var(--muted); }
 .tp-actions { display: flex; gap: 8px; }
 .btn.sm { padding: 6px 12px; font-size: 14px; }
