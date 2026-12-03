@@ -44,7 +44,7 @@
 - Jarvis look (red HUD, arc-reactor orb that shows listening / thinking / speaking)
 - PC control through the Jarvis server (⚙️ → PCs)
 
-### 1. Make PC control work (next)
+### 1. Make PC control work (next) — full plan: docs/uquna-pc-plan.md
 - Add the CORS lines to Jarvis `server.py` and check the `/api/command` field name
 - Test from Chrome on each PC, then from the phone app
 - Android app: trust the Jarvis certificate (needs a new APK) if the phone can't connect
