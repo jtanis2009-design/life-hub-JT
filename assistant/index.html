@@ -55,6 +55,7 @@
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
 <script src="../lib/ai.js"></script>
+<script src="../lib/uquna.js"></script>
 <script>
 const { esc } = K;
 const chat = K.get('ai.chat', []) || [];
@@ -86,8 +87,11 @@ const TOOLS = [
   { name: 'set_alarm', description: 'Add an alarm.', parameters: obj({ time: S('HH:MM'), label: S('optional'), days: { type: 'ARRAY', items: { type: 'NUMBER' }, description: 'weekdays 0=Sun..6=Sat; empty = once' } }, ['time']) },
   { name: 'anime_episode', description: 'Mark the next episode of an anime as watched.', parameters: obj({ title: S('anime title') }, ['title']) },
   { name: 'add_grade', description: 'Add a school grade (1-10).', parameters: obj({ subject: S('subject'), grade: N('1 to 10'), weight: N('default 1'), title: S('what for') }, ['subject', 'grade']) },
+  { name: 'remember', description: 'Remember a lasting fact or preference the user tells you (e.g. "my shift is on Saturdays", "I hate leg day on Mondays"). Saved straight away, no confirm needed. Never for passwords, PINs, keys, codes or bank numbers.', parameters: obj({ fact: S('the fact, short, in the user’s words') }, ['fact']) },
+  { name: 'forget', description: 'Forget a remembered fact that matches some words.', parameters: obj({ query: S('words from the fact') }, ['query']) },
+  { name: 'undo_last', description: 'Undo the last change Uquna made (when they say "undo that").', parameters: obj({}) },
 ];
-const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary']);
+const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget']);
 
 /* ---------- read tools ---------- */
 function dayInfo(d) {
@@ -99,6 +103,8 @@ function dayInfo(d) {
   return out;
 }
 const READ = {
+  remember({ fact }) { return U.remember(fact); },
+  forget({ query }) { return U.forget(query); },
   get_day: ({ date }) => dayInfo(date || K.ymd()),
   get_week: ({ from }) => Array.from({ length: 7 }, (_, i) => { const x = dayInfo(K.addDays(from || K.ymd(), i)); return { date: x.date, weekday: x.weekday, items: x.items.filter(i => i.kind !== 'lesson').map(i => `${i.time} ${i.kind}: ${i.title}`), lessons: x.items.filter(i => i.kind === 'lesson').length }; }),
   get_status() {
@@ -154,6 +160,7 @@ const DESCRIBE = {
   tick_habit: a => { const h = findHabit(a.name); return `🔥 Tick habit: <b>${esc(h ? h.name : a.name)}</b>${a.date && a.date !== K.ymd() ? ' · ' + esc(day(a.date)) : ''}${h ? '' : ' (not found)'}`; },
   set_alarm: a => `⏰ Alarm: <b>${esc(a.time)}</b>${a.label ? ' · ' + esc(a.label) : ''} · ${(a.days || []).length ? (a.days || []).map(d => K.DAYS_SHORT[d]).join(', ') : 'once'}`,
   anime_episode: a => { const x = findAnime(a.title); return x ? `🎬 Watched <b>${esc(x.title)}</b> episode ${(x.ep || 0) + 1}` : `🎬 “${esc(a.title)}” (not on your list)`; },
+  undo_last: () => { const l = U.lastUndoable(); return l ? `↩️ Undo: ${l.items.map(i => i.replace(/^✓ /, '')).join(', ')}` : '↩️ Undo (nothing to undo)'; },
   add_grade: a => `🎓 Grade: <b>${esc(a.subject)} ${(+a.grade).toFixed(1)}</b>${a.weight && +a.weight !== 1 ? ' (×' + a.weight + ')' : ''}${a.title ? ' · ' + esc(a.title) : ''}`,
 };
 const near = (list, q, key) => { q = String(q || '').toLowerCase(); return list.find(x => String(x[key]).toLowerCase() === q) || list.find(x => String(x[key]).toLowerCase().includes(q)) || list.find(x => q.includes(String(x[key]).toLowerCase())); };
@@ -175,6 +182,7 @@ const DO = {
   tick_habit(a) { const h = findHabit(a.name); if (!h) throw new Error('habit not found'); h.log = h.log || {}; h.log[a.date || K.ymd()] = 1; K.habits.upsert(h); return 'ticked'; },
   set_alarm(a) { const days = (a.days || []).map(Number).filter(d => d >= 0 && d <= 6); const al = { id: K.uid(), time: a.time, days, label: a.label || '', on: true, smart: false, snooze: 9 }; if (!days.length) al.once = K.alarmNextOnce(a.time); K.alarms.upsert(al); return 'alarm set'; },
   anime_episode(a) { const x = findAnime(a.title); if (!x) throw new Error('not on your list'); x.ep = (x.ep || 0) + 1; x.log = x.log || {}; x.log[K.ymd()] = (x.log[K.ymd()] || 0) + 1; if (x.eps && x.ep >= x.eps) { x.ep = x.eps; x.status = 'done'; x.finishedAt = Date.now(); } else x.status = 'watching'; K.anime.upsert(x); return 'episode ' + x.ep; },
+  undo_last() { if (!U.undo()) throw new Error('nothing to undo'); return 'undone'; },
   add_grade(a) { const g = +a.grade; if (!(g >= 1 && g <= 10)) throw new Error('grade must be 1-10'); K.grades.upsert({ id: K.uid(), subject: a.subject, grade: g, weight: +a.weight || 1, title: a.title || '', date: K.ymd() }); return 'added'; },
 };
 
@@ -193,18 +201,20 @@ When they ask you to add, log, change or remind something, call the matching too
 Their to-do lists: ${lists.join(', ')}. School subjects: ${subs.join(', ') || 'none yet'}. Habits: ${K.habits.all().map(h => h.name).join(', ') || 'none'}.
 Already looked up for you (use these; only call get_day/get_week/get_status for other days or more detail): ${facts()}
 When they send a photo, look at it closely and use it: homework or a worksheet → help explain it and offer to add it as homework; a receipt → offer log_money; a schedule, poster or flyer → offer the events or to-dos; food → rough calories and protein; anything else → just answer about it.
+You are talking on their device "${U.device().name}". Things they asked you to remember: ${JSON.stringify(U.memory().map(m => m.fact))}. When they tell you a lasting fact or preference, call remember. Never remember passwords, PINs, keys or codes.
+${lastVoice ? 'They SPOKE this message and your answer will be read out loud: keep it extra short, no lists or tables, no emoji, no italic actions.' : ''}
 Answer short and friendly (usually 1-4 sentences or a short list). Answer in Dutch if they write Dutch. You can't control the Workout app (sets, food, water): tell them to use the Workout coach for that.`;
 }
 function render() {
   const has = chat.length || pending;
-  let html = K.header('Uquna', 'ai', chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">🗑️</button>` : '');
+  let html = K.header('Uquna', 'ai', `<button class="iconbtn" type="button" data-act="settings" aria-label="Uquna settings">⚙️</button>` + (chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">🗑️</button>` : ''));
   if (!K.aiReady()) html += `<div class="card"><div class="k">Set up the AI</div><p class="small muted" style="margin:6px 0 0">Uquna needs a free Gemini key: <a href="../#settings:ai" style="color:var(--ct)">Settings → AI assistant</a>. Until then you can still type <b>“remind me …”</b> or <b>“add …”</b> to make a to-do.</p></div>`;
   html += `<div class="chat" id="chat">`;
   if (!has) html += `<div class="msg ai"><i class="muted">Uquna tilts its head, claws tapping the floor…</i><br>Hi, I’m Uquna. I can see your whole Life Hub: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>
     <div class="sugg">${['What do I have tomorrow?', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
   for (const m of chat) {
     if (m.role === 'user') html += `<div class="msg me">${(m.thumbs || []).map(t => `<img class="att" src="${t}" alt="Photo you sent">`).join('')}${esc(m.content)}</div>`;
-    else if (m.kind === 'done') html += `<div class="preview done"><div class="k">Done</div><ul>${m.items.map(i => `<li>${i}</li>`).join('')}</ul></div>`;
+    else if (m.kind === 'done') html += `<div class="preview done"><div class="k">${m.undone ? 'Undone' : 'Done'}</div><ul>${m.items.map(i => `<li>${m.undone ? '<s>' + i + '</s>' : i}</li>`).join('')}</ul>${!m.undone && m.log && U.lastUndoable() && U.lastUndoable().id === m.log ? `<button class="btn" type="button" data-act="undo">↩️ Undo</button>` : ''}</div>`;
     else html += `<div class="msg ai ${m.err ? 'err' : ''}">${K.md(m.content)}</div>`;
   }
   if (pending) html += `<div class="preview"><div class="k">Shall I do this?</div><ul>${pending.calls.map(c => `<li>${(DESCRIBE[c.name] || (() => esc(c.name)))(c.args)}</li>`).join('')}</ul>
@@ -238,23 +248,24 @@ async function send(q) {
   chat.push(Object.assign({ role: 'user', content: q }, sent.length ? { thumbs: sent.map(p => p.thumb) } : {})); save();
   if (sent.length && !K.aiReady()) { chat.push({ role: 'assistant', content: 'I need the AI key to look at photos (Settings → AI assistant).', err: true }); save(); render(); return; }
   if (!K.aiReady()) { offline(q); return; }
-  busy = true; render();
+  busy = true; render(); let spoke = '';
   try {
     let msgs = chat.filter(m => !m.kind && !m.err).slice(-12).map(m => ({ role: m.role, content: m.content }));
     if (sent.length) msgs[msgs.length - 1] = { role: 'user', parts: [{ text: q }].concat(sent.map(p => ({ inline_data: { mime_type: 'image/jpeg', data: p.data } }))) };   /* only this message carries the photos */
     for (let round = 0; round < 5; round++) {
       const res = await K.aiTools(msgs, { system: system(), tools: TOOLS, bg: true, notify: K.root + 'assistant/' });
       const reads = res.calls.filter(c => READS.has(c.name)), writes = res.calls.filter(c => !READS.has(c.name) && DO[c.name]);
-      if (writes.length) { pending = { calls: writes, text: res.text }; if (res.text) chat.push({ role: 'assistant', content: res.text }); break; }
+      if (writes.length) { pending = { calls: writes, text: res.text }; if (res.text) chat.push({ role: 'assistant', content: res.text }); spoke = (res.text ? res.text + ' ' : '') + 'Shall I do this?'; break; }
       if (reads.length) {
         const out = reads.map(c => { let r; try { r = READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; });
         msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: out }]);
         continue;
       }
-      chat.push({ role: 'assistant', content: res.text || 'Okay.' }); break;
+      chat.push({ role: 'assistant', content: res.text || 'Okay.' }); spoke = res.text || 'Okay.'; break;
     }
-  } catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message, err: true }); }
+  } catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message, err: true }); spoke = 'Sorry, something went wrong.'; }
   busy = false; K.put('ai.waiting', null); save(); render();
+  U.say(spoke, lastVoice); lastVoice = false;
 }
 /* Android closed Life Hub while you waited: pick up the answer the background helper kept */
 (async function recover() {
@@ -268,14 +279,16 @@ async function send(q) {
   } catch {}
 })();
 function doPending() {
-  const items = [];
+  const items = [], before = U.snap();
   for (const c of pending.calls) { const label = (DESCRIBE[c.name] || (() => c.name))(c.args); try { DO[c.name](c.args || {}); items.push('✓ ' + label); } catch (e) { items.push(`✗ ${label} — ${esc(e.message)}`); } }
-  chat.push({ role: 'assistant', kind: 'done', items, content: '' });
+  const log = pending.calls.some(c => c.name === 'undo_last') ? null : U.log(items, before);
+  chat.push({ role: 'assistant', kind: 'done', items, content: '', log });
   if (pending.calls.some(c => (c.name === 'add_task' && c.args.time) || c.name === 'set_alarm' || (c.name === 'add_event' && c.args.remind_minutes != null)) && !K.notifyOn()) K.askNotify();
   pending = null; save(); render();
 }
 /* without an AI key: "remind me …" / "add …" still make a to-do */
 function offline(q) {
+  if (/^(undo( that)?|ongedaan( maken)?|maak (dat )?ongedaan)[.!]?$/i.test(q.trim())) { pending = { calls: [{ name: 'undo_last', args: {} }] }; save(); render(); return; }
   const m = q.match(/^(?:remind me (?:to )?|add (?:a )?(?:to-?do:? )?|herinner me (?:eraan )?(?:om )?|zet )(.+)$/i);
   if (m) { const p = K.parseQuick(m[1]); pending = { calls: [{ name: 'add_task', args: { title: p.title, due: p.due, time: p.time, remind: !!p.time, repeat: p.repeat, list: p.list || 'Inbox', priority: p.priority } }] }; }
   else chat.push({ role: 'assistant', content: 'I need the AI key for that. Add it in Workout → You → AI coach. Without it I can only make to-dos: start with “remind me …” or “add …”.' });
@@ -284,17 +297,21 @@ function offline(q) {
 
 /* =================== voice =================== */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-K.$('#mic').onclick = () => {
+let rec = null, lastVoice = false;
+function listen() {
   if (!SR) return K.toast('Speaking isn’t supported in this browser. Use the 🎤 on your keyboard.');
   if (rec) { rec.stop(); return; }
-  rec = new SR(); rec.lang = /^nl/i.test(navigator.language) ? 'nl-NL' : (navigator.language || 'en-US'); rec.interimResults = true; rec.continuous = false;
+  U.hush();
+  const lg = U.voice().lang;
+  rec = new SR(); rec.lang = lg === 'nl' ? 'nl-NL' : lg === 'en' ? 'en-US' : /^nl/i.test(navigator.language) ? 'nl-NL' : (navigator.language || 'en-US'); rec.interimResults = true; rec.continuous = false;
   const box = K.$('#q'), before = box.value; K.$('#mic').classList.add('on');
   rec.onresult = e => { box.value = (before ? before + ' ' : '') + [...e.results].map(r => r[0].transcript).join(''); };
-  rec.onend = () => { K.$('#mic').classList.remove('on'); rec = null; if (box.value.trim() && box.value !== before) { send(box.value); box.value = ''; } };
+  rec.onend = () => { K.$('#mic').classList.remove('on'); rec = null; if (box.value.trim() && box.value !== before) { lastVoice = true; send(box.value); box.value = ''; } };
   rec.onerror = e => { if (e.error === 'not-allowed') K.toast('Microphone blocked. Allow it in Chrome’s site settings.'); };
   rec.start();
-};
+}
+K.$('#mic').onclick = listen;
+U.onSpoken = () => { if (U.voice().convo && !busy && !pending && document.visibilityState === 'visible') setTimeout(listen, 300); };
 
 /* =================== events =================== */
 K.$('#form').onsubmit = e => { e.preventDefault(); const v = K.$('#q').value; K.$('#q').value = ''; K.$('#q').style.height = ''; send(v); };
@@ -304,10 +321,13 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.s) send(b.dataset.s);
   else if (b.dataset.act === 'do') doPending();
+  else if (b.dataset.act === 'settings') U.settings();
+  else if (b.dataset.act === 'undo') { if (U.undo()) { chat.forEach(x => { if (x.kind === 'done' && x.log && !U.logs().some(l => l.id === x.log && !l.undone)) x.undone = true; }); save(); render(); K.toast('Undone'); } }
   else if (b.dataset.act === 'cancel') { pending = null; chat.push({ role: 'assistant', content: 'Okay, I didn’t change anything.' }); save(); render(); }
   else if (b.dataset.act === 'clear') { chat.length = 0; pending = null; save(); render(); }
 });
 render();
+U.ensureDevice();
 const q0 = new URLSearchParams(location.search).get('q');
 if (q0) { history.replaceState(null, '', location.pathname); send(q0); }
 </script>
