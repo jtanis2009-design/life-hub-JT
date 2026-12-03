@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Money · Life Hub</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
 <script src="../hub.js" data-private="1"></script>
@@ -25,7 +25,7 @@
   .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); margin-right: 5px; }
 </style>
 </head>
-<body style="--c:#3ecf9a">
+<body style="--c:#ff8a80">
 <div class="wrap" id="app"></div>
 <button class="fab" id="fab" type="button" aria-label="Add"></button>
 <script src="../lib/kit.js"></script>
@@ -62,7 +62,7 @@ function catFor(type, name, desc) {
 function learn(t) { if (!t.party) return; const rules = K.get('money.rules', {}) || {}; rules[t.type + ':' + partyKey(t.party)] = t.cat; K.put('money.rules', rules); }
 const receiptFor = id => K.receipts.all().find(r => r.txId === id);
 const emo = (type, c) => ((type === 'in' ? IN : OUT).find(x => x[0] === c) || ['', '💸'])[1];
-const COLORS = ['#3ecf9a', '#56ccf2', '#8b7cff', '#f25f8a', '#ffcf5c', '#f2994a', '#ff7b7b', '#b48cff', '#5db3e4', '#c9b37e', '#9097a8'];
+const COLORS = ['#3ecf9a', '#e5383b', '#ff3b4e', '#f25f8a', '#ffcf5c', '#f2994a', '#ff7b7b', '#e0115f', '#ff6b3d', '#c9b37e', '#b39a9e'];
 const TABS = [['month', 'Month'], ['year', 'Year'], ['receipts', 'Receipts'], ['budgets', 'Budgets'], ['savings', 'Savings'], ['subs', 'Subscriptions']];
 let tab = TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'month';
 let ym = K.ymd().slice(0, 7);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Uquna · Life Hub</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
 <script src="../hub.js"></script>
@@ -14,7 +14,7 @@
   body { padding-bottom: calc(92px + var(--hubnav-h, env(safe-area-inset-bottom))); }
   .chat { display: flex; flex-direction: column; gap: 10px; }
   .msg { padding: 11px 14px; border-radius: 16px; max-width: 88%; line-height: 1.5; font-size: 15px; overflow-wrap: anywhere; }
-  .msg.me { align-self: flex-end; background: var(--c); color: #0d0f14; border-bottom-right-radius: 5px; }
+  .msg.me { align-self: flex-end; background: var(--c); color: #0b0607; border-bottom-right-radius: 5px; }
   .msg.ai { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
   .msg.ai ul { margin: 6px 0; padding-left: 18px; }
   .msg.err { border-color: var(--bad); }
@@ -30,7 +30,7 @@
   .bar .wrap { display: flex; gap: 8px; align-items: flex-end; }
   .bar textarea { flex: 1; min-height: 46px; max-height: 140px; resize: none; background: var(--surface); border-radius: 16px; padding: 12px 14px; }
   .bar button { width: 46px; height: 46px; border-radius: 14px; flex: none; display: grid; place-items: center; font-size: 18px; }
-  .bar .send { background: var(--c); color: #0d0f14; font-weight: 800; }
+  .bar .send { background: var(--c); color: #0b0607; font-weight: 800; }
   .bar .mic { background: var(--surface); border: 1px solid var(--line); }
   .bar .mic.on { background: var(--bad); color: #fff; border-color: var(--bad); animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: .6; } }
@@ -82,7 +82,7 @@
   .jarvis .bar { background: rgba(16,4,6,.85); border-top: 1px solid rgba(255,59,78,.35); box-shadow: 0 -6px 24px rgba(255,59,78,.08); }
   .jarvis .bar textarea { background: rgba(40,8,14,.7); border: 1px solid rgba(255,59,78,.3); }
   .jarvis .bar textarea:focus { border-color: var(--c); box-shadow: var(--glow); outline: none; }
-  .jarvis .bar .mic { background: rgba(40,8,14,.7); border-color: rgba(255,59,78,.35); }
+  .jarvis .bar .mic { background: rgba(40,8,14,.7); border-color: rgba(255,59,78,.35); color: #ff6b7a; }
   .jarvis .bar .mic.on { background: #ffb347; border-color: #ffb347; color: #120709; }
   .jarvis .bar .send { background: var(--c); color: #fff; box-shadow: var(--glow); }
 </style>
@@ -94,10 +94,10 @@
 <div class="wrap" id="app"></div>
 <div id="picPrev" hidden></div>
 <form class="bar" id="form" autocomplete="off"><div class="wrap">
-  <button class="mic" type="button" id="pic" aria-label="Add a photo">📷</button>
-  <button class="mic" type="button" id="mic" aria-label="Speak">🎤</button>
+  <button class="mic" type="button" id="pic" aria-label="Add a photo"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+  <button class="mic" type="button" id="mic" aria-label="Speak"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
   <textarea id="q" rows="1" placeholder="Ask Uquna anything…" aria-label="Message"></textarea>
-  <button class="send" type="submit" aria-label="Send">➜</button>
+  <button class="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
 </div></form>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
@@ -221,7 +221,7 @@ const DO = {
     K.tasks.upsert({ id: K.uid(), title: a.title, due: a.due || (a.time ? K.ymd() : ''), time: a.time || '', remind: a.remind != null ? !!a.remind : !!a.time, repeat: a.repeat || '', priority: +a.priority || 0, list, sub: [] }); return 'to-do added'; },
   complete_task(a) { const t = findTask(a.title); if (!t) throw new Error('to-do not found'); if (t.repeat) t.due = K.repeatNext(t.due || K.ymd(), t.repeat); else { t.done = true; t.doneAt = Date.now(); } K.tasks.upsert(t); return 'done'; },
   add_homework(a) { K.homework.upsert({ id: K.uid(), subject: a.subject || '', title: a.title, due: a.due, type: /test/i.test(a.type) ? 'test' : /assign/i.test(a.type) ? 'assignment' : 'homework', notes: '', done: false }); return 'added'; },
-  add_event(a) { K.events.upsert({ id: K.uid(), title: a.title, date: a.date, start: a.start || '', end: a.end || '', repeat: a.birthday ? 'yearly' : '', birthday: !!a.birthday, remind: a.remind_minutes != null ? String(a.remind_minutes) : (a.birthday ? '0' : ''), place: a.place || '', color: a.birthday ? '#f25f8a' : '#56ccf2', notes: '' }); return 'added'; },
+  add_event(a) { K.events.upsert({ id: K.uid(), title: a.title, date: a.date, start: a.start || '', end: a.end || '', repeat: a.birthday ? 'yearly' : '', birthday: !!a.birthday, remind: a.remind_minutes != null ? String(a.remind_minutes) : (a.birthday ? '0' : ''), place: a.place || '', color: a.birthday ? '#f25f8a' : '#e5383b', notes: '' }); return 'added'; },
   add_shift(a) { K.shifts.upsert({ id: K.uid(), date: a.date, start: a.start, end: a.end, brk: +a.break_minutes || 0, note: '' }); return 'added'; },
   add_countdown(a) { K.countdowns.upsert({ id: K.uid(), title: a.title, date: a.date, time: '', emoji: a.emoji || '⏳', color: '#ffcf5c', yearly: !!a.yearly }); return 'added'; },
   add_shopping(a) { for (const raw of a.items || []) { const m = String(raw).trim().match(/^(\d+(?:[.,]\d+)?\s*(?:x|kg|g|l|ml)?)\s+(.+)$/i); const name = m ? m[2] : String(raw).trim(); if (!K.shop.all().some(x => !x.done && x.name.toLowerCase() === name.toLowerCase())) K.shop.upsert({ id: K.uid(), name, qty: m ? m[1] : '', cat: '🛒 Other', done: false }); } return 'added'; },
@@ -257,7 +257,7 @@ Answer short and friendly (usually 1-4 sentences or a short list). ${U.voice().l
 }
 function render() {
   const has = chat.length || pending;
-  let html = K.header('Uquna', 'ai', `<button class="iconbtn" type="button" data-act="settings" aria-label="Uquna settings">⚙️</button>` + (chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">🗑️</button>` : ''));
+  let html = K.header('Uquna', 'ai', `<button class="iconbtn" type="button" data-act="settings" aria-label="Uquna settings">${K.svg('gear')}</button>` + (chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">${K.svg('trash')}</button>` : ''));
   if (!K.aiReady()) html += `<div class="card"><div class="k">Set up the AI</div><p class="small muted" style="margin:6px 0 0">Uquna needs a free Gemini key: <a href="../#settings:ai" style="color:var(--ct)">Settings → AI assistant</a>. Until then you can still type <b>“remind me …”</b> or <b>“add …”</b> to make a to-do.</p></div>`;
   html += `<div class="chat" id="chat">`;
   if (!has) html += `<div class="msg ai"><i class="muted">Systems online.</i><br>Hi, I’m Uquna. I can see your whole Life Hub: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>

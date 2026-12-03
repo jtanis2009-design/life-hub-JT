@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Alarms · Life Hub</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
 <script src="../hub.js"></script>
@@ -23,7 +23,7 @@
   .sw[aria-checked="true"]::after { left: 23px; }
   .days { display: flex; gap: 6px; flex-wrap: wrap; }
   .days button { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--line); font-weight: 800; font-size: 13px; color: var(--muted); }
-  .days button[aria-pressed="true"] { background: var(--c); color: #0d0f14; border-color: var(--c); }
+  .days button[aria-pressed="true"] { background: var(--c); color: #0b0607; border-color: var(--c); }
   #night { position: fixed; inset: 0; z-index: 85; background: #000; color: #c8c2ff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
   #night .clock { font-size: min(26vw, 150px); font-weight: 300; letter-spacing: -.04em; font-variant-numeric: tabular-nums; line-height: 1; opacity: .75; }
   #night .sub { font-size: 16px; opacity: .5; }
@@ -36,9 +36,9 @@
   #night .info { display: none; max-width: 420px; font-size: 16px; line-height: 1.55; text-align: left; background: #ffffff12; border-radius: 16px; padding: 12px 16px; margin-top: 8px; }
   #night.ring .info { display: block; }
   #night.ring .acts { display: none; }
-  #night .awakebtn { display: none; } #night.awake .awakebtn { display: block; background: var(--c) !important; color: #0d0f14 !important; } #night.awake .upbtn { display: none; }
+  #night .awakebtn { display: none; } #night.awake .awakebtn { display: block; background: var(--c) !important; color: #0b0607 !important; } #night.awake .upbtn { display: none; }
   #night .ringbtns button { padding: 22px; border-radius: 22px; font-size: 20px; font-weight: 800; }
-  #night .ringbtns .up { background: var(--c); color: #0d0f14; }
+  #night .ringbtns .up { background: var(--c); color: #0b0607; }
   #night .ringbtns .snooze { background: #2a2740; color: #fff; }
   #ytbox { position: fixed; left: -9999px; top: 0; width: 220px; height: 220px; z-index: 86; border-radius: 16px; overflow: hidden; }
   #ytbox.show { left: calc(50% - 110px); top: calc(12px + env(safe-area-inset-top)); }
@@ -49,7 +49,7 @@
   @keyframes flash { 50% { background: #1c1838; } }
 </style>
 </head>
-<body style="--c:#9b8cff">
+<body style="--c:#d6304a">
 <div class="wrap" id="app"></div>
 <button class="fab" id="fab" type="button" aria-label="New alarm"></button>
 <script src="../lib/kit.js"></script>

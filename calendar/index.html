@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Calendar · Life Hub</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
 <script src="../hub.js"></script>
@@ -19,18 +19,18 @@
   .month .d.other { color: var(--muted-2); opacity: .55; }
   .month .d.today { color: var(--ct); font-weight: 800; }
   .month .d.today::after { content: ""; position: absolute; inset: 2px; border: 2px solid var(--c); border-radius: 10px; pointer-events: none; }
-  .month .d.sel { background: var(--c); color: #0d0f14; }
+  .month .d.sel { background: var(--c); color: #0b0607; }
   .month .d.hol { background: color-mix(in srgb, var(--good) 10%, transparent); }
   .month .d.sel.hol { background: var(--c); }
   .dots { display: flex; gap: 3px; height: 6px; }
   .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
-  .month .d.sel .dots i { background: #0d0f14; opacity: .7; }
+  .month .d.sel .dots i { background: #0b0607; opacity: .7; }
   .ag .time { width: 52px; flex: none; font-size: 13px; font-weight: 700; line-height: 1.25; }
   .ag .time small { display: block; color: var(--muted-2); font-weight: 600; }
   .kind { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 </style>
 </head>
-<body style="--c:#56ccf2">
+<body style="--c:#e5383b">
 <div class="wrap" id="app"></div>
 <button class="fab" id="fab" type="button" aria-label="New event"></button>
 <script src="../lib/kit.js"></script>
@@ -95,7 +95,7 @@ function listHtml() {
 const REMIND = [['', 'No reminder'], ['0', 'At the start'], ['10', '10 min before'], ['30', '30 min before'], ['60', '1 hour before'], ['1440', '1 day before']];
 function editEvent(ev, date) {
   const isNew = !ev;
-  ev = ev || { id: K.uid(), title: '', date: date || sel, start: '', end: '', repeat: '', color: '#56ccf2', remind: '', place: '', notes: '', birthday: false };
+  ev = ev || { id: K.uid(), title: '', date: date || sel, start: '', end: '', repeat: '', color: '#e5383b', remind: '', place: '', notes: '', birthday: false };
   const form = K.form({
     title: isNew ? 'New event' : 'Edit event',
     fields: [

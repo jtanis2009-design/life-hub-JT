@@ -3,6 +3,7 @@
    - Home button on module pages, back to the Today screen.
    Data stays in this phone's browser storage. The PIN keeps people out of the app;
    it does not encrypt the data. */
+try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life Hub is dark-only (red look) */
 (function () {
   var me = document.currentScript;
   var ROOT = me ? new URL('.', me.src).href : location.href;   // folder that holds hub.js = the hub root
@@ -45,21 +46,21 @@
   var style = document.createElement('style');
   style.textContent =
     'html.hub-locked body>*:not(#hub-lock){visibility:hidden!important}' +
-    '#hub-lock{position:fixed;inset:0;z-index:2147483646;background:#0d0f14;color:#eef0f5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px}' +
+    '#hub-lock{position:fixed;inset:0;z-index:2147483646;background:#0b0607;color:#f6eced;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px}' +
     '#hub-lock h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em}' +
     '#hub-lock .dots{display:flex;gap:14px;height:16px}' +
     '#hub-lock .dots i{width:14px;height:14px;border-radius:50%;border:2px solid #5b6274;display:block}' +
-    '#hub-lock .dots i.on{background:#8b7cff;border-color:#8b7cff}' +
+    '#hub-lock .dots i.on{background:#ff3b4e;border-color:#ff3b4e}' +
     '#hub-lock .dots.bad{animation:hubshake .35s}' +
     '@keyframes hubshake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}' +
     '#hub-lock .pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}' +
-    '#hub-lock .pad button{height:72px;border-radius:50%;border:0;background:#1c202b;color:#eef0f5;font:600 26px/1 inherit;font-family:inherit;cursor:pointer}' +
+    '#hub-lock .pad button{height:72px;border-radius:50%;border:0;background:#1c202b;color:#f6eced;font:600 26px/1 inherit;font-family:inherit;cursor:pointer}' +
     '#hub-lock .pad button:active{background:#2b3040}' +
     '#hub-lock .pad button.ghost{background:none;font-size:15px;color:#9aa1b2}' +
     '#hub-lock .msg{min-height:18px;font-size:13px;color:#ff8a8a}' +
     '.hub-home{display:inline-flex;align-items:center;justify-content:center;gap:4px;text-decoration:none;font:700 13px/1 Inter,system-ui,sans-serif;border-radius:999px}' +
     '.hub-home svg{width:16px;height:16px}' +
-    '.hub-home.fixed{position:fixed;z-index:60;top:calc(14px + env(safe-area-inset-top));right:14px;width:38px;height:38px;background:rgba(30,34,48,.85);color:#eef0f5;border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}' +
+    '.hub-home.fixed{position:fixed;z-index:60;top:calc(14px + env(safe-area-inset-top));right:14px;width:38px;height:38px;background:rgba(30,34,48,.85);color:#f6eced;border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}' +
     '.hub-home.brand{width:34px;height:34px;margin-right:2px;color:inherit;background:var(--surface-2,rgba(127,127,127,.12));border:1px solid var(--line,rgba(127,127,127,.25))}';
   document.head.appendChild(style);
   if (needsLock()) document.documentElement.classList.add('hub-locked');
@@ -70,7 +71,7 @@
     if (document.getElementById('hub-lock')) return;
     var len = c.len || 4, val = '';
     var box = document.createElement('div'); box.id = 'hub-lock'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Enter PIN');
-    box.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#8b7cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' +
+    box.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff3b4e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' +
       '<h2>Life Hub is locked</h2><div class="dots" aria-hidden="true"></div><div class="msg" aria-live="polite"></div>' +
       '<div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button type="button" data-k="' + n + '">' + n + '</button>'; }).join('') +
       '<button type="button" class="ghost" data-k="forgot">Forgot</button><button type="button" data-k="0">0</button><button type="button" class="ghost" data-k="del" aria-label="Delete">⌫</button></div>';
@@ -107,32 +108,32 @@
   /* ---------- the Life Hub bar at the bottom of every page ----------
      Today · three apps you pick · Apps (all apps in one tap). */
   var APPS = [
-    ['home', 'Today', '', '#8b7cff', '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>'],
-    ['travel', 'Travel', 'travel/', '#5db3e4', '<path d="M6 17V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v10M6 13h12M8.5 20.5l1-3M15.5 20.5l-1-3"/>'],
-    ['workout', 'Workout', 'workout/', '#ff5a5a', '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>'],
+    ['home', 'Today', '', '#ff3b4e', '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>'],
+    ['travel', 'Travel', 'travel/', '#ff6b3d', '<path d="M6 17V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v10M6 13h12M8.5 20.5l1-3M15.5 20.5l-1-3"/>'],
+    ['workout', 'Workout', 'workout/', '#ff2a2a', '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>'],
     ['ai', 'Uquna', 'assistant/', '#ff3b4e', '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>'],
-    ['todo', 'To-do', 'todo/', '#8b7cff', '<path d="M9 11l2.5 2.5L16 9"/><rect x="4" y="4" width="16" height="16" rx="4"/>'],
-    ['school', 'School', 'school/', '#f2994a', '<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v5c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-5"/>'],
-    ['calendar', 'Calendar', 'calendar/', '#56ccf2', '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'],
-    ['money', 'Money', 'money/', '#3ecf9a', '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18M7 15h3"/>'],
-    ['habits', 'Habits', 'habits/', '#f25f8a', '<path d="M12 3c2.5 3 5 5.4 5 9a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 1.6 1 2.5 2 3 0-2.5.2-5 1-7.5z"/>'],
-    ['sleep', 'Sleep', 'sleep/', '#9b8cff', '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'],
-    ['alarm', 'Alarms', 'alarm/', '#9b8cff', '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M4 4.5l3-2.5M20 4.5l-3-2.5"/>'],
-    ['shopping', 'Shopping', 'shopping/', '#6fdc8c', '<path d="M5 7h14l-1.3 10.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>'],
-    ['notes', 'Notes', 'notes/', '#c9b37e', '<path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M14.5 3.5V8h4.5M9 12h6M9 16h6"/>'],
-    ['countdown', 'Countdowns', 'countdowns/', '#ffcf5c', '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>'],
-    ['music', 'Music', 'music/', '#1ed760', '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'],
-    ['work', 'Work', 'work/', '#f2c94c', '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17"/>'],
-    ['chess', 'Chess', 'chess/', '#c9b37e', '<path d="M12 3a2.5 2.5 0 0 1 1.6 4.4L15 12H9l1.4-4.6A2.5 2.5 0 0 1 12 3z"/><path d="M9 12l-1 5h8l-1-5M6 21h12l-1-4H7z"/>'],
-    ['focus', 'Focus', 'focus/', '#ff7a59', '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>'],
-    ['news', 'News', 'news/', '#56ccf2', '<path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2M7.5 9h6M7.5 12.5h6M7.5 16h4"/>'],
-    ['review', 'Week review', 'review/', '#8b7cff', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
-    ['ow', 'Overwatch', 'overwatch/', '#f99e1a', '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M8 8.5l2 6.5M16 8.5l-2 6.5M12 7v6"/>'],
-    ['anime', 'Anime', 'anime/', '#ff7eb6', '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>'],
-    ['coach', 'Money Coach', 'adviser/', '#3ecf9a', '<path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"/><path d="M3 21h19"/>'],
-    ['clothes', 'Clothes', 'clothes/', '#b48cff', '<path d="M8 3l4 2.5L16 3l5 3.5-2.5 4L16 9v12H8V9l-2.5 1.5L3 6.5z"/>'],
-    ['shave', 'Shaving', 'shaving/', '#56ccf2', '<path d="M7 3h10v5H7z"/><path d="M12 8v13M9 21h6"/><path d="M7 5.5h10"/>'],
-    ['monster', 'Monster', 'monster/', '#95d600', '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>'],
+    ['todo', 'To-do', 'todo/', '#ff4d6d', '<path d="M9 11l2.5 2.5L16 9"/><rect x="4" y="4" width="16" height="16" rx="4"/>'],
+    ['school', 'School', 'school/', '#ff7a45', '<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v5c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-5"/>'],
+    ['calendar', 'Calendar', 'calendar/', '#e5383b', '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'],
+    ['money', 'Money', 'money/', '#ff8a80', '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18M7 15h3"/>'],
+    ['habits', 'Habits', 'habits/', '#ff2d6f', '<path d="M12 3c2.5 3 5 5.4 5 9a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 1.6 1 2.5 2 3 0-2.5.2-5 1-7.5z"/>'],
+    ['sleep', 'Sleep', 'sleep/', '#c0394b', '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'],
+    ['alarm', 'Alarms', 'alarm/', '#d6304a', '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M4 4.5l3-2.5M20 4.5l-3-2.5"/>'],
+    ['shopping', 'Shopping', 'shopping/', '#ff9478', '<path d="M5 7h14l-1.3 10.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>'],
+    ['notes', 'Notes', 'notes/', '#e0656f', '<path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M14.5 3.5V8h4.5M9 12h6M9 16h6"/>'],
+    ['countdown', 'Countdowns', 'countdowns/', '#ff7043', '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>'],
+    ['music', 'Music', 'music/', '#ff1f5a', '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'],
+    ['work', 'Work', 'work/', '#ff5a36', '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17"/>'],
+    ['chess', 'Chess', 'chess/', '#c74b57', '<path d="M12 3a2.5 2.5 0 0 1 1.6 4.4L15 12H9l1.4-4.6A2.5 2.5 0 0 1 12 3z"/><path d="M9 12l-1 5h8l-1-5M6 21h12l-1-4H7z"/>'],
+    ['focus', 'Focus', 'focus/', '#ff4500', '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>'],
+    ['news', 'News', 'news/', '#e84a5f', '<path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2M7.5 9h6M7.5 12.5h6M7.5 16h4"/>'],
+    ['review', 'Week review', 'review/', '#ff5c7a', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
+    ['ow', 'Overwatch', 'overwatch/', '#ff6a2b', '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M8 8.5l2 6.5M16 8.5l-2 6.5M12 7v6"/>'],
+    ['anime', 'Anime', 'anime/', '#ff5e8a', '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>'],
+    ['coach', 'Money Coach', 'adviser/', '#f06a6a', '<path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"/><path d="M3 21h19"/>'],
+    ['clothes', 'Clothes', 'clothes/', '#e0115f', '<path d="M8 3l4 2.5L16 3l5 3.5-2.5 4L16 9v12H8V9l-2.5 1.5L3 6.5z"/>'],
+    ['shave', 'Shaving', 'shaving/', '#ff6f6f', '<path d="M7 3h10v5H7z"/><path d="M12 8v13M9 21h6"/><path d="M7 5.5h10"/>'],
+    ['monster', 'Monster', 'monster/', '#ff3d00', '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>'],
   ];
   var GRID = '<path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/>';
   function app(id) { for (var i = 0; i < APPS.length; i++) if (APPS[i][0] === id) return APPS[i]; return null; }
@@ -148,9 +149,9 @@
   function escH(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   var NAV_CSS =
-    ':root{--hubnav-h:calc(58px + env(safe-area-inset-bottom));--hn-bg:#0d0f14;--hn-line:#272c3a;--hn-ink:#eef0f5;--hn-mut:#8a90a0;--hn-card:#161922;--hn-acc:#8b7cff}' +
-    '@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--hn-bg:#f3f4f8;--hn-line:#dfe2ea;--hn-ink:#121520;--hn-mut:#5d6475;--hn-card:#fff;--hn-acc:#5b47e0}}' +
-    ':root[data-theme="light"]{--hn-bg:#f3f4f8;--hn-line:#dfe2ea;--hn-ink:#121520;--hn-mut:#5d6475;--hn-card:#fff;--hn-acc:#5b47e0}' +
+    ':root{--hubnav-h:calc(58px + env(safe-area-inset-bottom));--hn-bg:#0b0607;--hn-line:#36191f;--hn-ink:#f6eced;--hn-mut:#ab9397;--hn-card:#170b0e;--hn-acc:#ff3b4e}' +
+    '@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--hn-bg:#f3f4f8;--hn-line:#dfe2ea;--hn-ink:#121520;--hn-mut:#5d6475;--hn-card:#fff;--hn-acc:#d61f35}}' +
+    ':root[data-theme="light"]{--hn-bg:#f3f4f8;--hn-line:#dfe2ea;--hn-ink:#121520;--hn-mut:#5d6475;--hn-card:#fff;--hn-acc:#d61f35}' +
     'nav.hub-nav{position:fixed!important;left:0;right:0;bottom:0!important;top:auto!important;z-index:45;background:color-mix(in srgb,var(--hn-bg) 93%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--hn-line);padding:0 0 env(safe-area-inset-bottom)!important;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
     '.hub-nav .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);padding:5px 6px}' +
     'nav.hub-nav a,nav.hub-nav button{padding:0;margin:0;letter-spacing:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:48px;border-radius:12px;text-decoration:none;font-size:10.5px!important;font-weight:700;line-height:1.1;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-transform:none;color:var(--hn-mut);background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;min-width:0}' +

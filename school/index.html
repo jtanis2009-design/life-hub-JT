@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>School · Life Hub</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
 <script src="../hub.js"></script>
@@ -26,7 +26,7 @@
   .subj:first-child { border-top: 0; }
 </style>
 </head>
-<body style="--c:#f2994a">
+<body style="--c:#ff7a45">
 <div class="wrap" id="app"></div>
 <button class="fab" id="fab" type="button" aria-label="Add"></button>
 <script src="../lib/kit.js"></script>
@@ -349,7 +349,7 @@ function hwHtml() {
   if (tests.length) html += `<div class="grid2">${tests.slice(0, 2).map(t => { const n = K.daysUntil(t.due); return `<div class="stat" style="--c:${K.subjectColor(t.subject)}"><div class="k">Test · ${esc(t.subject || '')}</div><div class="v num">${n === 0 ? 'Today' : n}<small>${n === 0 ? '' : n === 1 ? ' day' : ' days'}</small></div><div class="s">${esc(t.title)}</div></div>`; }).join('')}</div>`;
   /* 📚 study plan for the coming week */
   const sessions = []; for (let i = 0; i < 8; i++) sessions.push(...K.studyOn(K.addDays(today, i)));
-  if (sessions.length) html += `<div class="sec">📚 Study plan<button class="act" type="button" data-act="studycfg">Settings</button></div><div class="list">${sessions.map(x => `<div class="item ${x.done ? 'done' : ''}"><button class="check" type="button" data-study="${x.test.id}|${x.date}" aria-pressed="${x.done}" aria-label="Done" style="width:28px;height:28px;border-radius:9px;border:2px solid ${K.subjectColor(x.test.subject)};background:${x.done ? K.subjectColor(x.test.subject) : 'transparent'};color:#0d0f14;font-weight:900;flex:none">${x.done ? '✓' : ''}</button><span class="body"><span class="title">${esc(x.test.subject || x.test.title)}: ${x.min} min</span><span class="meta"><span class="${x.date === today ? 'soon' : ''}">${x.date === today ? 'Today' : K.fmtDay(x.date)}</span><span>session ${x.n} of ${x.of}</span><span>test ${K.fmtDay(x.test.due)}</span></span></span></div>`).join('')}</div>`;
+  if (sessions.length) html += `<div class="sec">📚 Study plan<button class="act" type="button" data-act="studycfg">Settings</button></div><div class="list">${sessions.map(x => `<div class="item ${x.done ? 'done' : ''}"><button class="check" type="button" data-study="${x.test.id}|${x.date}" aria-pressed="${x.done}" aria-label="Done" style="width:28px;height:28px;border-radius:9px;border:2px solid ${K.subjectColor(x.test.subject)};background:${x.done ? K.subjectColor(x.test.subject) : 'transparent'};color:#0b0607;font-weight:900;flex:none">${x.done ? '✓' : ''}</button><span class="body"><span class="title">${esc(x.test.subject || x.test.title)}: ${x.min} min</span><span class="meta"><span class="${x.date === today ? 'soon' : ''}">${x.date === today ? 'Today' : K.fmtDay(x.date)}</span><span>session ${x.n} of ${x.of}</span><span>test ${K.fmtDay(x.test.due)}</span></span></span></div>`).join('')}</div>`;
   if (!open.length) html += `<div class="empty"><b>All homework done 🎉</b>Tap + to add homework, a test or an assignment.</div>`;
   const groups = [['Overdue', h => h.due && h.due < today], ['Today', h => h.due === today], ['Tomorrow', h => h.due === K.addDays(today, 1)],
     ['This week', h => h.due > K.addDays(today, 1) && h.due <= K.addDays(today, 7)], ['Later', h => h.due > K.addDays(today, 7)], ['No date', h => !h.due]];

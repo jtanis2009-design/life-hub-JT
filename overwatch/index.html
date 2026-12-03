@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Overwatch · Life Hub</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
 <script src="../hub.js"></script>
@@ -31,7 +31,7 @@
   .wgrid .nm { font-weight: 700; font-size: 14.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   .wgrid .nm small { display: block; font-weight: 600; font-size: 11.5px; color: var(--muted); }
   .cell { width: 38px; height: 38px; border-radius: 11px; border: 2px solid var(--line); background: transparent; font-weight: 900; font-size: 17px; color: transparent; }
-  .cell.own { background: var(--vc); border-color: var(--vc); color: #0d0f14; }
+  .cell.own { background: var(--vc); border-color: var(--vc); color: #0b0607; }
   .cell.na { border-style: dashed; opacity: .35; color: var(--muted); font-size: 14px; }
   .vchips { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 12px; }
   .vchip { font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 99px; background: color-mix(in srgb, var(--vc) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--vc) 45%, transparent); }
@@ -48,7 +48,7 @@
   .var { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
   .var:first-child { border-top: 0; }
   .var .own { width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--line); flex: none; font-weight: 800; }
-  .var .own[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #0d0f14; }
+  .var .own[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #0b0607; }
   .day { display: flex; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); align-items: center; }
   .day:first-child { border-top: 0; }
   .day .d { width: 54px; flex: none; font-weight: 800; }
@@ -58,7 +58,7 @@
   #search { width: 100%; margin-bottom: 10px; }
 </style>
 </head>
-<body style="--c:#f99e1a">
+<body style="--c:#ff6a2b">
 <div class="wrap" id="app"></div>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
@@ -306,8 +306,8 @@ function logHtml() {
 /* ---------- weapon variants: your own tracker (no API has these) ---------- */
 /* ---------- weapon variants: one tap per hero per variant ----------
    hub.owgrid = { heroKey: { Golden: 1 (owned) | -1 (doesn't exist for this hero) } }, variant types in hub.owtypes */
-const VCOL = { golden: '#f5c542', jade: '#3fbf8f', galactic: '#8b7cff', 'crimson wolf': '#e5484d', crimson: '#e5484d', wolf: '#c0c6d4' };
-const vcol = t => VCOL[t.toLowerCase()] || '#5db3e4';
+const VCOL = { golden: '#f5c542', jade: '#3fbf8f', galactic: '#ff3b4e', 'crimson wolf': '#e5484d', crimson: '#e5484d', wolf: '#c0c6d4' };
+const vcol = t => VCOL[t.toLowerCase()] || '#ff6b3d';
 const types = () => K.get('owtypes', ['Golden', 'Jade', 'Galactic', 'Crimson Wolf']);
 const grid = () => K.get('owgrid', {}) || {};
 let wshow = 'all';

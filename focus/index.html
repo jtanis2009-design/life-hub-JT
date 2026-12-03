@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Focus · Life Hub</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
 <script src="../hub.js"></script>
@@ -13,13 +13,13 @@
 <style>
   .app { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line); width: 100%; text-align: left; }
   .app:first-child { border-top: 0; }
-  .app .box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-weight: 900; color: #0d0f14; }
+  .app .box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-weight: 900; color: #0b0607; }
   .app[aria-pressed="true"] .box { background: var(--c); border-color: var(--c); }
   .big-on { font-size: 30px; font-weight: 800; }
   #q { width: 100%; margin-bottom: 8px; }
 </style>
 </head>
-<body style="--c:#ff7a59">
+<body style="--c:#ff4500">
 <div class="wrap" id="app"></div>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
@@ -57,10 +57,10 @@ function render() {
 function editSch(s) {
   const c = cfg(), isNew = !s; s = s || { id: K.uid(), name: 'Focus', from: '16:00', to: '18:00', days: [1, 2, 3, 4, 5], on: true };
   const f = K.form({ title: isNew ? 'New block time' : s.name, fields: [{ k: 'name', label: 'Name', value: s.name, required: true }, { k: 'from', label: 'From', type: 'time', value: s.from, half: true }, { k: 'to', label: 'Until', type: 'time', value: s.to, half: true },
-    { type: 'html', k: 'd', html: `<div class="f"><label>Days (none = every day)</label><div class="days" data-days style="display:flex;gap:6px;flex-wrap:wrap">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="btn sm" data-d="${d}" aria-pressed="${s.days.includes(d)}" style="${s.days.includes(d) ? 'background:var(--c);color:#0d0f14' : ''}">${K.DAYS_SHORT[d]}</button>`).join('')}</div></div>` }],
+    { type: 'html', k: 'd', html: `<div class="f"><label>Days (none = every day)</label><div class="days" data-days style="display:flex;gap:6px;flex-wrap:wrap">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="btn sm" data-d="${d}" aria-pressed="${s.days.includes(d)}" style="${s.days.includes(d) ? 'background:var(--c);color:#0b0607' : ''}">${K.DAYS_SHORT[d]}</button>`).join('')}</div></div>` }],
     save(v) { Object.assign(s, { name: v.name, from: v.from, to: v.to, days: [...f.querySelectorAll('[data-days] [aria-pressed="true"]')].map(b => +b.dataset.d) }); if (isNew) c.schedules.push(s); else c.schedules = c.schedules.map(x => x.id === s.id ? s : x); save(c); render(); },
     del: isNew ? null : () => { c.schedules = c.schedules.filter(x => x.id !== s.id); save(c); render(); } });
-  f.querySelector('[data-days]').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.style.cssText = on ? 'background:var(--c);color:#0d0f14' : ''; });
+  f.querySelector('[data-days]').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.style.cssText = on ? 'background:var(--c);color:#0b0607' : ''; });
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button,input[type=checkbox]'); if (!b) return; const d = b.dataset, c = cfg();

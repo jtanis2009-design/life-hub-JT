@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Life Hub</title>
 <meta name="description" content="My all-in-one everyday app.">
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b0607">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Life Hub">
@@ -19,22 +19,22 @@
 <script src="lib/ow.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root {
   color-scheme: dark;
-  --bg: #0d0f14; --surface: #161922; --surface-2: #1e2230; --line: #272c3a;
-  --ink: #eef0f5; --muted: #9097a8; --muted-2: #656c7d;
-  --accent: #8b7cff; --accent-ink: #0d0b22; --accent-soft: #231f45;
-  --travel: #5db3e4; --workout: #ff5a5a; --water: #4fc3f7; --food: #7ad97a; --caf: #e0a458; --warn: #ffcf5c; --bad: #ff7b7b; --good: #6fdc8c;
+  --bg: #0b0607; --surface: #170b0e; --surface-2: #211015; --line: #36191f;
+  --ink: #f6eced; --muted: #b39a9e; --muted-2: #7d6266;
+  --accent: #ff3b4e; --accent-ink: #1a0508; --accent-soft: #3a0f17;
+  --travel: #ff6b3d; --workout: #ff5a5a; --water: #ff5c7a; --food: #7ad97a; --caf: #e0a458; --warn: #ffcf5c; --bad: #ff7b7b; --good: #6fdc8c;
   --r: 18px;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
-    --bg: #f3f4f8; --surface: #ffffff; --surface-2: #eef0f5; --line: #dfe2ea;
-    --ink: #121520; --muted: #5d6475; --muted-2: #8a90a0;
-    --accent: #5b47e0; --accent-ink: #ffffff; --accent-soft: #e7e3ff;
+    --bg: #f3f4f8; --surface: #ffffff; --surface-2: #f6eced; --line: #dfe2ea;
+    --ink: #121520; --muted: #5d6475; --muted-2: #ab9397;
+    --accent: #d61f35; --accent-ink: #ffffff; --accent-soft: #e7e3ff;
     --travel: #0a6fa8; --workout: #d63333; --water: #0a8fc7; --food: #2f9e44; --caf: #b06d12; --warn: #a87800; --bad: #c92a2a; --good: #2f9e44;
   }
 }
@@ -139,7 +139,7 @@ input.pin { width: 9em; letter-spacing: .3em; text-align: center; }
 .pinform { display: none; gap: 8px; flex-wrap: wrap; align-items: center; padding: 0 0 13px; }
 .pinform.open { display: flex; }
 .note { color: var(--muted); font-size: 12.5px; margin: 2px 2px 14px; }
-.toast { position: fixed; left: 50%; bottom: calc(40px + var(--hubnav-h, env(safe-area-inset-bottom))); transform: translateX(-50%) translateY(20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 13.5px; opacity: 0; transition: .25s; pointer-events: none; z-index: 70; max-width: calc(100% - 32px); }
+.toast { border: 1px solid #ff3b4e; box-shadow: 0 0 16px rgba(255,59,78,.35); position: fixed; left: 50%; bottom: calc(40px + var(--hubnav-h, env(safe-area-inset-bottom))); transform: translateX(-50%) translateY(20px); background: #1f0a0e; color: #f6eced; padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 13.5px; opacity: 0; transition: .25s; pointer-events: none; z-index: 70; max-width: calc(100% - 32px); }
 .toast.on { opacity: 1; transform: translateX(-50%); }
 
 nav.bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
@@ -148,6 +148,15 @@ nav.bottom a { display: flex; flex-direction: column; align-items: center; gap: 
 nav.bottom a svg { width: 22px; height: 22px; }
 nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 [hidden] { display: none !important; }
+/* ===== Red HUD look (light touch) ===== */
+body { background: radial-gradient(ellipse at 50% -10%, #2a080d 0%, var(--bg) 55%) fixed var(--bg); }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; opacity: .3;
+  background-image: linear-gradient(rgba(255,59,78,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,59,78,.06) 1px, transparent 1px); background-size: 32px 32px;
+  -webkit-mask-image: linear-gradient(#000, transparent 60%); mask-image: linear-gradient(#000, transparent 60%); }
+#greet { font-family: Orbitron, Inter, sans-serif; letter-spacing: .06em; color: var(--accent); text-shadow: 0 0 16px rgba(255,59,78,.45); }
+.card { border-color: #3a1a20; }
+.card:hover { border-color: #5a2129; }
+.sec { font-family: Orbitron, Inter, sans-serif; letter-spacing: .14em; }
 </style>
 </head>
 <body>
@@ -169,7 +178,7 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
       <a class="act" href="#settings">Back up</a>
     </div>
 
-    <div class="card" data-block="setup" id="c-setup" style="--c:#6fdc8c" hidden>
+    <div class="card" data-block="setup" id="c-setup" style="--c:#ff4d6d" hidden>
       <div class="k"><span class="dot"></span><span id="su-title">Set up Life Hub</span><button class="go" type="button" id="suHide" style="font-size:12px;letter-spacing:0;text-transform:none;font-weight:700;color:var(--muted)">Hide</button></div>
       <div class="bar" style="margin:10px 0 4px"><i id="su-bar"></i></div>
       <div id="su-list"></div>
@@ -179,7 +188,7 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
       <span aria-hidden="true">✦</span><input name="q" placeholder="Ask Uquna… e.g. what do I have tomorrow?" aria-label="Ask Uquna"><button type="submit" aria-label="Ask">➜</button>
     </form>
 
-    <a class="card" data-block="weather" id="c-weather" href="#settings" style="--c:var(--warn)">
+    <a class="card" data-block="weather" id="c-weather" href="#settings" style="--c:#ff7a45">
       <div class="k"><span class="dot"></span><span id="w-place">Weather</span><span class="go">›</span></div>
       <div class="big" id="w-now"><span class="skel"></span></div>
       <div class="sub" id="w-sub">&nbsp;</div>
@@ -197,23 +206,23 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
       <div class="sub" id="h-sub">&nbsp;</div>
     </a>
 
-    <div class="card" data-block="morning" id="c-morning" style="--c:#ffcf5c" data-off="1" hidden>
+    <div class="card" data-block="morning" id="c-morning" style="--c:#ff9478" data-off="1" hidden>
       <div class="k"><span class="dot"></span><span id="mo-title">☀️ Your plan for today</span></div>
       <div id="mo-list" style="white-space:pre-line;line-height:1.75;font-size:15px;margin-top:6px"></div>
     </div>
 
-    <a class="card" data-block="steps" id="c-steps" href="#" style="--c:#6fdc8c" data-off="1" hidden>
+    <a class="card" data-block="steps" id="c-steps" href="#" style="--c:#ff2d6f" data-off="1" hidden>
       <div class="k"><span class="dot"></span><span>👟 Steps today</span><span class="go">›</span></div>
       <div class="big num" id="st-main"></div><div class="progress" style="margin:8px 0 6px"><i id="st-bar" style="width:0"></i></div><div class="sub" id="st-sub"></div>
     </a>
 
-    <div class="card" data-block="gains" id="c-gains" style="--c:#f99e1a" data-off="1" hidden>
+    <div class="card" data-block="gains" id="c-gains" style="--c:#ff6a2b" data-off="1" hidden>
       <a class="k" href="overwatch/" style="text-decoration:none;color:inherit"><span class="dot"></span><span>💪 Gamer Gains</span><span class="go">›</span></a>
       <div class="big num" id="gg-main"></div><div class="sub" id="gg-sub"></div>
       <button class="btn" id="gg-done" type="button" style="margin-top:8px;width:100%">Done them ✓</button>
     </div>
 
-    <div class="card" data-block="news" id="c-news" style="--c:#56ccf2" data-off="1" hidden>
+    <div class="card" data-block="news" id="c-news" style="--c:#e5383b" data-off="1" hidden>
       <a class="k" href="news/" style="text-decoration:none;color:inherit"><span class="dot"></span><span>📰 News for you</span><span class="go">›</span></a>
       <div id="news-list"></div>
     </div>
@@ -224,13 +233,13 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
       <div class="sub" id="wo-sub">&nbsp;</div>
     </a>
 
-    <div class="card" data-block="plan" id="c-plan" style="--c:#8b7cff">
+    <div class="card" data-block="plan" id="c-plan" style="--c:#ff3b4e">
       <div class="k"><span class="dot"></span><span id="pl-title">Today’s plan</span><a class="go" href="calendar/" style="text-decoration:none" aria-label="Open calendar">›</a></div>
       <div id="pl-list" style="margin-top:8px"></div>
     </div>
 
     <div class="tiles" data-block="life">
-      <a class="tile" href="todo/" style="--c:#8b7cff">
+      <a class="tile" href="todo/" style="--c:#ff3b4e">
         <div class="k">To-do</div><div class="v num" id="td-v">–</div><div class="s" id="td-s">&nbsp;</div>
       </a>
       <a class="tile" href="habits/" style="--c:#f25f8a">
@@ -243,7 +252,7 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
     </div>
 
     <div class="tiles" data-block="fun">
-      <a class="tile" href="alarm/" style="--c:#9b8cff">
+      <a class="tile" href="alarm/" style="--c:#d6304a">
         <div class="k">Alarm</div><div class="v num" id="al-v">–</div><div class="s" id="al-s">&nbsp;</div>
       </a>
       <a class="tile" href="music/" style="--c:#1ed760">
@@ -255,7 +264,7 @@ nav.bottom a[aria-current="page"] { color: var(--accent); background: color-mix(
     </div>
 
     <div class="tiles" data-block="daily">
-      <a class="tile" href="sleep/" style="--c:#9b8cff">
+      <a class="tile" href="sleep/" style="--c:#d6304a">
         <div class="k">Sleep</div><div class="v num" id="sl-v">–</div><div class="s" id="sl-s">&nbsp;</div>
       </a>
       <a class="tile" href="money/" style="--c:#3ecf9a">
@@ -441,7 +450,7 @@ service cloud.firestore {
 
     <div class="sec">Look</div>
     <div class="panel">
-      <div class="row">
+      <div class="row" hidden>
         <div class="t"><b>Theme</b></div>
         <select id="theme" aria-label="Theme"><option value="">Same as phone</option><option value="dark">Dark</option><option value="light">Light</option></select>
       </div>
@@ -476,7 +485,7 @@ const clamp01 = x => Math.max(0, Math.min(1, x));
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
 
 /* ---------- theme ---------- */
-function applyTheme() { const t = get('hub.theme', ''); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+function applyTheme() { document.documentElement.dataset.theme = 'dark'; }
 applyTheme();
 
 /* ---------- views ---------- */
@@ -767,7 +776,7 @@ function drawPlan() {
   const tmr = K.homework.all().filter(h => !h.done && h.due === K.addDays(d, 1));
   for (const h of tmr) rows.push({ time: '', color: K.subjectColor(h.subject), href: 'school/#homework', title: `${h.type === 'test' ? 'Test' : 'Due'} tomorrow: ${h.subject ? h.subject + ' — ' : ''}${h.title}` });
   for (const a of K.anime.all().filter(K.animeAirsToday)) rows.push({ time: a.airTime || '', color: '#ff7eb6', href: 'anime/', title: `New episode: ${a.title}`, small: `ep ${(a.ep || 0) + 1}` });
-  const shave = K.shaveDue(); if (shave.length) rows.push({ time: '', color: '#56ccf2', href: 'shaving/', title: `Shave: ${shave.join(', ')}` });
+  const shave = K.shaveDue(); if (shave.length) rows.push({ time: '', color: '#e5383b', href: 'shaving/', title: `Shave: ${shave.join(', ')}` });
   const shown = rows.slice(0, 7);
   $('#pl-list').innerHTML = shown.length ? shown.map(r => `<a class="agrow ${r.done ? 'done' : ''}" href="${esc(r.href)}" style="--dot:${r.color}">
       <span class="tm">${r.time || ''}</span><span class="b"></span><span class="tx">${esc(r.title)}${r.small ? `<small>${esc(r.small)}</small>` : ''}</span>${r.late ? '<span class="late">late</span>' : ''}</a>`).join('')
@@ -857,31 +866,31 @@ const ICON = {
   ai: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>',
 };
 const APPS = [
-  { id: 'ai', name: 'Uquna', sub: 'Your AI assistant', c: '#b48cff', href: 'assistant/' },
+  { id: 'ai', name: 'Uquna', sub: 'Your AI assistant', c: '#ff3b4e', href: 'assistant/' },
   { id: 'travel', name: 'Travel', sub: 'Live trips & map', c: 'var(--travel)', href: 'travel/' },
   { id: 'workout', name: 'Workout', sub: 'Gym, food, water', c: 'var(--workout)', href: 'workout/' },
-  { id: 'todo', name: 'To-do', sub: 'Tasks & reminders', c: '#8b7cff', href: 'todo/' },
-  { id: 'school', name: 'School', sub: 'Timetable & homework', c: '#f2994a', href: 'school/' },
-  { id: 'calendar', name: 'Calendar', sub: 'Everything by day', c: '#56ccf2', href: 'calendar/' },
-  { id: 'habits', name: 'Habits', sub: 'Streaks', c: '#f25f8a', href: 'habits/' },
-  { id: 'sleep', name: 'Sleep', sub: 'Bedtime & debt', c: '#9b8cff', href: 'sleep/' },
-  { id: 'countdown', name: 'Countdowns', sub: 'Exams, holidays', c: '#ffcf5c', href: 'countdowns/' },
-  { id: 'shopping', name: 'Shopping', sub: 'Groceries & wishlist', c: '#6fdc8c', href: 'shopping/' },
-  { id: 'money', name: 'Money', sub: 'Budget & savings', c: '#3ecf9a', href: 'money/' },
-  { id: 'notes', name: 'Notes', sub: 'Notes & journal', c: '#c9b37e', href: 'notes/' },
-  { id: 'coach', name: 'Money Coach', sub: 'Tips & ask AI', c: '#3ecf9a', href: 'adviser/' },
-  { id: 'alarm', name: 'Alarms', sub: 'Night mode & school', c: '#9b8cff', href: 'alarm/' },
-  { id: 'music', name: 'Music', sub: 'Spotify stats', c: '#1ed760', href: 'music/' },
-  { id: 'anime', name: 'Anime', sub: 'Your watch list', c: '#ff7eb6', href: 'anime/' },
-  { id: 'work', name: 'Work', sub: 'Shifts & pay', c: '#f2c94c', href: 'work/' },
-  { id: 'chess', name: 'Chess', sub: 'Learn & play', c: '#c9b37e', href: 'chess/' },
-  { id: 'focus', name: 'Focus', sub: 'Block apps', c: '#ff7a59', href: 'focus/' },
-  { id: 'news', name: 'News', sub: 'Headlines for you', c: '#56ccf2', href: 'news/' },
-  { id: 'review', name: 'Week review', sub: 'Your week in numbers', c: '#8b7cff', href: 'review/' },
-  { id: 'ow', name: 'Overwatch', sub: 'Stats, log & weapons', c: '#f99e1a', href: 'overwatch/' },
-  { id: 'clothes', name: 'Clothes', sub: 'Outfits & wardrobe', c: '#b48cff', href: 'clothes/' },
-  { id: 'shave', name: 'Shaving', sub: 'Days & blades', c: '#56ccf2', href: 'shaving/' },
-  { id: 'monster', name: 'Monster', sub: 'Cans & collection', c: '#95d600', href: 'monster/' },
+  { id: 'todo', name: 'To-do', sub: 'Tasks & reminders', c: '#ff4d6d', href: 'todo/' },
+  { id: 'school', name: 'School', sub: 'Timetable & homework', c: '#ff7a45', href: 'school/' },
+  { id: 'calendar', name: 'Calendar', sub: 'Everything by day', c: '#e5383b', href: 'calendar/' },
+  { id: 'habits', name: 'Habits', sub: 'Streaks', c: '#ff2d6f', href: 'habits/' },
+  { id: 'sleep', name: 'Sleep', sub: 'Bedtime & debt', c: '#c0394b', href: 'sleep/' },
+  { id: 'countdown', name: 'Countdowns', sub: 'Exams, holidays', c: '#ff7043', href: 'countdowns/' },
+  { id: 'shopping', name: 'Shopping', sub: 'Groceries & wishlist', c: '#ff9478', href: 'shopping/' },
+  { id: 'money', name: 'Money', sub: 'Budget & savings', c: '#ff8a80', href: 'money/' },
+  { id: 'notes', name: 'Notes', sub: 'Notes & journal', c: '#e0656f', href: 'notes/' },
+  { id: 'coach', name: 'Money Coach', sub: 'Tips & ask AI', c: '#f06a6a', href: 'adviser/' },
+  { id: 'alarm', name: 'Alarms', sub: 'Night mode & school', c: '#d6304a', href: 'alarm/' },
+  { id: 'music', name: 'Music', sub: 'Spotify stats', c: '#ff1f5a', href: 'music/' },
+  { id: 'anime', name: 'Anime', sub: 'Your watch list', c: '#ff5e8a', href: 'anime/' },
+  { id: 'work', name: 'Work', sub: 'Shifts & pay', c: '#ff5a36', href: 'work/' },
+  { id: 'chess', name: 'Chess', sub: 'Learn & play', c: '#c74b57', href: 'chess/' },
+  { id: 'focus', name: 'Focus', sub: 'Block apps', c: '#ff4500', href: 'focus/' },
+  { id: 'news', name: 'News', sub: 'Headlines for you', c: '#e84a5f', href: 'news/' },
+  { id: 'review', name: 'Week review', sub: 'Your week in numbers', c: '#ff5c7a', href: 'review/' },
+  { id: 'ow', name: 'Overwatch', sub: 'Stats, log & weapons', c: '#ff6a2b', href: 'overwatch/' },
+  { id: 'clothes', name: 'Clothes', sub: 'Outfits & wardrobe', c: '#e0115f', href: 'clothes/' },
+  { id: 'shave', name: 'Shaving', sub: 'Days & blades', c: '#ff6f6f', href: 'shaving/' },
+  { id: 'monster', name: 'Monster', sub: 'Cans & collection', c: '#ff3d00', href: 'monster/' },
 ];
 function drawApps() {
   const tile = a => `${a.href ? `<a class="app" href="${a.href}"` : `<button class="app soon" type="button" data-soon="${a.name}"`} style="--c:${a.c}">

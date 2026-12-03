@@ -23,10 +23,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Color.parseColor("#0d0f14"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0d0f14"));
+        getWindow().setStatusBarColor(Color.parseColor("#0b0607"));
+        getWindow().setNavigationBarColor(Color.parseColor("#0b0607"));
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0d0f14"));
+        web.setBackgroundColor(Color.parseColor("#0b0607"));
         setContentView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

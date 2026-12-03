@@ -31,17 +31,17 @@ public class AlarmActivity extends Activity {
         try { a = new JSONObject(getIntent().getStringExtra("alarm")); } catch (Exception e) { a = new JSONObject(); }
         int dp = (int) getResources().getDisplayMetrics().density;
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(Color.parseColor("#0d0f14")); root.setPadding(28 * dp, 28 * dp, 28 * dp, 28 * dp);
+        root.setBackgroundColor(Color.parseColor("#0b0607")); root.setPadding(28 * dp, 28 * dp, 28 * dp, 28 * dp);
         TextView clock = new TextView(this); clock.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
         clock.setTextSize(88); clock.setTextColor(Color.WHITE); clock.setGravity(Gravity.CENTER);
-        TextView label = new TextView(this); label.setText(a.optString("label", "Wake up!")); label.setTextSize(24); label.setTextColor(Color.parseColor("#c8c2ff")); label.setGravity(Gravity.CENTER);
+        TextView label = new TextView(this); label.setText(a.optString("label", "Wake up!")); label.setTextSize(24); label.setTextColor(Color.parseColor("#ff8a95")); label.setGravity(Gravity.CENTER);
         root.addView(clock); root.addView(label);
         String info = a.optString("info", "");
         if (!info.isEmpty()) { TextView t = new TextView(this); t.setText(info); t.setTextSize(16); t.setTextColor(Color.parseColor("#ffd36b")); t.setGravity(Gravity.CENTER); t.setPadding(0, 18 * dp, 0, 0); root.addView(t); }
         root.addView(space(28 * dp));
-        root.addView(button("☀️  I'm up", "#9b8cff", "#0d0f14", dp, v -> { stop(); openLifeHub(); }));
+        root.addView(button("☀️  I'm up", "#ff3b4e", "#0b0607", dp, v -> { stop(); openLifeHub(); }));
         root.addView(space(14 * dp));
-        root.addView(button("😴  Snooze " + a.optInt("snooze", 9) + " min", "#2a2740", "#ffffff", dp, v -> { startService(new Intent(this, AlarmService.class).setAction(AlarmService.SNOOZE)); finish(); }));
+        root.addView(button("😴  Snooze " + a.optInt("snooze", 9) + " min", "#3a0f17", "#ffffff", dp, v -> { startService(new Intent(this, AlarmService.class).setAction(AlarmService.SNOOZE)); finish(); }));
         String group = a.optString("group", "");
         if (!group.isEmpty() && Store.hasBackupsLeft(this, group)) {
             root.addView(space(14 * dp));

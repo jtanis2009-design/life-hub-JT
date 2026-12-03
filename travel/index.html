@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Traveler</title>
 <meta name="description" content="My regular trips with live public transport times.">
-<meta name="theme-color" content="#0A5C8A">
+<meta name="theme-color" content="#0b0607">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Life Hub">
@@ -22,21 +22,10 @@
 <style>
 /* Layout: one phone-width column. Saved trips on top, departures board below. */
 :root {
-  --bg: #EEF2F5;
-  --surface: #FFFFFF;
-  --surface-2: #F6F8FA;
-  --ink: #0E1A24;
-  --muted: #5A6B78;
-  --line: #D6DEE5;
-  --accent: #0A5C8A;
-  --accent-ink: #FFFFFF;
-  --accent-soft: #DCEBF4;
-  --ok: #157A3C;
-  --late: #B9480B;
-  --bad: #C0262D;
-  --bad-soft: #FBE4E4;
-  --warn-soft: #FFF1D6;
-  --warn-ink: #7A4A00;
+  color-scheme: dark;
+  --bg: #0b0607; --surface: #170b0e; --surface-2: #211015; --ink: #f6eced; --muted: #b39a9e;
+  --line: #36191f; --accent: #ff6b3d; --accent-ink: #1a0508; --accent-soft: #3a1510;
+  --ok: #4CC27A; --late: #ffb347; --bad: #ff5c5c; --bad-soft: #3A1A1D; --warn-soft: #33200f; --warn-ink: #F3C979;
   --font-display: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
   --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius: 14px;
@@ -44,16 +33,16 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0B131A; --surface: #121D26; --surface-2: #17242F; --ink: #E5ECF1; --muted: #93A4B1;
-    --line: #243441; --accent: #5DB3E4; --accent-ink: #06202F; --accent-soft: #15344A;
-    --ok: #4CC27A; --late: #F08A4B; --bad: #FF6B6B; --bad-soft: #3A1A1D; --warn-soft: #33270F; --warn-ink: #F3C979;
+  --bg: #0b0607; --surface: #170b0e; --surface-2: #211015; --ink: #f6eced; --muted: #b39a9e;
+  --line: #36191f; --accent: #ff6b3d; --accent-ink: #1a0508; --accent-soft: #3a1510;
+  --ok: #4CC27A; --late: #ffb347; --bad: #ff5c5c; --bad-soft: #3A1A1D; --warn-soft: #33200f; --warn-ink: #F3C979;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0B131A; --surface: #121D26; --surface-2: #17242F; --ink: #E5ECF1; --muted: #93A4B1;
-  --line: #243441; --accent: #5DB3E4; --accent-ink: #06202F; --accent-soft: #15344A;
-  --ok: #4CC27A; --late: #F08A4B; --bad: #FF6B6B; --bad-soft: #3A1A1D; --warn-soft: #33270F; --warn-ink: #F3C979;
+  --bg: #0b0607; --surface: #170b0e; --surface-2: #211015; --ink: #f6eced; --muted: #b39a9e;
+  --line: #36191f; --accent: #ff6b3d; --accent-ink: #1a0508; --accent-soft: #3a1510;
+  --ok: #4CC27A; --late: #ffb347; --bad: #ff5c5c; --bad-soft: #3A1A1D; --warn-soft: #33200f; --warn-ink: #F3C979;
   color-scheme: dark;
 }
 
@@ -238,10 +227,10 @@ body.map-mode .head-wrap { width: 100%; padding-bottom: 12px; }
 .tp-you { font-size: 14px; background: rgba(26,115,232,.14); border-radius: 10px; padding: 7px 10px; margin-top: 6px; }
 .tp-you.ok { background: rgba(46,204,113,.16); } .tp-you.bad { background: rgba(255,80,80,.18); }
 .you-wrap { position: relative; width: 64px; height: 64px; }
-.you-dot { position: absolute; left: 22px; top: 22px; width: 20px; height: 20px; border-radius: 50%; background: #1A73E8; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.45); }
+.you-dot { position: absolute; left: 22px; top: 22px; width: 20px; height: 20px; border-radius: 50%; background: #ff3b4e; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.45); }
 .you-pulse { position: absolute; left: 12px; top: 12px; width: 40px; height: 40px; border-radius: 50%; background: rgba(26,115,232,.35); animation: youp 1.8s ease-out infinite; }
 @keyframes youp { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
-.you-tag { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); background: #1A73E8; color: #fff; font: 800 11px/1 Inter, sans-serif; padding: 4px 7px; border-radius: 8px; letter-spacing: .5px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.you-tag { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); background: #ff3b4e; color: #fff; font: 800 11px/1 Inter, sans-serif; padding: 4px 7px; border-radius: 8px; letter-spacing: .5px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .tp-board.past { background: var(--surface-2); color: var(--muted); }
 .tp-actions { display: flex; gap: 8px; }
 .btn.sm { padding: 6px 12px; font-size: 14px; }
