@@ -16,7 +16,19 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 4; }
+    @JavascriptInterface public int version() { return 5; }
+    /** home-screen icon: "A" reactor, "B" hub grid, "C" Uquna eye */
+    @JavascriptInterface public String getIcon() {
+        android.content.pm.PackageManager pm = a.getPackageManager();
+        for (String n : new String[]{"A", "C"}) if (pm.getComponentEnabledSetting(new android.content.ComponentName(a, "nl.lifehub.app.Icon" + n)) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return n;
+        return "B";
+    }
+    @JavascriptInterface public void setIcon(String which) {
+        android.content.pm.PackageManager pm = a.getPackageManager();
+        for (String n : new String[]{"A", "B", "C"}) pm.setComponentEnabledSetting(new android.content.ComponentName(a, "nl.lifehub.app.Icon" + n),
+            n.equals(which) ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP);
+    }
     /** the Accessibility blocker was removed: Play Protect blocks home-made apps that use it */
     @JavascriptInterface public boolean hasBlocker() { return false; }
     @JavascriptInterface public void setAlarms(String json) { Store.setAlarms(a, json); }

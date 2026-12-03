@@ -445,6 +445,10 @@ service cloud.firestore {
         <div class="t"><b>Theme</b></div>
         <select id="theme" aria-label="Theme"><option value="">Same as phone</option><option value="dark">Dark</option><option value="light">Light</option></select>
       </div>
+      <div class="row" id="iconRow" hidden>
+        <div class="t"><b>App icon</b><span>Your home screen may take a moment to update</span></div>
+        <select id="appIcon" aria-label="App icon"><option value="B">Hub grid</option><option value="A">Reactor</option><option value="C">Uquna eye</option></select>
+      </div>
     </div>
     <p class="note">Weather from Open-Meteo · trips from Transitous (OpenOV). Life Hub v1.</p>
   </main>
@@ -1032,6 +1036,7 @@ $('#wHere').onclick = () => {
 };
 $('#wReset').onclick = () => { localStorage.removeItem('hub.place'); drawSettings(); loadWeather(); };
 $('#theme').onchange = e => { set('hub.theme', e.target.value); applyTheme(); };
+if (window.LifeHubNative && LifeHubNative.setIcon) { $('#iconRow').hidden = false; try { $('#appIcon').value = LifeHubNative.getIcon(); } catch {} $('#appIcon').onchange = e => { LifeHubNative.setIcon(e.target.value); toast('Icon changed. If it vanished from your home screen, add it again from the app list.'); }; }
 
 /* ---------- account: one login for Life Hub and Workout, so everything is on all your devices ---------- */
 const FBKEY = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE';
