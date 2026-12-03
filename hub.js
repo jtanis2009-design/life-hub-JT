@@ -145,6 +145,8 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     for (var i = 0; i < APPS.length; i++) if (APPS[i][2] === folder + '/') return APPS[i][0];
     return '';
   }
+  /* count app opens on this device, for "Most used" in All apps */
+  (function () { var id = currentApp(); if (id && id !== 'home') { var u = lsGet('hub.appuse', {}) || {}; u[id] = (u[id] || 0) + 1; lsSet('hub.appuse', u); } })();
   function icon(paths) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>'; }
   function escH(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 

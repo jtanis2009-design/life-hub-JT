@@ -124,6 +124,14 @@ a.card:active, button.card:active { transform: scale(.99); }
 .app b { font-size: 14px; font-weight: 700; }
 .app small { display: block; font-size: 11px; color: var(--muted-2); font-weight: 600; margin-top: 1px; }
 .app.soon { opacity: .62; }
+.appsearch { width: 100%; margin: 2px 0 6px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid #3a1a20; color: var(--ink); font: inherit; }
+.appsearch:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 12px rgba(255,59,78,.3); }
+.apps4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.apps4 .app { min-height: 0; padding: 10px 4px 9px; align-items: center; text-align: center; gap: 7px; border-radius: 14px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.apps4 .app b { font-size: 11.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.apps4 .app .ic { width: 40px; height: 40px; }
+.apps4 .app.hid { opacity: .45; }
+.sec .cnt { color: var(--muted-2); font-family: Inter, sans-serif; letter-spacing: 0; margin-left: 6px; }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 16px; margin-bottom: 12px; }
 .row { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
@@ -295,10 +303,9 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
 
   <!-- APPS -->
   <main id="v-apps" hidden>
-    <div class="sec" style="margin-top:4px">Ready</div>
-    <div class="apps" id="apps-ready"></div>
-    <div class="sec">Coming next</div>
-    <div class="apps" id="apps-soon"></div>
+    <input id="appSearch" class="appsearch" type="search" placeholder="Search apps…" aria-label="Search apps" autocomplete="off">
+    <div id="apps-ready"></div>
+    <p class="note" style="text-align:center">Long-press an app (right-click on PC) to hide it.</p>
   </main>
 
   <!-- SETTINGS -->
@@ -892,13 +899,37 @@ const APPS = [
   { id: 'shave', name: 'Shaving', sub: 'Days & blades', c: '#ff6f6f', href: 'shaving/' },
   { id: 'monster', name: 'Monster', sub: 'Cans & collection', c: '#ff3d00', href: 'monster/' },
 ];
+const APP_GROUPS = [['Daily', ['ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
+  ['Health', ['workout', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
 function drawApps() {
-  const tile = a => `${a.href ? `<a class="app" href="${a.href}"` : `<button class="app soon" type="button" data-soon="${a.name}"`} style="--c:${a.c}">
-      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[a.id]}</svg></span>
-      <span><b>${a.name}</b><small>${a.href ? a.sub : 'Coming soon'}</small></span>${a.href ? '</a>' : '</button>'}`;
-  $('#apps-ready').innerHTML = APPS.filter(a => a.href).map(tile).join('');
-  $('#apps-soon').innerHTML = APPS.filter(a => !a.href).map(tile).join('');
+  const q = ($('#appSearch') && $('#appSearch').value || '').trim().toLowerCase(), hidden = get('hub.apps.hidden', []) || [], use = get('hub.appuse', {}) || {};
+  const tile = (a, hid) => `<a class="app${hid ? ' hid' : ''}" href="${a.href}" data-app="${a.id}" style="--c:${a.c}" title="${a.sub}">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[a.id]}</svg></span><b>${a.name}</b></a>`;
+  const by = id => APPS.find(a => a.id === id && a.href), sec = (t, list, hid) => list.length ? `<div class="sec">${t}${hid ? `<span class="cnt">${list.length}</span>` : ''}</div><div class="apps4">${list.map(a => tile(a, hid)).join('')}</div>` : '';
+  let html = '';
+  if (q) { const hit = APPS.filter(a => a.href && (a.name + ' ' + a.sub).toLowerCase().includes(q)); html = hit.length ? sec('Results', hit) : '<p class="note" style="text-align:center">No app found.</p>'; }
+  else {
+    const top = Object.keys(use).filter(id => by(id) && !hidden.includes(id) && use[id] >= 3).sort((x, y) => use[y] - use[x]).slice(0, 8).map(by);
+    html += sec('Most used', top);
+    const grouped = new Set(APP_GROUPS.flatMap(g => g[1]));
+    for (const [t, ids] of APP_GROUPS) html += sec(t, ids.map(by).filter(a => a && !hidden.includes(a.id)));
+    html += sec('More', APPS.filter(a => a.href && !grouped.has(a.id) && !hidden.includes(a.id)));
+    html += sec('Hidden', hidden.map(by).filter(Boolean), true);
+  }
+  $('#apps-ready').innerHTML = html;
 }
+/* long-press (or right-click) an app: hide it / show it again */
+(function () {
+  let t = 0, moved = false, fired = false;
+  const act = el => { const id = el.dataset.app, h = get('hub.apps.hidden', []) || [], a = APPS.find(x => x.id === id), isHid = h.includes(id);
+    if (!confirm(isHid ? `Show ${a.name} again?` : `Hide ${a.name}? You can bring it back under “Hidden”.`)) return;
+    set('hub.apps.hidden', isHid ? h.filter(x => x !== id) : h.concat(id)); drawApps(); toast(isHid ? `${a.name} is back` : `${a.name} hidden`); };
+  document.addEventListener('pointerdown', e => { const el = e.target.closest('#apps-ready [data-app]'); if (!el) return; moved = false; fired = false; clearTimeout(t); t = setTimeout(() => { if (!moved) { fired = true; act(el); } }, 550); });
+  ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => clearTimeout(t)));
+  document.addEventListener('pointermove', e => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4) { moved = true; clearTimeout(t); } });
+  document.addEventListener('click', e => { if (fired && e.target.closest('#apps-ready [data-app]')) { e.preventDefault(); fired = false; } }, true);
+  document.addEventListener('contextmenu', e => { const el = e.target.closest('#apps-ready [data-app]'); if (el) { e.preventDefault(); clearTimeout(t); if (!fired) act(el); fired = false; } });
+})();
 document.addEventListener('click', e => { const b = e.target.closest('[data-soon]'); if (b) toast(`${b.dataset.soon} is coming in a next update.`); });
 
 /* ---------- settings ---------- */
@@ -1044,6 +1075,7 @@ $('#wHere').onclick = () => {
   }, () => { $('#wHere').textContent = 'Use my location'; toast('Location permission was blocked'); }, { timeout: 15000, maximumAge: 6e5 });
 };
 $('#wReset').onclick = () => { localStorage.removeItem('hub.place'); drawSettings(); loadWeather(); };
+$('#appSearch').addEventListener('input', drawApps);
 $('#theme').onchange = e => { set('hub.theme', e.target.value); applyTheme(); };
 if (window.LifeHubNative && LifeHubNative.setIcon) { $('#iconRow').hidden = false; try { $('#appIcon').value = LifeHubNative.getIcon(); } catch {} $('#appIcon').onchange = e => { LifeHubNative.setIcon(e.target.value); toast('Icon changed. If it vanished from your home screen, add it again from the app list.'); }; }
 
