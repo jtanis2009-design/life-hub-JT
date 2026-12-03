@@ -136,6 +136,7 @@ const TOOLS = [
   { name: 'add_grade', description: 'Add a school grade (1-10).', parameters: obj({ subject: S('subject'), grade: N('1 to 10'), weight: N('default 1'), title: S('what for') }, ['subject', 'grade']) },
   { name: 'remember', description: 'Remember a lasting fact or preference the user tells you (e.g. "my shift is on Saturdays", "I hate leg day on Mondays"). Saved straight away, no confirm needed. Never for passwords, PINs, keys, codes or bank numbers.', parameters: obj({ fact: S('the fact, short, in the user’s words') }, ['fact']) },
   { name: 'forget', description: 'Forget a remembered fact that matches some words.', parameters: obj({ query: S('words from the fact') }, ['query']) },
+  { name: 'pc_command', description: 'Send a command to one of the user’s Windows PCs through their own Jarvis server. Write it the way they would say it to Jarvis, e.g. "open spotify", "pause", "next song", "volume up", "lock", "sleep", "monitor 2 off", "switch audio to headset", "play One Piece on crunchyroll", "skip intro", "pc stats", "type hello in discord", "game mode". Returns what Jarvis answered.', parameters: obj({ command: S('the command for Jarvis'), pc: S('which PC (name), optional: default is the PC you are on, else the first one') }, ['command']) },
   { name: 'undo_last', description: 'Undo the last change Uquna made (when they say "undo that").', parameters: obj({}) },
 ];
 const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget']);
@@ -207,6 +208,7 @@ const DESCRIBE = {
   tick_habit: a => { const h = findHabit(a.name); return `🔥 Tick habit: <b>${esc(h ? h.name : a.name)}</b>${a.date && a.date !== K.ymd() ? ' · ' + esc(day(a.date)) : ''}${h ? '' : ' (not found)'}`; },
   set_alarm: a => `⏰ Alarm: <b>${esc(a.time)}</b>${a.label ? ' · ' + esc(a.label) : ''} · ${(a.days || []).length ? (a.days || []).map(d => K.DAYS_SHORT[d]).join(', ') : 'once'}`,
   anime_episode: a => { const x = findAnime(a.title); return x ? `🎬 Watched <b>${esc(x.title)}</b> episode ${(x.ep || 0) + 1}` : `🎬 “${esc(a.title)}” (not on your list)`; },
+  pc_command: a => `🖥️ ${esc(U.pcFor(a.pc) ? U.pcFor(a.pc).name : 'PC')}: <b>${esc(a.command)}</b>`,
   undo_last: () => { const l = U.lastUndoable(); return l ? `↩️ Undo: ${l.items.map(i => i.replace(/^✓ /, '')).join(', ')}` : '↩️ Undo (nothing to undo)'; },
   add_grade: a => `🎓 Grade: <b>${esc(a.subject)} ${(+a.grade).toFixed(1)}</b>${a.weight && +a.weight !== 1 ? ' (×' + a.weight + ')' : ''}${a.title ? ' · ' + esc(a.title) : ''}`,
 };
@@ -229,6 +231,7 @@ const DO = {
   tick_habit(a) { const h = findHabit(a.name); if (!h) throw new Error('habit not found'); h.log = h.log || {}; h.log[a.date || K.ymd()] = 1; K.habits.upsert(h); return 'ticked'; },
   set_alarm(a) { const days = (a.days || []).map(Number).filter(d => d >= 0 && d <= 6); const al = { id: K.uid(), time: a.time, days, label: a.label || '', on: true, smart: false, snooze: 9 }; if (!days.length) al.once = K.alarmNextOnce(a.time); K.alarms.upsert(al); return 'alarm set'; },
   anime_episode(a) { const x = findAnime(a.title); if (!x) throw new Error('not on your list'); x.ep = (x.ep || 0) + 1; x.log = x.log || {}; x.log[K.ymd()] = (x.log[K.ymd()] || 0) + 1; if (x.eps && x.ep >= x.eps) { x.ep = x.eps; x.status = 'done'; x.finishedAt = Date.now(); } else x.status = 'watching'; K.anime.upsert(x); return 'episode ' + x.ep; },
+  async pc_command(a) { const r = await U.pcSend(a.command, a.pc); return r; },
   undo_last() { if (!U.undo()) throw new Error('nothing to undo'); return 'undone'; },
   add_grade(a) { const g = +a.grade; if (!(g >= 1 && g <= 10)) throw new Error('grade must be 1-10'); K.grades.upsert({ id: K.uid(), subject: a.subject, grade: g, weight: +a.weight || 1, title: a.title || '', date: K.ymd() }); return 'added'; },
 };
@@ -248,7 +251,7 @@ When they ask you to add, log, change or remind something, call the matching too
 Their to-do lists: ${lists.join(', ')}. School subjects: ${subs.join(', ') || 'none yet'}. Habits: ${K.habits.all().map(h => h.name).join(', ') || 'none'}.
 Already looked up for you (use these; only call get_day/get_week/get_status for other days or more detail): ${facts()}
 When they send a photo, look at it closely and use it: homework or a worksheet → help explain it and offer to add it as homework; a receipt → offer log_money; a schedule, poster or flyer → offer the events or to-dos; food → rough calories and protein; anything else → just answer about it.
-You are talking on their device "${U.device().name}". Things they asked you to remember: ${JSON.stringify(U.memory().map(m => m.fact))}. When they tell you a lasting fact or preference, call remember. Never remember passwords, PINs, keys or codes.
+You are talking on their device "${U.device().name}". ${U.pcs().length ? `Their PCs with Jarvis: ${U.pcs().map(p => p.name).join(', ')}. Use pc_command to control a PC (apps, music, volume, audio output, monitors, lock/sleep, Crunchyroll, scenes, typing, PC stats). Without a PC name it goes to ${U.pcFor() ? U.pcFor().name : 'the first one'}.` : 'No PCs are linked yet: if they ask to control their PC, tell them to link Jarvis in ⚙️ → PCs.'} Things they asked you to remember: ${JSON.stringify(U.memory().map(m => m.fact))}. When they tell you a lasting fact or preference, call remember. Never remember passwords, PINs, keys or codes.
 ${lastVoice ? 'They SPOKE this message and your answer will be read out loud: keep it extra short, no lists or tables, no emoji, no italic actions.' : ''}
 Answer short and friendly (usually 1-4 sentences or a short list). Answer in Dutch if they write Dutch. You can't control the Workout app (sets, food, water): tell them to use the Workout coach for that.`;
 }
@@ -308,10 +311,11 @@ async function send(q) {
     if (sent.length) msgs[msgs.length - 1] = { role: 'user', parts: [{ text: q }].concat(sent.map(p => ({ inline_data: { mime_type: 'image/jpeg', data: p.data } }))) };   /* only this message carries the photos */
     for (let round = 0; round < 5; round++) {
       const res = await K.aiTools(msgs, { system: system(), tools: TOOLS, bg: true, notify: K.root + 'assistant/' });
-      const reads = res.calls.filter(c => READS.has(c.name)), writes = res.calls.filter(c => !READS.has(c.name) && DO[c.name]);
+      const safePc = c => c.name === 'pc_command' && !U.pcRisky(c.args && c.args.command);
+      const reads = res.calls.filter(c => READS.has(c.name) || safePc(c)), writes = res.calls.filter(c => !READS.has(c.name) && !safePc(c) && DO[c.name]);
       if (writes.length) { pending = { calls: writes, text: res.text }; if (res.text) chat.push({ role: 'assistant', content: res.text }); spoke = (res.text ? res.text + ' ' : '') + 'Shall I do this?'; break; }
       if (reads.length) {
-        const out = reads.map(c => { let r; try { r = READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; });
+        const out = await Promise.all(reads.map(async c => { let r; try { r = c.name === 'pc_command' ? await U.pcSend(c.args.command, c.args.pc) : READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; }));
         msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: out }]);
         continue;
       }
@@ -332,9 +336,10 @@ async function send(q) {
     K.put('ai.waiting', null); (await caches.open('lh-ai')).delete(location.origin + '/__lhai/' + w.id);
   } catch {}
 })();
-function doPending() {
-  const items = [], before = U.snap();
-  for (const c of pending.calls) { const label = (DESCRIBE[c.name] || (() => c.name))(c.args); try { DO[c.name](c.args || {}); items.push('✓ ' + label); } catch (e) { items.push(`✗ ${label} — ${esc(e.message)}`); } }
+async function doPending() {
+  const items = [], before = U.snap(), calls = pending.calls; pending = null; busy = true; render();
+  for (const c of calls) { const label = (DESCRIBE[c.name] || (() => c.name))(c.args); try { const r = await DO[c.name](c.args || {}); items.push('✓ ' + label + (c.name === 'pc_command' && r ? ` — <i>${esc(String(r).slice(0, 200))}</i>` : '')); } catch (e) { items.push(`✗ ${label} — ${esc(e.message)}`); } }
+  busy = false; pending = { calls };
   const log = pending.calls.some(c => c.name === 'undo_last') ? null : U.log(items, before);
   chat.push({ role: 'assistant', kind: 'done', items, content: '', log });
   if (pending.calls.some(c => (c.name === 'add_task' && c.args.time) || c.name === 'set_alarm' || (c.name === 'add_event' && c.args.remind_minutes != null)) && !K.notifyOn()) K.askNotify();
