@@ -42,27 +42,27 @@
   .sugg { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
   .sugg button { padding: 8px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--muted); text-align: left; }
   /* ===== Jarvis look ===== */
-  body.jarvis { --c: #4fd8ff; --glow: 0 0 12px rgba(79,216,255,.45); background: radial-gradient(ellipse at 50% 0%, #0b2a3a 0%, #070b12 55%, #04060a 100%) fixed; }
+  body.jarvis { --c: #ff3b4e; --glow: 0 0 12px rgba(255,59,78,.45); background: radial-gradient(ellipse at 50% 0%, #3a0b12 0%, #120709 55%, #04060a 100%) fixed; }
   .jarvis .hud { position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .35;
-    background-image: linear-gradient(rgba(79,216,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(79,216,255,.07) 1px, transparent 1px); background-size: 32px 32px;
+    background-image: linear-gradient(rgba(255,59,78,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,59,78,.07) 1px, transparent 1px); background-size: 32px 32px;
     mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 75%); }
   .jarvis #app { position: relative; z-index: 1; }
   .jarvis header.top h1 { font-family: Orbitron, Inter, sans-serif; letter-spacing: .18em; text-transform: uppercase; color: var(--c); text-shadow: var(--glow); }
   #orb { position: relative; z-index: 1; width: 170px; height: 170px; margin: 70px auto 6px; transition: width .4s, height .4s, margin .4s; }
   body.small-orb #orb { width: 74px; height: 74px; margin: 62px auto 0; }
-  #orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(79,216,255,.55); box-shadow: var(--glow), inset 0 0 14px rgba(79,216,255,.25); }
+  #orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255,59,78,.55); box-shadow: var(--glow), inset 0 0 14px rgba(255,59,78,.25); }
   #orb .r1 { border-style: dashed; animation: spin 18s linear infinite; }
-  #orb .r2 { inset: 14%; border-color: rgba(79,216,255,.8); border-left-color: transparent; border-right-color: transparent; animation: spin 6s linear infinite reverse; }
+  #orb .r2 { inset: 14%; border-color: rgba(255,59,78,.8); border-left-color: transparent; border-right-color: transparent; animation: spin 6s linear infinite reverse; }
   #orb .r3 { inset: 28%; border-width: 3px; border-top-color: transparent; animation: spin 3.5s linear infinite; }
-  #orb .core { position: absolute; inset: 39%; border-radius: 50%; background: radial-gradient(circle, #e9fbff 0%, #4fd8ff 45%, rgba(79,216,255,0) 75%); box-shadow: 0 0 30px #4fd8ff, 0 0 60px rgba(79,216,255,.5); animation: breathe 3s ease-in-out infinite; }
+  #orb .core { position: absolute; inset: 39%; border-radius: 50%; background: radial-gradient(circle, #fff0f1 0%, #ff3b4e 45%, rgba(255,59,78,0) 75%); box-shadow: 0 0 30px #ff3b4e, 0 0 60px rgba(255,59,78,.5); animation: breathe 3s ease-in-out infinite; }
   #orb .wave { position: absolute; left: 0; right: 0; bottom: -22px; display: flex; justify-content: center; gap: 4px; height: 18px; align-items: center; opacity: 0; transition: opacity .3s; }
   #orb .wave i { width: 4px; height: 6px; border-radius: 2px; background: var(--c); box-shadow: var(--glow); animation: eq .7s ease-in-out infinite; }
   #orb .wave i:nth-child(2) { animation-delay: .1s } #orb .wave i:nth-child(3) { animation-delay: .25s } #orb .wave i:nth-child(4) { animation-delay: .4s } #orb .wave i:nth-child(5) { animation-delay: .55s }
   body.small-orb #orb .wave { bottom: -14px; transform: scale(.7); }
   #orbLabel { position: relative; z-index: 1; text-align: center; font: 600 11px Orbitron, Inter, sans-serif; letter-spacing: .3em; color: var(--c); opacity: .75; margin: 26px 0 14px; text-shadow: var(--glow); }
   body.small-orb #orbLabel { margin: 18px 0 8px; font-size: 9.5px; }
-  body.st-listening { --c: #ff5f7e; --glow: 0 0 14px rgba(255,95,126,.55); }
-  body.st-listening #orb .ring { border-color: rgba(255,95,126,.7); } body.st-listening #orb .core { background: radial-gradient(circle, #fff 0%, #ff5f7e 45%, transparent 75%); box-shadow: 0 0 34px #ff5f7e; }
+  body.st-listening { --c: #ffb347; --glow: 0 0 14px rgba(255,179,71,.55); }
+  body.st-listening #orb .ring { border-color: rgba(255,179,71,.75); } body.st-listening #orb .core { background: radial-gradient(circle, #fff 0%, #ffb347 45%, transparent 75%); box-shadow: 0 0 34px #ffb347; }
   body.st-listening #orb .wave, body.st-speaking #orb .wave { opacity: 1; }
   body.st-thinking #orb .r1 { animation-duration: 2s; } body.st-thinking #orb .r2 { animation-duration: 1.2s; } body.st-thinking #orb .r3 { animation-duration: .8s; }
   body.st-thinking #orb .core { animation-duration: .9s; }
@@ -72,22 +72,22 @@
   @keyframes talk { to { transform: scale(1.25); } }
   @keyframes eq { 50% { height: 18px; } }
   @media (prefers-reduced-motion: reduce) { #orb *, #orb { animation: none !important; transition: none !important; } }
-  .jarvis .msg.ai { background: rgba(10,30,44,.72); border: 1px solid rgba(79,216,255,.35); box-shadow: inset 0 0 18px rgba(79,216,255,.06); backdrop-filter: blur(6px); }
+  .jarvis .msg.ai { background: rgba(40,8,14,.72); border: 1px solid rgba(255,59,78,.35); box-shadow: inset 0 0 18px rgba(255,59,78,.06); backdrop-filter: blur(6px); }
   .jarvis .msg.ai::before { content: "UQUNA"; display: block; font: 700 9.5px Orbitron, Inter, sans-serif; letter-spacing: .25em; color: var(--c); opacity: .8; margin-bottom: 4px; }
-  .jarvis .msg.me { background: linear-gradient(135deg, #4fd8ff, #2a9fd6); box-shadow: var(--glow); }
-  .jarvis .preview { background: rgba(10,30,44,.8); border-color: var(--c); box-shadow: var(--glow); clip-path: polygon(0 10px, 10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); border-radius: 0; }
+  .jarvis .msg.me { background: linear-gradient(135deg, #ff3b4e, #c81e33); color: #fff; box-shadow: var(--glow); }
+  .jarvis .preview { background: rgba(40,8,14,.8); border-color: var(--c); box-shadow: var(--glow); clip-path: polygon(0 10px, 10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); border-radius: 0; }
   .jarvis .preview .k { font-family: Orbitron, Inter, sans-serif; color: var(--c); letter-spacing: .2em; }
-  .jarvis .sugg button { background: rgba(10,30,44,.6); border-color: rgba(79,216,255,.35); color: #bfefff; }
+  .jarvis .sugg button { background: rgba(40,8,14,.6); border-color: rgba(255,59,78,.35); color: #ffc9cf; }
   .jarvis .sugg button:hover { border-color: var(--c); box-shadow: var(--glow); }
-  .jarvis .bar { background: rgba(4,10,16,.85); border-top: 1px solid rgba(79,216,255,.35); box-shadow: 0 -6px 24px rgba(79,216,255,.08); }
-  .jarvis .bar textarea { background: rgba(10,30,44,.7); border: 1px solid rgba(79,216,255,.3); }
+  .jarvis .bar { background: rgba(16,4,6,.85); border-top: 1px solid rgba(255,59,78,.35); box-shadow: 0 -6px 24px rgba(255,59,78,.08); }
+  .jarvis .bar textarea { background: rgba(40,8,14,.7); border: 1px solid rgba(255,59,78,.3); }
   .jarvis .bar textarea:focus { border-color: var(--c); box-shadow: var(--glow); outline: none; }
-  .jarvis .bar .mic { background: rgba(10,30,44,.7); border-color: rgba(79,216,255,.35); }
-  .jarvis .bar .mic.on { background: #ff5f7e; border-color: #ff5f7e; }
-  .jarvis .bar .send { background: var(--c); box-shadow: var(--glow); }
+  .jarvis .bar .mic { background: rgba(40,8,14,.7); border-color: rgba(255,59,78,.35); }
+  .jarvis .bar .mic.on { background: #ffb347; border-color: #ffb347; color: #120709; }
+  .jarvis .bar .send { background: var(--c); color: #fff; box-shadow: var(--glow); }
 </style>
 </head>
-<body class="jarvis" style="--c:#4fd8ff">
+<body class="jarvis" style="--c:#ff3b4e">
 <div class="hud" aria-hidden="true"></div>
 <div id="orb" aria-hidden="true"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div><div class="wave"><i></i><i></i><i></i><i></i><i></i></div></div>
 <div id="orbLabel" aria-live="polite">ONLINE</div>
