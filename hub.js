@@ -169,6 +169,10 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     '.hub-apps a:active{background:var(--hn-line)}' +
     '.hub-apps a i{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)}' +
     '.hub-apps a i svg{width:24px;height:24px}' +
+    '.hub-apps .q{width:100%;margin:0 0 4px;padding:11px 14px;border-radius:14px;background:var(--hn-line);border:1px solid transparent;color:var(--hn-ink);font:inherit;font-size:15px;outline:none}' +
+    '.hub-apps .q:focus{border-color:#ff3b4e;box-shadow:0 0 12px rgba(255,59,78,.3)}' +
+    '.hub-apps .hd{font:700 11px Orbitron,Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#b39a9e;margin:14px 4px 4px}' +
+    '.hub-apps .none{text-align:center;color:#b39a9e;font-size:13px;margin:18px 0}' +
     '.hub-apps .ed{display:block;text-align:center;margin-top:10px;font-size:13px;font-weight:700;font-family:inherit;color:var(--hn-acc);text-decoration:none}';
   /* page-specific room for the bar */
   var PAGE_CSS = {
@@ -188,11 +192,24 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     document.body.appendChild(nav);
     nav.querySelector('[data-hub-apps]').addEventListener('click', openApps);
   }
+  var GROUPS = [['Daily', ['ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
+    ['Health', ['workout', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
   function openApps() {
     var bg = document.createElement('div'); bg.className = 'hub-apps';
-    bg.innerHTML = '<div class="sh" role="dialog" aria-label="All apps"><div class="grab"></div><div class="g">' + APPS.map(function (a) {
-      return '<a href="' + ROOT + a[2] + '" style="--ac:' + a[3] + '"><i>' + icon(a[4]) + '</i>' + escH(a[1]) + '</a>'; }).join('') +
-      '</div><a class="ed" href="' + ROOT + '#settings">Change the bottom bar</a></div>';
+    var hidden = lsGet('hub.apps.hidden', []) || [], use = lsGet('hub.appuse', {}) || {};
+    var tile = function (a) { return '<a href="' + ROOT + a[2] + '" style="--ac:' + a[3] + '"><i>' + icon(a[4]) + '</i>' + escH(a[1]) + '</a>'; };
+    var sec = function (t, list) { return list.length ? '<div class="hd">' + escH(t) + '</div><div class="g">' + list.map(tile).join('') + '</div>' : ''; };
+    var ok = function (a) { return a && a[0] !== 'home' && hidden.indexOf(a[0]) < 0; };
+    function body(q) {
+      if (q) { var hit = APPS.filter(function (a) { return a[0] !== 'home' && a[1].toLowerCase().indexOf(q) >= 0; }); return hit.length ? sec('Results', hit) : '<p class="none">No app found.</p>'; }
+      var top = Object.keys(use).filter(function (id) { return ok(app(id)) && use[id] >= 3; }).sort(function (x, y) { return use[y] - use[x]; }).slice(0, 8).map(app);
+      var h = sec('Most used', top), seen = {};
+      GROUPS.forEach(function (g) { g[1].forEach(function (id) { seen[id] = 1; }); h += sec(g[0], g[1].map(app).filter(ok)); });
+      return h + sec('More', APPS.filter(function (a) { return ok(a) && !seen[a[0]]; }));
+    }
+    bg.innerHTML = '<div class="sh" role="dialog" aria-label="All apps"><div class="grab"></div><input class="q" type="search" placeholder="Search apps…" aria-label="Search apps" autocomplete="off"><div class="b">' + body('') + '</div>' +
+      '<a class="ed" href="' + ROOT + '#apps">Hide apps · see all</a> <a class="ed" href="' + ROOT + '#settings">Change the bottom bar</a></div>';
+    bg.querySelector('.q').addEventListener('input', function (e) { bg.querySelector('.b').innerHTML = body(e.target.value.trim().toLowerCase()); });
     bg.addEventListener('click', function (e) { if (e.target === bg) bg.remove(); });
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { bg.remove(); document.removeEventListener('keydown', esc); } });
     document.body.appendChild(bg);
