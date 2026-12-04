@@ -1315,6 +1315,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('storage', () => { drawWorkout(); drawPlan(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+/* ⭐ Deals price watch: one re-check a day, in the background of Today */
+setTimeout(() => { if (!(K.get('deals.watch', []) || []).length || K.get('deals.watchday', '') === K.ymd()) return;
+  loadAI().then(() => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/pricewatch.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); })).then(() => PriceWatch.check()).catch(() => {}); }, 12000);
 </script>
 </body>
 </html>

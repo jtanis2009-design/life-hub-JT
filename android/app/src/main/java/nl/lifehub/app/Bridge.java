@@ -16,7 +16,32 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 5; }
+    @JavascriptInterface public int version() { return 6; }
+
+    /** phone voice for Uquna: the WebView has no speechSynthesis voices, Android's TextToSpeech does */
+    private android.speech.tts.TextToSpeech tts; private boolean ttsOk; private String ttsPending; private volatile boolean talking;
+    @JavascriptInterface public void speak(final String text, final String lang, final float rate, final float pitch) {
+        a.runOnUiThread(() -> {
+            if (tts == null) {
+                ttsPending = text;
+                tts = new android.speech.tts.TextToSpeech(a, st -> { ttsOk = st == android.speech.tts.TextToSpeech.SUCCESS; if (ttsOk) {
+                    tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                        @Override public void onStart(String id) { talking = true; }
+                        @Override public void onDone(String id) { talking = false; }
+                        @Override public void onError(String id) { talking = false; } });
+                    if (ttsPending != null) { say(ttsPending, lang, rate, pitch); ttsPending = null; } } });
+                return;
+            }
+            if (ttsOk) say(text, lang, rate, pitch); else ttsPending = text;
+        });
+    }
+    private void say(String text, String lang, float rate, float pitch) {
+        tts.setLanguage("nl".equals(lang) ? new java.util.Locale("nl", "NL") : java.util.Locale.US);
+        tts.setSpeechRate(rate > 0 ? rate : 1f); tts.setPitch(pitch > 0 ? pitch : 1f);
+        talking = true; tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uq" + System.currentTimeMillis());
+    }
+    @JavascriptInterface public void stopSpeaking() { a.runOnUiThread(() -> { if (tts != null) tts.stop(); talking = false; }); }
+    @JavascriptInterface public boolean isSpeaking() { return talking; }
     /** home-screen icon: "A" reactor, "B" hub grid, "C" Uquna eye */
     @JavascriptInterface public String getIcon() {
         android.content.pm.PackageManager pm = a.getPackageManager();

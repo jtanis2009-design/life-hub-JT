@@ -103,6 +103,7 @@
 <script src="../lib/agenda.js"></script>
 <script src="../lib/ai.js"></script>
 <script src="../lib/uquna.js"></script>
+<script src="../lib/dealjob.js"></script>
 <script>
 const { esc } = K;
 const chat = K.get('ai.chat', []) || [];
@@ -114,6 +115,7 @@ const IN_CATS = ['Job', 'Pocket money', 'Gift', 'Sold something', 'Refund', 'Tik
 const S = (d, extra = {}) => Object.assign({ type: 'STRING', description: d }, extra);
 const N = d => ({ type: 'NUMBER', description: d }), Bo = d => ({ type: 'BOOLEAN', description: d });
 const obj = (props, req = []) => ({ type: 'OBJECT', properties: props, required: req });
+const APPS_URL = { today: '', travel: 'travel/', workout: 'workout/', todo: 'todo/', school: 'school/', calendar: 'calendar/', money: 'money/', habits: 'habits/', sleep: 'sleep/', alarms: 'alarm/', shopping: 'shopping/', notes: 'notes/', countdowns: 'countdowns/', music: 'music/', work: 'work/', chess: 'chess/', focus: 'focus/', news: 'news/', review: 'review/', overwatch: 'overwatch/', anime: 'anime/', deals: 'deals/', coach: 'adviser/', clothes: 'clothes/' };
 const TOOLS = [
   { name: 'get_day', description: 'Everything on one day: lessons, events, birthdays, homework and tests, to-dos, workout, countdowns, holidays. Also overdue to-dos when the day is today.', parameters: obj({ date: S('YYYY-MM-DD') }, ['date']) },
   { name: 'get_week', description: 'A short overview of the next 7 days starting at a date (default today).', parameters: obj({ from: S('YYYY-MM-DD, optional') }) },
@@ -138,8 +140,16 @@ const TOOLS = [
   { name: 'forget', description: 'Forget a remembered fact that matches some words.', parameters: obj({ query: S('words from the fact') }, ['query']) },
   { name: 'pc_command', description: 'Send a command to one of the user’s Windows PCs through their own Jarvis server. Write it the way they would say it to Jarvis, e.g. "open spotify", "pause", "next song", "volume up", "lock", "sleep", "monitor 2 off", "switch audio to headset", "play One Piece on crunchyroll", "skip intro", "pc stats", "type hello in discord", "game mode". Returns what Jarvis answered.', parameters: obj({ command: S('the command for Jarvis'), pc: S('which PC (name), optional: default is the PC you are on, else the first one') }, ['command']) },
   { name: 'undo_last', description: 'Undo the last change Uquna made (when they say "undo that").', parameters: obj({}) },
+  { name: 'next_bus', description: 'When to leave for school / which bus to take, and the wake time, for the next school day (or a given date).', parameters: obj({ date: S('YYYY-MM-DD, optional') }) },
+  { name: 'water_status', description: 'How much water they drank today and their goal.', parameters: obj({}) },
+  { name: 'log_water', description: 'Log water they drank (e.g. "I drank a glass" = 250 ml, a bottle = 500 ml).', parameters: obj({ ml: N('millilitres') }, ['ml']) },
+  { name: 'sleep_status', description: 'Last night’s sleep, sleep debt over the last 7 days, and tonight’s suggested bedtime.', parameters: obj({}) },
+  { name: 'workout_today', description: 'The workout planned for a day (default today) with its exercises, and whether it’s done.', parameters: obj({ date: S('YYYY-MM-DD, optional') }) },
+  { name: 'open_app', description: 'Open one of the apps inside Uquna for them. Apps: ' + Object.keys(APPS_URL).join(', ') + '.', parameters: obj({ app: S('app name') }, ['app']) },
+  { name: 'find_deals', description: 'Search shops and second-hand sites for the best price of a product (Deals app). Takes ~20-40 seconds.', parameters: obj({ query: S('the product'), condition: S('all, new, used or refurb (default all)'), max_price: N('budget in euros, optional') }, ['query']) },
+  { name: 'run_routine', description: 'Run one of the user’s routines by name (e.g. "goodnight", "gym mode"). Returns its steps; then do those steps with the other tools.', parameters: obj({ name: S('routine name') }, ['name']) },
 ];
-const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget']);
+const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget', 'next_bus', 'water_status', 'log_water', 'sleep_status', 'workout_today', 'find_deals', 'run_routine', 'open_app']);
 
 /* ---------- read tools ---------- */
 function dayInfo(d) {
@@ -151,6 +161,49 @@ function dayInfo(d) {
   return out;
 }
 const READ = {
+  async next_bus({ date }) {
+    const d = date || K.nextSchoolDay(); if (!d) return { info: 'No school day with lessons in the next 10 days.' };
+    const p = await K.planMorning(d).catch(() => null) || K.morningPlan(d), first = K.lessonsOn(d)[0];
+    if (!p) return { date: d, first_lesson: first ? first.start + ' ' + first.subject : null, info: 'No bus plan available (no internet or no trip set in Travel).' };
+    return { date: d, first_lesson: p.first + ' ' + (p.subject || ''), wake: p.wake, leave_home: p.leave, bus: p.line, stop: p.bus && p.bus.stop, bus_departs: p.bus && p.bus.stopTime, at_school: p.arrive, last_bus_that_still_works: p.lastBus, minutes_spare: p.spare };
+  },
+  water_status() { const w = K.waterOn(K.ymd()); return { drank_ml: w.ml, goal_ml: w.goal, left_ml: Math.max(0, w.goal - w.ml) }; },
+  log_water({ ml }) {
+    ml = Math.round(+ml || 0); if (!(ml > 0 && ml <= 3000)) return { error: 'amount must be 1-3000 ml' };
+    const d = K.ymd(), all = K.raw('wl_water', []) || [], i = all.findIndex(x => x.date === d);
+    const cur = i >= 0 ? all[i] : { id: 'wa-' + d, date: d, ml: 0, log: [] };
+    cur.ml = Math.max(0, (+cur.ml || 0) + ml); cur.log = (cur.log || []).concat([[Date.now(), ml]]).slice(-40); cur.updatedAt = Date.now();
+    if (i >= 0) all[i] = cur; else all.push(cur); localStorage.setItem('wl_water', JSON.stringify(all));
+    const w = K.waterOn(d); return { logged_ml: ml, today_ml: w.ml, goal_ml: w.goal };
+  },
+  sleep_status() {
+    const c = K.sleepCfg(), g = c.goal * 60, today = K.ymd(), last = K.lastSleep();
+    const wk = K.sleepLog.all().filter(e => e.bed && e.wake && K.sleepMins(e) && e.wake.slice(0, 10) > K.addDays(today, -7));
+    const debt = wk.reduce((a, e) => a + (g - K.sleepMins(e)), 0), b = K.bedtimeFor(K.addDays(today, 1));
+    return { goal_hours: c.goal, last_night: last ? { bed: last.bed.slice(11), wake: last.wake.slice(11), hours: +(K.sleepMins(last) / 60).toFixed(1) } : null, nights_logged_7d: wk.length, debt_hours_7d: +(debt / 60).toFixed(1), bedtime_tonight: K.hm(b.bed), wake_tomorrow: K.hm(b.wake) };
+  },
+  workout_today({ date }) {
+    const d = date || K.ymd(), p = K.workoutPlan(d), done = K.workoutDone(d);
+    if (!p) return { date: d, plan: 'rest day / nothing planned', done: !!done };
+    return { date: d, name: p.name || p.title || 'Workout', exercises: (p.exercises || []).map(e => [e.name, e.sets && e.sets.length ? e.sets.length + ' sets' : '', e.reps ? e.reps + ' reps' : ''].filter(Boolean).join(' ')), done: !!done };
+  },
+  open_app({ app }) {
+    const k = String(app || '').toLowerCase().replace(/[^a-z]/g, ''), key = Object.keys(APPS_URL).find(x => x === k) || Object.keys(APPS_URL).find(x => k.includes(x) || x.includes(k));
+    if (!key) return { error: 'no app called ' + app };
+    setTimeout(() => { location.href = K.root + APPS_URL[key]; }, 1800); return { opening: key };
+  },
+  async find_deals({ query, condition, max_price }) {
+    const keys = { gemini: localStorage.getItem('wl_aikey') || '', groq: K.get('groqkey', '') || '', tavily: K.get('tavilykey', '') || '' };
+    const cond = ['all', 'new', 'used', 'refurb'].includes(condition) ? condition : 'all';
+    const r = await DealJob.run({ keys, photo: null, q: query, cond, max: +max_price || 0 });
+    const offers = (r.offers || []).filter(o => +o.price > 0).sort((a, b) => (a.match === 'exact' ? 0 : 1) - (b.match === 'exact' ? 0 : 1) || a.price - b.price);
+    try { const sv = K.get('deals.saved', []) || []; sv.unshift({ id: K.uid(), at: Date.now(), q: query, cond, max: +max_price || 0, res: r }); K.put('deals.saved', sv.slice(0, 40)); } catch {}
+    return { item: r.item, advice: r.advice, offers: offers.slice(0, 5).map(o => ({ store: o.store, price: o.price, condition: o.condition, note: o.note })), more: 'All results are saved in Deals → Past searches.', none: r.noprice ? (r.why === 'limit' ? 'AI limit reached' : 'no prices found') : undefined };
+  },
+  run_routine({ name }) {
+    const r = near(routines(), name, 'name'); if (!r) return { error: 'no routine called ' + name + '. Routines: ' + routines().map(x => x.name).join(', ') };
+    return { routine: r.name, steps: r.steps, instruction: 'Now do these steps with the tools (writes get one confirm card). Steps you have no tool for: just tell them.' };
+  },
   remember({ fact }) { return U.remember(fact); },
   forget({ query }) { return U.forget(query); },
   get_day: ({ date }) => dayInfo(date || K.ymd()),
@@ -195,23 +248,24 @@ const READ = {
 /* ---------- write tools: describe (for the preview) and do ---------- */
 const day = d => d ? K.fmtDay(d) : '';
 const DESCRIBE = {
-  add_task: a => `✅ To-do: <b>${esc(a.title)}</b>${a.due ? ' · ' + esc(day(a.due)) : ''}${a.time ? ' ' + esc(a.time) : ''}${a.time && a.remind !== false ? ' 🔔' : ''}${a.repeat ? ' · 🔁 ' + esc(a.repeat) : ''}${a.list && a.list !== 'Inbox' ? ' · #' + esc(a.list) : ''}`,
-  complete_task: a => { const t = findTask(a.title); return t ? `☑️ Mark done: <b>${esc(t.title)}</b>` : `☑️ Mark done: “${esc(a.title)}” (not found)`; },
-  add_homework: a => `📚 ${esc(a.type || 'homework')}: <b>${esc(a.subject ? a.subject + ' — ' : '')}${esc(a.title)}</b> · due ${esc(day(a.due))}`,
-  add_event: a => `📅 ${a.birthday ? 'Birthday' : 'Event'}: <b>${esc(a.title)}</b> · ${esc(day(a.date))}${a.start ? ' ' + esc(a.start) : ''}${a.end ? '–' + esc(a.end) : ''}${a.remind_minutes != null ? ` 🔔 ${a.remind_minutes} min before` : ''}`,
-  add_shift: a => `💼 Work: <b>${esc(day(a.date))} ${esc(a.start)}–${esc(a.end)}</b>${a.break_minutes ? ' · ' + a.break_minutes + ' min break' : ''}`,
-  add_countdown: a => `⏳ Countdown: <b>${esc(a.emoji || '')} ${esc(a.title)}</b> · ${esc(K.fmtDate(a.date))}`,
-  add_shopping: a => `🛒 Shopping list: <b>${(a.items || []).map(esc).join(', ')}</b>`,
-  log_money: a => `${a.type === 'in' ? '💰 Money in' : '💸 Spent'}: <b>${K.eur(a.amount)}</b> · ${esc(a.note)}${a.category ? ' · ' + esc(a.category) : ''}${a.date && a.date !== K.ymd() ? ' · ' + esc(day(a.date)) : ''}`,
-  add_note: a => `📝 Note: <b>${esc(a.title || String(a.body).slice(0, 40))}</b>`,
-  log_journal: a => `📓 Journal: ${['😞', '😕', '😐', '🙂', '😄'][Math.min(5, Math.max(1, a.mood)) - 1]} ${esc(String(a.text || '').slice(0, 60))}`,
-  tick_habit: a => { const h = findHabit(a.name); return `🔥 Tick habit: <b>${esc(h ? h.name : a.name)}</b>${a.date && a.date !== K.ymd() ? ' · ' + esc(day(a.date)) : ''}${h ? '' : ' (not found)'}`; },
-  set_alarm: a => `⏰ Alarm: <b>${esc(a.time)}</b>${a.label ? ' · ' + esc(a.label) : ''} · ${(a.days || []).length ? (a.days || []).map(d => K.DAYS_SHORT[d]).join(', ') : 'once'}`,
-  anime_episode: a => { const x = findAnime(a.title); return x ? `🎬 Watched <b>${esc(x.title)}</b> episode ${(x.ep || 0) + 1}` : `🎬 “${esc(a.title)}” (not on your list)`; },
-  pc_command: a => `🖥️ ${esc(U.pcFor(a.pc) ? U.pcFor(a.pc).name : 'PC')}: <b>${esc(a.command)}</b>`,
-  undo_last: () => { const l = U.lastUndoable(); return l ? `↩️ Undo: ${l.items.map(i => i.replace(/^✓ /, '')).join(', ')}` : '↩️ Undo (nothing to undo)'; },
-  add_grade: a => `🎓 Grade: <b>${esc(a.subject)} ${(+a.grade).toFixed(1)}</b>${a.weight && +a.weight !== 1 ? ' (×' + a.weight + ')' : ''}${a.title ? ' · ' + esc(a.title) : ''}`,
+  add_task: a => `${K.li('todo')}To-do: <b>${esc(a.title)}</b>${a.due ? ' · ' + esc(day(a.due)) : ''}${a.time ? ' ' + esc(a.time) : ''}${a.time && a.remind !== false ? ' ' + K.li('bell') : ''}${a.repeat ? ' · ' + K.li('repeat') + esc(a.repeat) : ''}${a.list && a.list !== 'Inbox' ? ' · #' + esc(a.list) : ''}`,
+  complete_task: a => { const t = findTask(a.title); return t ? `${K.li('check')}Mark done: <b>${esc(t.title)}</b>` : `${K.li('check')}Mark done: “${esc(a.title)}” (not found)`; },
+  add_homework: a => `${K.li('school')}${esc(a.type || 'homework')}: <b>${esc(a.subject ? a.subject + ' — ' : '')}${esc(a.title)}</b> · due ${esc(day(a.due))}`,
+  add_event: a => `${K.li('calendar')}${a.birthday ? 'Birthday' : 'Event'}: <b>${esc(a.title)}</b> · ${esc(day(a.date))}${a.start ? ' ' + esc(a.start) : ''}${a.end ? '–' + esc(a.end) : ''}${a.remind_minutes != null ? ` ${K.li('bell')}${a.remind_minutes} min before` : ''}`,
+  add_shift: a => `${K.li('work')}Work: <b>${esc(day(a.date))} ${esc(a.start)}–${esc(a.end)}</b>${a.break_minutes ? ' · ' + a.break_minutes + ' min break' : ''}`,
+  add_countdown: a => `${K.li('countdown')}Countdown: <b>${esc(a.emoji || '')} ${esc(a.title)}</b> · ${esc(K.fmtDate(a.date))}`,
+  add_shopping: a => `${K.li('shopping')}Shopping list: <b>${(a.items || []).map(esc).join(', ')}</b>`,
+  log_money: a => `${a.type === 'in' ? K.li('money') + ' Money in' : K.li('money') + ' Spent'}: <b>${K.eur(a.amount)}</b> · ${esc(a.note)}${a.category ? ' · ' + esc(a.category) : ''}${a.date && a.date !== K.ymd() ? ' · ' + esc(day(a.date)) : ''}`,
+  add_note: a => `${K.li('notes')}Note: <b>${esc(a.title || String(a.body).slice(0, 40))}</b>`,
+  log_journal: a => `${K.li('notes')}Journal: ${['😞', '😕', '😐', '🙂', '😄'][Math.min(5, Math.max(1, a.mood)) - 1]} ${esc(String(a.text || '').slice(0, 60))}`,
+  tick_habit: a => { const h = findHabit(a.name); return `${K.li('habits')}Tick habit: <b>${esc(h ? h.name : a.name)}</b>${a.date && a.date !== K.ymd() ? ' · ' + esc(day(a.date)) : ''}${h ? '' : ' (not found)'}`; },
+  set_alarm: a => `${K.li('alarm')}Alarm: <b>${esc(a.time)}</b>${a.label ? ' · ' + esc(a.label) : ''} · ${(a.days || []).length ? (a.days || []).map(d => K.DAYS_SHORT[d]).join(', ') : 'once'}`,
+  anime_episode: a => { const x = findAnime(a.title); return x ? `${K.li('anime')}Watched <b>${esc(x.title)}</b> episode ${(x.ep || 0) + 1}` : `${K.li('anime')}“${esc(a.title)}” (not on your list)`; },
+  pc_command: a => `${K.li('pc')}${esc(U.pcFor(a.pc) ? U.pcFor(a.pc).name : 'PC')}: <b>${esc(a.command)}</b>`,
+  undo_last: () => { const l = U.lastUndoable(); return l ? `${K.li('undo')}Undo: ${l.items.map(i => i.replace(/^✓ /, '')).join(', ')}` : '↩️ Undo (nothing to undo)'; },
+  add_grade: a => `${K.li('school')}Grade: <b>${esc(a.subject)} ${(+a.grade).toFixed(1)}</b>${a.weight && +a.weight !== 1 ? ' (×' + a.weight + ')' : ''}${a.title ? ' · ' + esc(a.title) : ''}`,
 };
+const routines = () => U.routines();
 const near = (list, q, key) => { q = String(q || '').toLowerCase(); return list.find(x => String(x[key]).toLowerCase() === q) || list.find(x => String(x[key]).toLowerCase().includes(q)) || list.find(x => q.includes(String(x[key]).toLowerCase())); };
 const findTask = q => near(K.tasks.all().filter(t => !t.done), q, 'title');
 const findHabit = q => near(K.habits.all().filter(h => !h.archived), q, 'name');
@@ -252,6 +306,8 @@ Their to-do lists: ${lists.join(', ')}. School subjects: ${subs.join(', ') || 'n
 Already looked up for you (use these; only call get_day/get_week/get_status for other days or more detail): ${facts()}
 When they send a photo, look at it closely and use it: homework or a worksheet → help explain it and offer to add it as homework; a receipt → offer log_money; a schedule, poster or flyer → offer the events or to-dos; food → rough calories and protein; anything else → just answer about it.
 You are talking on their device "${U.device().name}". ${U.pcs().length ? `Their PCs with Jarvis: ${U.pcs().map(p => p.name).join(', ')}. Use pc_command to control a PC (apps, music, volume, audio output, monitors, lock/sleep, Crunchyroll, scenes, typing, PC stats). Without a PC name it goes to ${U.pcFor() ? U.pcFor().name : 'the first one'}.` : 'No PCs are linked yet: if they ask to control their PC, tell them to link Jarvis in ⚙️ → PCs.'} Things they asked you to remember: ${JSON.stringify(U.memory().map(m => m.fact))}. When they tell you a lasting fact or preference, call remember. Never remember passwords, PINs, keys or codes.
+Their routines (run with run_routine when they say the name): ${routines().map(r => r.name).join(', ')}.
+At the very end of most answers, add 2-3 short follow-up replies the user might tap, in this exact form on its own line: [[chips: Option one | Option two | Option three]]. Keep each under 5 words. Skip it after a confirm card.
 ${lastVoice ? 'They SPOKE this message and your answer will be read out loud: keep it extra short, no lists or tables, no emoji, no italic actions.' : ''}
 Answer short and friendly (usually 1-4 sentences or a short list). ${U.voice().lang === 'nl' ? 'Always answer in Dutch.' : 'Always answer in English, even if their message looks Dutch (speech recognition can mishear), unless they clearly ask for Dutch.'} You can't control the Workout app (sets, food, water): tell them to use the Workout coach for that.`;
 }
@@ -265,7 +321,7 @@ function render() {
   for (const m of chat) {
     if (m.role === 'user') html += `<div class="msg me">${(m.thumbs || []).map(t => `<img class="att" src="${t}" alt="Photo you sent">`).join('')}${esc(m.content)}</div>`;
     else if (m.kind === 'done') html += `<div class="preview done"><div class="k">${m.undone ? 'Undone' : 'Done'}</div><ul>${m.items.map(i => `<li>${m.undone ? '<s>' + i + '</s>' : i}</li>`).join('')}</ul>${!m.undone && m.log && U.lastUndoable() && U.lastUndoable().id === m.log ? `<button class="btn" type="button" data-act="undo">↩️ Undo</button>` : ''}</div>`;
-    else html += `<div class="msg ai ${m.err ? 'err' : ''}">${K.md(m.content)}</div>`;
+    else html += `<div class="msg ai ${m.err ? 'err' : ''}">${K.md(m.content)}</div>` + (m.chips && m === chat[chat.length - 1] && !pending && !busy ? `<div class="sugg chips">${m.chips.map(c => `<button type="button" data-s="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : '');
   }
   if (pending) html += `<div class="preview"><div class="k">Shall I do this?</div><ul>${pending.calls.map(c => `<li>${(DESCRIBE[c.name] || (() => esc(c.name)))(c.args)}</li>`).join('')}</ul>
     <div class="row-btns"><button class="btn primary" type="button" data-act="do">✓ Do it</button><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
@@ -297,6 +353,9 @@ async function addPics(files) {
 K.$('#pic').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = () => addPics(i.files); i.click(); };
 K.$('#picPrev').addEventListener('click', e => { const b = e.target.closest('[data-rmpic]'); if (b) { pics.splice(+b.dataset.rmpic, 1); drawPics(); } });
 document.addEventListener('paste', e => { const f = [...(e.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addPics(f); } });
+/* quick-reply chips: the model ends with [[chips: a | b | c]] */
+function chipsOf(t) { t = String(t || ''); const m = t.match(/\[\[\s*chips?\s*:([^\]]*)\]\]/i); if (!m) return { text: t.trim(), chips: [] };
+  return { text: t.replace(m[0], '').trim(), chips: m[1].split('|').map(x => x.trim()).filter(Boolean).slice(0, 3) }; }
 async function send(q) {
   q = String(q || '').trim(); if ((!q && !pics.length) || busy) return;
   if (!q) q = 'What can you tell me about this?';
@@ -313,16 +372,17 @@ async function send(q) {
       const res = await K.aiTools(msgs, { system: system(), tools: TOOLS, bg: true, notify: K.root + 'assistant/' });
       const safePc = c => c.name === 'pc_command' && !U.pcRisky(c.args && c.args.command);
       const reads = res.calls.filter(c => READS.has(c.name) || safePc(c)), writes = res.calls.filter(c => !READS.has(c.name) && !safePc(c) && DO[c.name]);
-      if (writes.length) { pending = { calls: writes, text: res.text }; if (res.text) chat.push({ role: 'assistant', content: res.text }); spoke = (res.text ? res.text + ' ' : '') + 'Shall I do this?'; break; }
+      if (writes.length) { res.text = chipsOf(res.text).text; pending = { calls: writes, text: res.text }; if (res.text) chat.push({ role: 'assistant', content: res.text }); spoke = (res.text ? res.text + ' ' : '') + 'Shall I do this?'; break; }
       if (reads.length) {
-        const out = await Promise.all(reads.map(async c => { let r; try { r = c.name === 'pc_command' ? await U.pcSend(c.args.command, c.args.pc) : READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; }));
+        const out = await Promise.all(reads.map(async c => { let r; try { r = c.name === 'pc_command' ? await U.pcSend(c.args.command, c.args.pc) : await READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; }));
         msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: out }]);
         continue;
       }
-      chat.push({ role: 'assistant', content: res.text || 'Okay.' }); spoke = res.text || 'Okay.'; break;
+      const cp = chipsOf(res.text || 'Okay.'); chat.push(Object.assign({ role: 'assistant', content: cp.text || 'Okay.' }, cp.chips.length ? { chips: cp.chips } : {})); spoke = cp.text || 'Okay.'; break;
     }
   } catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message, err: true }); spoke = 'Sorry, something went wrong.'; }
   busy = false; K.put('ai.waiting', null); save(); render();
+  if (document.hidden && spoke && K.native) K.showNotification('Uquna', spoke.slice(0, 180), K.root + 'assistant/');
   U.say(spoke, lastVoice); lastVoice = false;
 }
 /* Android closed Uquna while you waited: pick up the answer the background helper kept */
@@ -390,6 +450,14 @@ render();
 U.ensureDevice();
 const q0 = new URLSearchParams(location.search).get('q');
 if (q0) { history.replaceState(null, '', location.pathname); send(q0); }
+/* 🔊 briefing / evening check-in read aloud (from the notification) */
+const P0 = new URLSearchParams(location.search), spoken0 = P0.get('brief') ? 'Give me my morning briefing: lessons, when to leave, tests, what is due today, workout and water. Speak it like a short radio update.' : P0.get('checkin') ? 'Evening check-in: what do I have tomorrow, what should I pack or finish tonight, and when should I go to bed?' : '';
+if (spoken0 && K.aiReady()) {
+  history.replaceState(null, '', location.pathname); lastVoice = true; send(spoken0);
+  /* browsers may block sound until you touch the screen: the first tap reads it (again) */
+  const replay = () => { const m = [...chat].reverse().find(x => x.role === 'assistant' && !x.kind && !x.err); if (m && !U.speaking) U.say(m.content, true); };
+  document.addEventListener('pointerdown', replay, { once: true });
+}
 </script>
 </body>
 </html>

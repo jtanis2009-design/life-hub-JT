@@ -55,6 +55,7 @@
 <script src="../lib/agenda.js"></script>
 <script src="../lib/ai.js"></script>
 <script src="../lib/dealjob.js"></script>
+<script src="../lib/pricewatch.js"></script>
 <script>
 /* Deals: type something or send a photo; Uquna works out exactly what it is and searches new, second-hand and
    refurbished prices. Searches run in the service worker (lib/dealjob.js), so they keep going when you leave the app.
@@ -101,7 +102,8 @@ function render() {
   K.$('#app').innerHTML = h;
 }
 function resultHtml(r) {
-  let h = `<div class="sec">${esc(r.item)}</div>`;
+  const on = PriceWatch.has(r.item);
+  let h = `<div class="sec" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(r.item)}</span><button type="button" data-act="watch" class="small" aria-pressed="${on}" style="color:var(--ct);font-weight:700">${on ? '★ Watching' : '☆ Watch price'}</button></div>`;
   if (r.thumb || r.details) h += `<div class="pic">${r.thumb ? `<img src="${r.thumb}" alt="">` : ''}<span class="small muted">${esc(r.details || '')}</span></div>`;
   if (r.noprice) h += `<div class="card" style="border-color:var(--warn)">${r.why === 'limit' || !r.why ? 'No live prices this time (search limit used up or nothing with a price found).' : 'No live prices: ' + esc(r.why)} The shop links below search for it.</div>`;
   if (r.advice) h += `<div class="card"><div class="small">${K.md(r.advice)}</div></div>`;
@@ -119,7 +121,7 @@ function histHtml() {
   const l = saved();
   if (!l.length) return `<div class="empty"><b>No past searches yet</b>Every search you do is saved here with its results.</div>`;
   return l.map(x => { const p = (x.offers || []).map(o => K.num(o.price)).filter(Boolean).sort((a, b) => a - b)[0];
-    return `<div class="hrow" data-open="${esc(x.id)}">${x.thumb ? `<img src="${x.thumb}" alt="">` : `<span class="ph">${TAGI}</span>`}<div class="t"><b>${esc(x.item)}</b><small>${fmtAt(x.at)} · ${(x.offers || []).length} offer${(x.offers || []).length === 1 ? '' : 's'}${p ? ' · from ' + K.eur(p) : ''}</small></div>
+    return `<div class="hrow" data-open="${esc(x.id)}">${PriceWatch.has(x.item) ? '<span style="color:var(--ct)">★</span>' : ''}${x.thumb ? `<img src="${x.thumb}" alt="">` : `<span class="ph">${TAGI}</span>`}<div class="t"><b>${esc(x.item)}</b><small>${fmtAt(x.at)} · ${(x.offers || []).length} offer${(x.offers || []).length === 1 ? '' : 's'}${p ? ' · from ' + K.eur(p) : ''}</small></div>
       <button type="button" class="del" data-del="${esc(x.id)}" aria-label="Delete">${K.svg('trash', 'width="18" height="18"')}</button></div>`; }).join('');
 }
 const condOf = o => /refurb|tweedekans|renewed|gereviseerd/i.test(o.condition || '') ? 'refurb' : /used|second|tweedehands|gebruikt|occasion/i.test(o.condition || '') ? 'used' : 'new';
@@ -144,6 +146,7 @@ function finish(id, out, meta) {
   if (out.error) { if (id === jobId) { err = /quota|429|limit/i.test(out.error) ? 'The free AI limit is used up for now. Try again later, or use the shop links.' : out.error; busy = ''; jobId = ''; render(); } return; }
   const r = Object.assign({ id, at: Date.now(), thumb: m.thumb || '', cond: m.cond || 'all' }, out.result);
   const l = saved().filter(x => x.id !== id); l.unshift(r); K.put('deals.saved', l.slice(0, 40));
+  if (document.hidden && K.native) K.showNotification('🏷️ Deals ready: ' + (r.item || 'your search'), (r.offers || []).length + ' offers found', K.root + 'deals/?job=' + id);
   if (id === jobId || !jobId) { result = r; busy = ''; jobId = ''; err = ''; tab = 'search'; photo = null; }
   render();
 }
@@ -193,12 +196,13 @@ document.addEventListener('click', async e => {
   if (b.dataset.tab) { tab = b.dataset.tab; if (K.$('#q')) q = K.$('#q').value; render(); }
   else if (b.id === 'cam') { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { if (!i.files[0]) return; try { q = K.$('#q').value; photo = await shrink(i.files[0]); find(); } catch (x) { K.toast(x.message); } }; i.click(); }
   else if (b.dataset.act === 'nopic') { photo = null; render(); }
+  else if (b.dataset.act === 'watch' && result) { const on = PriceWatch.toggle(result); K.toast(on ? 'Watching: I check once a day and tell you when it gets cheaper' : 'Stopped watching'); render(); }
   else if (b.closest('#cond')) { cfg.cond = b.dataset.v; K.put('deals.cfg', cfg); q = K.$('#q').value; render(); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'max') { cfg.max = e.target.value; K.put('deals.cfg', cfg); q = K.$('#q').value; render(); } });
 const P = new URLSearchParams(location.search), q0 = P.get('q'), j0 = P.get('job');
 if (j0) { const r = saved().find(x => x.id === j0); if (r) result = r; }
-render(); pickUp();
+render(); pickUp(); setTimeout(() => PriceWatch.check().then(render), 4000);
 if (q0 || j0) history.replaceState(null, '', location.pathname);
 if (q0) { q = q0; find(); }
 </script>

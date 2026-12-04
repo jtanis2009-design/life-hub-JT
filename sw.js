@@ -1,9 +1,9 @@
 /* Uquna offline cache for every module (travel/, workout/, ...).
    Network first so a new version shows up right away; the saved copy is used when offline or on a weak signal.
    Live data (bus times, weather, AI, cloud sync) is never cached here: other sites go straight to the network. */
-var CACHE = 'life-hub-v87';
+var CACHE = 'life-hub-v88';
 var SHELL = ['./', 'index.html', 'hub.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/uquna.js', 'lib/dealjob.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js', 'lib/monster.js',
+  'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/uquna.js', 'lib/dealjob.js', 'lib/pricewatch.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js', 'lib/monster.js',
   'travel/', 'travel/map.js', 'travel/icons/icon.svg', 'workout/', 'workout/icon-192.png',
   'todo/', 'school/', 'calendar/', 'habits/', 'countdowns/', 'sleep/', 'shopping/', 'notes/', 'money/', 'adviser/', 'alarm/', 'music/', 'anime/', 'overwatch/', 'review/', 'news/', 'focus/', 'chess/', 'deals/', 'chess/engine.js', 'work/', 'clothes/', 'shaving/', 'monster/', 'monster/cans/ultra-white.webp', 'assistant/'];
 self.addEventListener('install', function (e) {
