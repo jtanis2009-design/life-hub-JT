@@ -5545,7 +5545,17 @@ var THEMES=[
  {id:'tierdia',name:'Diamond tier',acc:'#8fb2ff',ink:'#050f2a',need:{k:'rankDiamond',n:1}},
  {id:'tiermas',name:'Master tier',acc:'#c77dff',ink:'#1b0430',need:{k:'rankMaster',n:1}},
  {id:'tiergm',name:'Grandmaster tier',acc:'#ff6b6b',ink:'#2a0404',need:{k:'rankGM',n:1}},
- {id:'tierchamp',name:'Champion tier',acc:'#ffb000',ink:'#261a00',need:{k:'rankChampion',n:1}}
+ {id:'tierchamp',name:'Champion tier',acc:'#ffb000',ink:'#261a00',need:{k:'rankChampion',n:1}},
+ {id:'sunset',name:'Sunset',acc:'#ff8a5b',ink:'#2a0f04',need:{k:'weekend',n:10}},
+ {id:'neon',name:'Neon',acc:'#39ff88',ink:'#02190b',need:{k:'sets',n:500}},
+ {id:'plasma',name:'Plasma',acc:'#ff3df5',ink:'#26022a',need:{k:'bigSession',n:10000}},
+ {id:'glacier',name:'Glacier',acc:'#7fd8ff',ink:'#031823',need:{k:'waterStreak',n:7}},
+ {id:'lava',name:'Lava',acc:'#ff5a1f',ink:'#2a0a02',need:{k:'dayStreak',n:3}},
+ {id:'cyber',name:'Cyber red',acc:'#ff2a4a',ink:'#22020a',need:{k:'level',n:10}},
+ {id:'aurora',name:'Aurora',acc:'#6ef3c5',ink:'#04201a',need:{k:'level',n:20}},
+ {id:'void',name:'Void',acc:'#b9a6ff',ink:'#0b0620',need:{k:'level',n:30}},
+ {id:'chrome',name:'Chrome',acc:'#d7dde6',ink:'#0c0e12',need:{k:'sets',n:5000}},
+ {id:'solar',name:'Solar',acc:'#ffe14d',ink:'#231d00',need:{k:'level',n:50}}
 ];
 var TITLES=[
  {id:'',name:'No title',need:null},
@@ -5589,8 +5599,45 @@ var TITLES=[
  {id:'t38',name:'Climber',need:{k:'rankUps',n:10}},
  {id:'t39',name:'Unstoppable Climb',need:{k:'rankUps',n:50}},
  {id:'t40',name:'Death Tax Collector',need:{k:'gainsReps',n:1000}},
- {id:'t41',name:'Forearms of Steel',need:{k:'gainsReps',n:5000}}
+ {id:'t41',name:'Forearms of Steel',need:{k:'gainsReps',n:5000}},
+ {id:'t42',name:'Weekend warrior',need:{k:'weekend',n:5}},
+ {id:'t43',name:'Weekend legend',need:{k:'weekend',n:25}},
+ {id:'t44',name:'Set machine',need:{k:'sets',n:1000}},
+ {id:'t45',name:'Ten thousand sets',need:{k:'sets',n:10000}},
+ {id:'t46',name:'Big day',need:{k:'bigSession',n:8000}},
+ {id:'t47',name:'Volume monster',need:{k:'bigSession',n:15000}},
+ {id:'t48',name:'Marathon session',need:{k:'longSession',n:120}},
+ {id:'t49',name:'Back to back',need:{k:'dayStreak',n:2}},
+ {id:'t50',name:'No days off',need:{k:'dayStreak',n:5}},
+ {id:'t51',name:'Water week',need:{k:'waterStreak',n:7}},
+ {id:'t52',name:'Waterfall',need:{k:'waterStreak',n:30}},
+ {id:'t53',name:'Two hundred club',need:{k:'sessions',n:200}},
+ {id:'t54',name:'Half a year strong',need:{k:'months',n:6}},
+ {id:'t55',name:'Cardio king',need:{k:'cardioMin',n:3000}},
+ {id:'t56',name:'Level 5',need:{k:'level',n:5}},
+ {id:'t57',name:'Level 15',need:{k:'level',n:15}},
+ {id:'t58',name:'Level 25',need:{k:'level',n:25}},
+ {id:'t59',name:'Level 40',need:{k:'level',n:40}},
+ {id:'t60',name:'Max level',need:{k:'level',n:60}}
 ];
+/* XP and levels: everything you log gives XP */
+function xpOf(m){ return (m.sessions||0)*100+(m.prs||0)*40+(m.waterDays||0)*15+(m.foodDays||0)*15+(m.checkins||0)*50+(m.weighIns||0)*10+(m.measures||0)*20+Math.round((m.cardioMin||0)/2)+(m.rankUps||0)*30+(m.onTarget||0)*75; }
+function levelOf(xp){ var lv=1, need=300, left=xp; while(left>=need&&lv<99){ left-=need; lv++; need=Math.round(300+lv*60); } return {lv:lv,into:left,need:need,xp:xp}; }
+/* 🎉 tells you when something new unlocks (remembers what you've seen in wl_seenu) */
+var UNL_T=0;
+function checkUnlocks(){
+  if(Date.now()-UNL_T<3000) return; UNL_T=Date.now();
+  var ms=milestones(), now=unlockList(ms).filter(function(u){ return u.ok; }).map(function(u){ return u.kind+': '+u.name; });
+  var seen=null; try{ seen=JSON.parse(localStorage.getItem('wl_seenu')||'null'); }catch(e){}
+  var lv=ms.level||1;
+  localStorage.setItem('wl_seenu',JSON.stringify({l:now,lv:lv}));
+  if(!seen) return;
+  var fresh=now.filter(function(x){ return seen.l.indexOf(x)<0; });
+  if(lv>(seen.lv||1)) fresh.unshift('Level '+lv+'!');
+  if(!fresh.length) return;
+  if(navigator.vibrate) navigator.vibrate([90,50,90,50,250]);
+  prBurst('🎉 Unlocked: '+fresh[0], fresh.length>1?'+'+(fresh.length-1)+' more: '+fresh.slice(1,4).join(', '):'Change it on You → Look');
+}
 function applyTheme(){
   var ms=milestones();
   var t=THEMES.filter(function(x){ return x.id===(S.profile.theme||'red'); })[0]||THEMES[0];
@@ -5746,7 +5793,7 @@ function weeksOnTarget(){
 var MSC={t:0,v:null};
 function milestones(){
   if(MSC.v&&Date.now()-MSC.t<400) return MSC.v;
-  MSC.v=milestonesRaw(); try{ Object.assign(MSC.v,rankStats()); }catch(e){} MSC.t=Date.now(); return MSC.v;
+  MSC.v=milestonesRaw(); try{ Object.assign(MSC.v,rankStats()); }catch(e){} MSC.v.level=levelOf(xpOf(MSC.v)).lv; MSC.t=Date.now(); return MSC.v;
 }
 function milestonesRaw(){
   var fin=finished();
@@ -5770,20 +5817,30 @@ function milestonesRaw(){
     mon[st.getFullYear()+'-'+st.getMonth()]=1;
     (s.ex||[]).forEach(function(e){ if(e.kind==='protocol') (e.segs||[]).forEach(function(x){ if(x.done){ var n=segNums(e,x); cmin+=n&&n.min?n.min:0; } }); });
   });
-  var wd=0; (S.water||[]).forEach(function(w){ try{ if(num(w.ml)>=waterGoal(w.date).base) wd++; }catch(e){} });
-  return {earlyBird:early,nightOwl:late,hours:Math.round(hrs),cardioMin:Math.round(cmin),months:Object.keys(mon).length,waterDays:wd,
+  var wd=0, wdays={}; (S.water||[]).forEach(function(w){ try{ if(num(w.ml)>=waterGoal(w.date).base){ wd++; wdays[w.date]=1; } }catch(e){} });
+  /* extra reward stats */
+  var wkend=0, sets=0, bigS=0, longS=0, days={}, dstreak=0, wstreak=0;
+  fin.forEach(function(s){ var st=new Date(s.startedAt||s.finishedAt), dw=st.getDay(); if(dw===0||dw===6) wkend++;
+    var v=volume(s); if(v>bigS) bigS=v; var mn=(s.finishedAt-(s.startedAt||s.finishedAt))/60000; if(mn>longS&&mn<300) longS=mn;
+    days[ymdOf(new Date(s.finishedAt))]=1;
+    (s.ex||[]).forEach(function(e){ (e.sets||[]).forEach(function(x){ if(x.done) sets++; }); }); });
+  var run=0, wrun=0; Object.keys(wdays).sort().forEach(function(d,i,a){ wrun=(i&&daysBetween(a[i-1],d)===1)?wrun+1:1; if(wrun>wstreak) wstreak=wrun; });
+  var dd=Object.keys(days).sort(); dd.forEach(function(d,i){ run=(i&&daysBetween(dd[i-1],d)===1)?run+1:1; if(run>dstreak) dstreak=run; });
+  return {weekend:wkend,sets:sets,bigSession:Math.round(bigS),longSession:Math.round(longS),dayStreak:dstreak,waterStreak:wstreak,earlyBird:early,nightOwl:late,hours:Math.round(hrs),cardioMin:Math.round(cmin),months:Object.keys(mon).length,waterDays:wd,
     measures:(S.measures||[]).length,meals:(S.meals||[]).length,
     sessions:fin.length,streak:streak,onTarget:weeksOnTarget().weeks,bestWeek:Math.round(bestWeek),
     topSet:top,foodDays:Object.keys(fd).length,weighIns:(S.weights||[]).length,checkins:(S.checkins||[]).length,prs:totalPRs(),
     volume:Math.round(fin.reduce(function(a,s){ return a+volume(s); },0))};
 }
+function ymdOf(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function daysBetween(a,b){ return Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5); }
 var REASONS=['School','Jayden','Family','Sick','Work'];
 function skipOn(d){ return (S.skips||[]).filter(function(x){ return x.date===d; })[0]; }
 function setSkip(d,reason){
   if(!reason){ var ex=skipOn(d); if(ex) drop('skips',ex.id); return; }
   put('skips',{id:'sk-'+d,date:d,reason:reason,at:Date.now()},true);
 }
-var NEED_LABEL={sessions:'workouts logged',streak:'weeks in a row',onTarget:'weeks on target',
+var NEED_LABEL={weekend:'weekend workouts',sets:'sets done',bigSession:'kg lifted in one workout',longSession:'minutes in one workout',dayStreak:'workout days in a row',waterStreak:'water-goal days in a row',level:'level',sessions:'workouts logged',streak:'weeks in a row',onTarget:'weeks on target',
   bestWeek:'kg in a single week',topSet:'kg on a single set',foodDays:'days of food logged',
   weighIns:'weigh-ins',checkins:'weekly check-ins',prs:'PRs set',earlyBird:'workouts started before 9:00',
   nightOwl:'workouts started after 20:00',hours:'hours trained',cardioMin:'minutes of cardio',months:'months with a workout',
@@ -5965,8 +6022,12 @@ function viewYouInner(){
 
   h+=panel('ranks','Strength ranks',ranksSub(),ranksBody);
   var allU=unlockList(ms), gotU=allU.filter(function(u){ return u.ok; }).length;
-  h+=panel('miles','Milestones',gotU+' of '+allU.length+' unlocked',function(){
-    var b='<div class="hint" style="margin:0 0 6px">Closest to unlocking:</div>';
+  h+=panel('miles','Level & milestones','Level '+(ms.level||1)+' · '+gotU+' of '+allU.length+' unlocked',function(){
+    var L=levelOf(xpOf(ms));
+    var b='<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:4px"><b style="font-size:22px;color:var(--acc)">Level '+L.lv+'</b><span style="font-size:12px;color:var(--mut2)">'+fmt(L.xp)+' XP · '+fmt(L.need-L.into)+' XP to level '+(L.lv+1)+'</span></div>'
+      + '<div class="bar" style="margin:0 0 6px;height:8px"><i style="width:'+(L.into/L.need*100).toFixed(1)+'%"></i></div>'
+      + '<div class="hint" style="margin:0 0 12px">XP: workout 100 · PR 40 · check-in 50 · week on target 75 · water or food day 15 · rank-up 30</div>'
+      + '<div class="hint" style="margin:0 0 6px">Closest to unlocking:</div>';
     allU.filter(function(u){ return !u.ok; }).sort(function(a,b2){ return b2.pct-a.pct; }).slice(0,8).map(function(u){
       return [NEED_LABEL[u.need.k]||u.need.k,ms[u.need.k]||0,u.need.n,u.kind+': '+u.name]; }).forEach(function(r,i){
       var pct=Math.min(100,r[1]/r[2]*100);
@@ -9208,7 +9269,7 @@ window.addEventListener('error',function(e){ showCrash(e.message+' @'+(e.lineno|
 window.addEventListener('unhandledrejection',function(e){ var r=e.reason; if(r&&r.name==='AbortError') return; });
 function showCrash(m){ try{ var b=document.getElementById('crashbar'); if(!b){ b=document.createElement('div'); b.id='crashbar'; b.style.cssText='position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#5c1a1a;color:#fff;font:12px/1.4 monospace;padding:10px 12px;border-radius:12px;white-space:pre-wrap'; document.body.appendChild(b); b.onclick=function(){ b.remove(); }; }
   b.textContent='⚠️ Workout error (screenshot this for Claude, tap to close):\n'+String(m).slice(0,400); }catch(x){} }
-function render(){ try{ applyModes(); var r=render0(); if(S.ready) setTimeout(function(){ try{ checkRankUps(); }catch(x){} },700); return r; }catch(e){ showCrash((e&&e.message)+'\n'+String(e&&e.stack||'').split('\n').slice(0,3).join('\n')); } }
+function render(){ try{ applyModes(); var r=render0(); if(S.ready) setTimeout(function(){ try{ checkRankUps(); }catch(x){} },700); if(S.ready) setTimeout(function(){ try{ checkUnlocks(); }catch(x){} },3200); return r; }catch(e){ showCrash((e&&e.message)+'\n'+String(e&&e.stack||'').split('\n').slice(0,3).join('\n')); } }
 function render0(){
   if(QUIET){ DIRTY=true; return; }          /* state is saved; the screen catches up on blur */
   DIRTY=false;
