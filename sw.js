@@ -1,11 +1,11 @@
-/* Life Hub offline cache for every module (travel/, workout/, ...).
+/* Uquna offline cache for every module (travel/, workout/, ...).
    Network first so a new version shows up right away; the saved copy is used when offline or on a weak signal.
    Live data (bus times, weather, AI, cloud sync) is never cached here: other sites go straight to the network. */
-var CACHE = 'life-hub-v81';
+var CACHE = 'life-hub-v82';
 var SHELL = ['./', 'index.html', 'hub.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/uquna.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js', 'lib/monster.js',
   'travel/', 'travel/map.js', 'travel/icons/icon.svg', 'workout/', 'workout/icon-192.png',
-  'todo/', 'school/', 'calendar/', 'habits/', 'countdowns/', 'sleep/', 'shopping/', 'notes/', 'money/', 'adviser/', 'alarm/', 'music/', 'anime/', 'overwatch/', 'review/', 'news/', 'focus/', 'chess/', 'chess/engine.js', 'work/', 'clothes/', 'shaving/', 'monster/', 'monster/cans/ultra-white.webp', 'assistant/'];
+  'todo/', 'school/', 'calendar/', 'habits/', 'countdowns/', 'sleep/', 'shopping/', 'notes/', 'money/', 'adviser/', 'alarm/', 'music/', 'anime/', 'overwatch/', 'review/', 'news/', 'focus/', 'chess/', 'deals/', 'chess/engine.js', 'work/', 'clothes/', 'shaving/', 'monster/', 'monster/cans/ultra-white.webp', 'assistant/'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
     return Promise.all(SHELL.map(function (u) { return c.add(new Request(u, { cache: 'reload' })).catch(function () {}); }));
@@ -18,7 +18,7 @@ self.addEventListener('activate', function (e) {
 });
 self.addEventListener('fetch', function (e) {
   var req = e.request, url = new URL(req.url);
-  /* something shared to Life Hub from another app (Android Share menu): keep it for the Money page */
+  /* something shared to Uquna from another app (Android Share menu): keep it for the Money page */
   if (req.method === 'POST' && url.origin === self.location.origin && url.searchParams.has('share-target')) {
     e.respondWith(saveShared(req).catch(function () { return ''; }).then(function (to) {
       return Response.redirect(new URL(to || 'money/#receipts', self.registration.scope).href, 303);
@@ -47,15 +47,15 @@ self.addEventListener('fetch', function (e) {
     });
   }));
 });
-/* reminders sent by the life-hub-bank job while Life Hub is closed */
+/* reminders sent by the life-hub-bank job while Uquna is closed */
 self.addEventListener('push', function (e) {
-  var d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Life Hub', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Life Hub', { body: d.body || '', tag: d.tag || undefined, data: { url: d.url || self.registration.scope },
+  var d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Uquna', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Uquna', { body: d.body || '', tag: d.tag || undefined, data: { url: d.url || self.registration.scope },
     icon: new URL('icons/icon-192.png', self.registration.scope).href, badge: new URL('icons/icon-192.png', self.registration.scope).href, vibrate: [200, 100, 200] }));
 });
 
-/* tapping a notification opens the app it belongs to (or focuses Life Hub) */
-/* ✨ the assistant asks Google from here, so the question keeps going when you leave Life Hub.
+/* tapping a notification opens the app it belongs to (or focuses Uquna) */
+/* ✨ the assistant asks Google from here, so the question keeps going when you leave Uquna.
    The answer is kept (cache "lh-ai"), sent to the open page, and shown as a notification when you're away. */
 self.addEventListener('message', function (e) {
   var d = e.data; if (!d || d.type !== 'ai') return;
@@ -105,7 +105,7 @@ function saveShared(req) {
   return req.formData().then(function (form) {
     var files = form.getAll('files').filter(function (f) { return f && f.size; });
     var title = form.get('title') || '', text = form.get('text') || '', link = form.get('url') || '';
-    /* a YouTube song (YouTube app → Share → Life Hub) becomes an alarm sound */
+    /* a YouTube song (YouTube app → Share → Uquna) becomes an alarm sound */
     var yt = String(link + ' ' + text).match(/https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/\S+/);
     if (!files.length && yt) return 'alarm/#addsong=' + encodeURIComponent(yt[0]);
     var spl = String(link + ' ' + text).match(/https?:\/\/open\.spotify\.com\/\S+/);

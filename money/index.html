@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Money · Life Hub</title>
+<title>Money · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -308,7 +308,7 @@ function showImport({ bank, items }) {
         <div class="meta"><span>${esc(K.fmtDay(r.date))}</span>${r.typed ? '<span class="soon">already typed in?</span>' : ''}${r.transfer ? '<span class="soon">own savings?</span>' : ''}</div>
         <select data-cat="${r.i}" style="margin-top:6px;padding:6px 8px;font-size:13px">${optsFor(r)}</select></div>
       <div class="right num ${r.type === 'in' ? 'in' : ''}" style="font-size:14px">${r.type === 'in' ? '+' : '−'}${eur(r.amount)}</div></div>`).join('')}</div>`
-    : '<div class="empty" style="padding:16px"><b>Nothing new</b>Everything in this file is already in Life Hub.</div>'}`;
+    : '<div class="empty" style="padding:16px"><b>Nothing new</b>Everything in this file is already in Uquna.</div>'}`;
   const f = K.form({
     title: `Import from ${bank}`, saveLabel: fresh.length ? 'Import' : 'Close',
     fields: [{ type: 'html', k: 'x', html }],
@@ -332,7 +332,7 @@ function showImport({ bank, items }) {
 }
 
 /* ================= automatic bank sync =================
-   A private GitHub job (life-hub-bank) puts new Rabobank payments in your Life Hub cloud
+   A private GitHub job (life-hub-bank) puts new Rabobank payments in your Uquna cloud
    (the Firebase account you log in with in Workout): users/{uid}/bank. Picked up here. */
 const FB = { key: 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE', docs: 'https://firestore.googleapis.com/v1/projects/workout-log-jasontanis/databases/(default)/documents' };
 let bankMeta = K.get('bank.meta', null), bankBusy = false;
@@ -377,7 +377,7 @@ async function pullBank() {
     render();
   } catch {} finally { bankBusy = false; }
 }
-/* add bank payments that aren't in Life Hub yet. Already there = same direction and amount within 3 days
+/* add bank payments that aren't in Uquna yet. Already there = same direction and amount within 3 days
    (from a PDF/CSV import or typed in yourself); each existing payment can only match once. */
 function mergeBank(items) {
   const list = K.money.all(), own = new Set((K.get('money.ownIbans', []) || []).map(x => x.toUpperCase()));
@@ -403,7 +403,7 @@ let rq = '';
 function receiptsHtml() {
   const all = K.receipts.all().sort((a, b) => (b.date || '') < (a.date || '') ? -1 : 1);
   let html = `<div class="row-btns" style="margin-bottom:12px"><button class="btn sm primary" type="button" data-act="addReceipt">📄 Add file</button><button class="btn sm" type="button" data-act="photoReceipt">📷 Photo of a receipt</button><button class="btn sm" type="button" data-act="linkReceipt">🔗 Add a link</button></div>`;
-  if (!all.length) return html + `<div class="empty"><b>Keep your receipts here</b>Order confirmations, PDF invoices, photos of paper receipts or links to an online order. Handy for returns and warranty.<br><br>Tip: in Gmail or your Files app, tap <b>Share</b> on a PDF or screenshot and pick <b>Life Hub</b>.</div>`;
+  if (!all.length) return html + `<div class="empty"><b>Keep your receipts here</b>Order confirmations, PDF invoices, photos of paper receipts or links to an online order. Handy for returns and warranty.<br><br>Tip: in Gmail or your Files app, tap <b>Share</b> on a PDF or screenshot and pick <b>Uquna</b>.</div>`;
   html += `<input class="search" id="rsearch" type="search" placeholder="Search receipts" value="${esc(rq)}" aria-label="Search receipts" style="margin-bottom:12px;background:var(--surface)">`;
   const ql = rq.toLowerCase();
   const list = all.filter(r => !ql || [r.shop, r.note, r.fileName, r.url].join(' ').toLowerCase().includes(ql));
@@ -424,7 +424,7 @@ function rRow(r) {
 async function loadThumbs() {
   for (const el of document.querySelectorAll('[data-thumb]')) { const id = el.dataset.thumb; if (!id) continue; const u = await K.files.thumb(id); if (u) { el.style.backgroundImage = `url(${u})`; el.textContent = ''; } }
   const u = await K.files.usage(), el = K.$('#rusage');
-  if (el) { const n = K.receipts.all().length; el.textContent = `${K.plural(n, 'receipt')} saved on this phone${u && u.usage ? ` · Life Hub uses ${K.fmtSize(u.usage)}` : ''}. Receipts are in your backup file too.`; }
+  if (el) { const n = K.receipts.all().length; el.textContent = `${K.plural(n, 'receipt')} saved on this phone${u && u.usage ? ` · Uquna uses ${K.fmtSize(u.usage)}` : ''}. Receipts are in your backup file too.`; }
 }
 async function pickReceipt(txId, photo) {
   const files = await pickFile('application/pdf,image/*', photo, !txId);
@@ -475,7 +475,7 @@ function editReceipt(r, preset, isNewFile) {
   });
   f.addEventListener('click', e => { if (e.target.closest('[data-ropen]')) K.files.open(r.fileId); if (e.target.closest('[data-rdl]')) K.files.download(r.fileId); });
 }
-/* things shared to Life Hub from other apps (Android Share menu) wait in the inbox */
+/* things shared to Uquna from other apps (Android Share menu) wait in the inbox */
 async function checkInbox() {
   let items = []; try { items = await K.files.inbox(); } catch { return; }
   for (const it of items) {
@@ -497,7 +497,7 @@ async function checkInbox() {
       tab = 'receipts'; render(); editReceipt(null, { url, shop: (it.title || '').slice(0, 60) });
     }
   }
-  if (items.length > 1) K.toast(`${items.length} things shared to Life Hub. Tap them to add details.`);
+  if (items.length > 1) K.toast(`${items.length} things shared to Uquna. Tap them to add details.`);
 }
 
 document.addEventListener('click', e => {

@@ -11,7 +11,7 @@
 <link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Life Hub">
+<meta name="apple-mobile-web-app-title" content="Uquna">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0a0506">
 <meta name="color-scheme" content="dark">
@@ -1225,7 +1225,7 @@ function setLoad(e,s){ return (num(s.kg)+exBase(e))*(perSide(e)?2:1); }
 /* effective reps to failure: a set stopped 3 shy is a 3-rep-easier set */
 function effReps(s){ return num(s.reps)+(String(s.rir||'').trim()===''?0:num(s.rir)); }
 /* Epley, on the per-implement load. Unreliable past ~12 reps, so refuse rather than mislead. */
-/* ===== V-LH: PR celebration, plate calculator, readiness from Life Hub sleep ===== */
+/* ===== V-LH: PR celebration, plate calculator, readiness from Uquna sleep ===== */
 function bestE1Before(name,exceptId){
   var k=exKey(name), best=0;
   store('sessions').forEach(function(ss){ if(ss.id===exceptId) return; (ss.ex||[]).forEach(function(e){ if(e.kind==='protocol'||exKey(e.name)!==k) return;
@@ -1280,7 +1280,7 @@ function platesSheet(e){
   bg.onclick=function(ev){ if(ev.target===bg) bg.remove(); };
   draw(); document.body.appendChild(bg);
 }
-/* readiness: sleep from Life Hub's sleep log */
+/* readiness: sleep from Uquna's sleep log */
 function readiness(){
   try{ var L=JSON.parse(localStorage.getItem('hub.sleep')||'[]'), since=Date.now()-3*864e5;
     var n=L.filter(function(x){ return x.bed&&x.wake&&new Date(x.wake).getTime()>since; }).map(function(x){ return (new Date(x.wake)-new Date(x.bed))/36e5; }).filter(function(h){ return h>0&&h<16; });
@@ -8713,7 +8713,7 @@ function weightStrengthCard(){
     + '<div class="hint" style="margin:4px 0 0"><b style="color:var(--acc)">━ Strength</b> '+(ds>=0?'+':'')+Math.round(ds)+'% since you started · <b style="color:#ff8a8a">╍ Weight</b> '+(dw>=0?'+':'')+fmt(Math.round(dw*10)/10)+' kg'
     + (ds>3&&dw<=0.5?' · stronger without getting heavier 💪':ds>3&&dw>0.5?' · gaining weight and strength':'')+'</div></div></div>';
 }
-/* 1 · rest timer on the lock screen (Life Hub Android app) */
+/* 1 · rest timer on the lock screen (Uquna Android app) */
 function nativeRest(sec,name){ try{ if(window.LifeHubNative&&LifeHubNative.restTimer) LifeHubNative.restTimer(Math.round(sec),String(name||'Rest')); }catch(e){} }
 function nativeRestStop(){ try{ if(window.LifeHubNative&&LifeHubNative.restStop) LifeHubNative.restStop(); }catch(e){} }
 

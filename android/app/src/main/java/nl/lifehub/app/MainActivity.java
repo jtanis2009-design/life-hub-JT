@@ -16,7 +16,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/** Life Hub itself (the same site as always), plus window.LifeHubNative for real alarms and notifications. */
+/** Uquna itself (the same site as always), plus window.LifeHubNative for real alarms and notifications. */
 public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl(); String host = u.getHost() == null ? "" : u.getHost(), sc = u.getScheme() == null ? "" : u.getScheme();
-                if (sc.startsWith("http") && (host.endsWith("github.io") || host.endsWith("spotify.com") || host.endsWith("scdn.co") || host.endsWith("spotifycdn.com") || host.equals("accounts.google.com") || host.equals("appleid.apple.com") || host.endsWith("facebook.com"))) return false;   /* Life Hub + Spotify login stay in the app */
+                if (sc.startsWith("http") && (host.endsWith("github.io") || host.endsWith("spotify.com") || host.endsWith("scdn.co") || host.endsWith("spotifycdn.com") || host.equals("accounts.google.com") || host.equals("appleid.apple.com") || host.endsWith("facebook.com"))) return false;   /* Uquna + Spotify login stay in the app */
                 try { startActivity(sc.equals("intent") ? Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, u)); }
                 catch (Exception e) { if (sc.equals("intent") && u.toString().contains("forest")) try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Exception ignored) {} }   /* no Samsung Digital Wellbeing: open Settings */
                 return true;                                                                                                  /* everything else: its own app or the browser */
@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
     private String startUrl(Intent i) {
         String u = i == null ? null : i.getStringExtra("url");
         if (u != null && u.startsWith(Store.HOME)) return u;
-        String shared = i == null ? null : i.getStringExtra(Intent.EXTRA_TEXT);      /* Share → Life Hub (YouTube/Spotify songs) */
+        String shared = i == null ? null : i.getStringExtra(Intent.EXTRA_TEXT);      /* Share → Uquna (YouTube/Spotify songs) */
         if (shared != null && shared.matches("(?s).*(youtube\\.com|youtu\\.be|open\\.spotify\\.com).*")) return Store.HOME + "alarm/#addsong=" + Uri.encode(shared.trim());
         return Store.HOME;
     }

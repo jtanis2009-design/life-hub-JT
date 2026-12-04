@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Alarms · Life Hub</title>
+<title>Alarms · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -73,13 +73,13 @@ function render() {
     return `<div class="alarm ${a.on ? '' : 'off'}"><button class="body" type="button" data-edit="${a.id}"><div class="tm">${t || '--:--'}</div><span>${esc(a.label || 'Alarm')} · ${esc(how)}</span></button>
       ${(a.backups ?? 3) ? `<span class="small muted" style="flex:none;text-align:right;line-height:1.3">+${a.backups ?? 3}<br>back-up</span>` : ''}<button class="sw" type="button" role="switch" aria-checked="${!!a.on}" data-tog="${a.id}" aria-label="${a.on ? 'Turn off' : 'Turn on'} ${esc(a.label || 'alarm')}"></button></div>`;
   }).join('')}</div>`;
-  if (K.native) html += `<div class="card"><div class="k">📱 Real alarms are on</div><p class="small muted" style="margin:6px 0 10px">These ring like the Clock app: full screen, loud (alarm volume), even when your phone is locked and Life Hub is closed. Back-ups included. No night mode needed.</p>
-    ${K.native.canFullScreen() ? '' : `<p class="small" style="color:var(--bad);margin:0 0 10px"><b>One switch needed:</b> allow Life Hub to show full-screen alarms, or it only shows a notification (still loud).</p><button class="btn primary sm" type="button" data-act="fullscreen" style="margin-bottom:8px">Allow full-screen alarms</button> `}
+  if (K.native) html += `<div class="card"><div class="k">📱 Real alarms are on</div><p class="small muted" style="margin:6px 0 10px">These ring like the Clock app: full screen, loud (alarm volume), even when your phone is locked and Uquna is closed. Back-ups included. No night mode needed.</p>
+    ${K.native.canFullScreen() ? '' : `<p class="small" style="color:var(--bad);margin:0 0 10px"><b>One switch needed:</b> allow Uquna to show full-screen alarms, or it only shows a notification (still loud).</p><button class="btn primary sm" type="button" data-act="fullscreen" style="margin-bottom:8px">Allow full-screen alarms</button> `}
     <button class="btn sm" type="button" data-act="nativetest">🔔 Test: ring in 10 seconds</button></div>`;
-  else html += `<div class="card"><div class="k">How Life Hub alarms work</div><ul class="small muted" style="margin:8px 0 0;padding-left:18px;line-height:1.6">
-    <li><b>Night mode</b>: put your phone on the charger with Life Hub open. The screen stays on (very dim), the alarm rings loudly, and your sleep is tracked.</li>
+  else html += `<div class="card"><div class="k">How Uquna alarms work</div><ul class="small muted" style="margin:8px 0 0;padding-left:18px;line-height:1.6">
+    <li><b>Night mode</b>: put your phone on the charger with Uquna open. The screen stays on (very dim), the alarm rings loudly, and your sleep is tracked.</li>
     <li><b>Set in Clock app</b> copies the alarm into your phone’s own alarm clock, which also rings when the phone is locked. Use it as a back-up.</li>
-    <li>Without either, you only get a notification, and only if Life Hub is still running in the background.</li></ul>
+    <li>Without either, you only get a notification, and only if Uquna is still running in the background.</li></ul>
     <button class="btn sm" type="button" data-act="test" style="margin-top:10px">🔊 Test the beeps</button></div>`;
   const tones = TONES.all();
   html += `<div class="sec">Alarm sounds · ${tones.length}<button class="act" type="button" data-act="addSound">+ Add</button></div>`;
@@ -150,7 +150,7 @@ function systemAlarm(a) {
 }
 function clockApp(a, t) {
   const [h, m] = t.split(':').map(Number);
-  const url = `intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${m};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(a.label || 'Life Hub')};B.android.intent.extra.alarm.SKIP_UI=true;end`;
+  const url = `intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${m};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(a.label || 'Uquna')};B.android.intent.extra.alarm.SKIP_UI=true;end`;
   const before = Date.now(); location.href = url;
   setTimeout(() => { if (document.visibilityState === 'visible' && Date.now() - before < 3000) K.form({ title: 'Set it in your Clock app', saveLabel: 'OK', fields: [{ type: 'html', k: 'x', html: `<p>Your phone didn’t open the Clock app from here. Open <b>Clock</b> yourself and add an alarm for <b style="font-size:20px">${t}</b>${a.smart ? ' (school alarm: check the time each evening, it follows your timetable)' : ''}.</p>` }], save: () => {} }); }, 1500);
 }
@@ -160,13 +160,13 @@ async function startNight() {
   const ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
   let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch {}
   night = { ctx, lock, ringing: false, snoozeUntil: 0, fired: {}, lastCheck: Date.now() };
-  /* keep Life Hub awake all night: a sound too quiet to hear keeps Android from pausing the page */
+  /* keep Uquna awake all night: a sound too quiet to hear keeps Android from pausing the page */
   try { const keep = ctx.createBufferSource(), kb = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), kd = kb.getChannelData(0); for (let i = 0; i < kd.length; i++) kd[i] = Math.sin(2 * Math.PI * 25 * i / ctx.sampleRate) * 0.012;   /* 25 Hz: too low for a phone speaker to play, but it counts as sound */
     const kg = ctx.createGain(); kg.gain.value = 1; keep.buffer = kb; keep.loop = true; keep.connect(kg); kg.connect(ctx.destination); keep.start(); night.keep = keep; } catch {}
   /* how loud will it be? one short burst at full alarm volume */
   try { const src = ctx.createBufferSource(); src.buffer = night.alarmBuf = alarmBuffer(ctx); src.connect(ctx.destination); src.start(); src.stop(ctx.currentTime + 0.9); } catch {}
   setTimeout(() => K.form({ title: '🌙 Night mode is on', saveLabel: 'Got it', fields: [{ type: 'html', k: 'x', html: `<ul style="line-height:1.7;padding-left:18px;margin:0">
-    <li>That beep was your alarm’s real loudness. Too soft? Turn up the <b>media volume</b> (volume button → the music slider). Life Hub uses that, not the alarm volume.</li>
+    <li>That beep was your alarm’s real loudness. Too soft? Turn up the <b>media volume</b> (volume button → the music slider). Uquna uses that, not the alarm volume.</li>
     <li><b>Don’t lock the phone</b> or switch apps: the screen stays on, very dim. Put it on the <b>charger</b>.</li>
     <li>Keep the <b>Clock app alarms</b> as a back-up (⏰ Set in Clock app).</li></ul>` }], save: () => {} }), 1200);
   if (!K.get('sleep.pending', null)) K.put('sleep.pending', `${K.ymd()}T${K.hm(new Date())}`);
@@ -229,7 +229,7 @@ function showDayInfo() {
   el.style.display = L.length ? '' : 'none';
 }
 /* the alarm sound: one 2.4 s pattern played on a loop by the phone's audio system,
-   so it keeps ringing even when Android pauses Life Hub's code (that's what made it 1 soft beep) */
+   so it keeps ringing even when Android pauses Uquna's code (that's what made it 1 soft beep) */
 function alarmBuffer(ctx) {
   const sr = ctx.sampleRate, len = Math.floor(sr * 2.4), buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
   const beeps = [[0, 880], [0.22, 1320], [0.44, 880], [0.66, 1320], [1.2, 988], [1.42, 1480], [1.64, 988], [1.86, 1480]];
@@ -315,7 +315,7 @@ function addYouTube(backTo, prefill) {
     fields: [{ k: 'links', label: 'YouTube links (one per line, paste as many as you like)', type: 'textarea', value: prefill || '', placeholder: 'https://www.youtube.com/watch?v=…\nhttps://youtu.be/…', required: true, attrs: 'rows="4" spellcheck="false"' },
       { k: 'all', label: '📃 Also add every song from the playlist in the link', type: 'checkbox', value: false },
       { type: 'html', k: 'h', html: `<div class="row-btns" style="margin:-2px 0 10px"><a class="btn sm" href="https://www.youtube.com/" target="_blank" rel="noopener">🔎 Search YouTube</a></div>
-        <p class="small muted" style="margin:0">Quickest way: in the <b>YouTube app</b> tap <b>Share → Life Hub</b> on a song. A link with a time (&amp;t=45) starts there. After adding, tap a song to pick the best part.</p>` }],
+        <p class="small muted" style="margin:0">Quickest way: in the <b>YouTube app</b> tap <b>Share → Uquna</b> on a song. A link with a time (&amp;t=45) starts there. After adding, tap a song to pick the best part.</p>` }],
     save(v) {
       const lines = v.links.split(/\s+/).filter(Boolean), items = [], seen = new Set();
       lines.forEach(l => { const id = ytId(l); if (id && !seen.has(id)) { seen.add(id); items.push({ id, start: ytStart(l) }); } });
@@ -437,7 +437,7 @@ function studio(t) {
   });
 }
 
-/* ---------- 🟢 Spotify (Premium): Life Hub tells the Spotify app on your phone what to play (Spotify Connect) ---------- */
+/* ---------- 🟢 Spotify (Premium): Uquna tells the Spotify app on your phone what to play (Spotify Connect) ---------- */
 function spLink(s) { const m = String(s).match(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?|spotify:)(track|playlist|album)[\/:]([A-Za-z0-9]{22})/); return m ? { type: m[1], id: m[2], uri: `spotify:${m[1]}:${m[2]}` } : null; }
 const spReady = () => { const t = K.get('music.sp', null), c = K.get('music', {}) || {}; return !!(t && t.refresh && c.clientId); };
 const spCanPlay = () => spReady() && /user-modify-playback-state/.test((K.get('music.sp', {}) || {}).scope || '');
@@ -454,7 +454,7 @@ async function spApi(method, path, body, retry) {
   if (r.status === 401 && !retry) { await spRefresh(); return spApi(method, path, body, true); }
   if (r.status === 204 || r.status === 202) return null;
   const j = await r.json().catch(() => null);
-  if (!r.ok) { const m = (j && j.error && (j.error.message || j.error)) || ''; throw Object.assign(new Error(r.status === 404 ? 'Spotify isn’t open on your phone. Open the Spotify app once, then try again.' : r.status === 403 && /scope/i.test(m) ? 'Reconnect Spotify in the Music app so Life Hub may start songs.' : 'Spotify: ' + (m || r.status)), { status: r.status }); }
+  if (!r.ok) { const m = (j && j.error && (j.error.message || j.error)) || ''; throw Object.assign(new Error(r.status === 404 ? 'Spotify isn’t open on your phone. Open the Spotify app once, then try again.' : r.status === 403 && /scope/i.test(m) ? 'Reconnect Spotify in the Music app so Uquna may start songs.' : 'Spotify: ' + (m || r.status)), { status: r.status }); }
   return j;
 }
 /* the phone's Spotify app (or whichever Spotify is active) */
@@ -462,7 +462,7 @@ async function spDevice() {
   const d = ((await spApi('GET', 'me/player/devices')) || {}).devices || [];
   return d.find(x => x.is_active && !x.is_restricted) || d.find(x => /smartphone/i.test(x.type) && !x.is_restricted) || d.find(x => !x.is_restricted) || null;
 }
-let spOn = null;   /* { dev } while Life Hub is playing something on Spotify */
+let spOn = null;   /* { dev } while Uquna is playing something on Spotify */
 async function spPlay(t, o, top, startVol, step) {
   const dev = await spDevice(); if (!dev) throw new Error('Spotify isn’t open on your phone. Open the Spotify app once, then try again.');
   const q = '?device_id=' + encodeURIComponent(dev.id), L = spLink(t.uri) || {};
@@ -495,7 +495,7 @@ function addSpotify(prefill) {
   K.form({
     title: 'Add Spotify songs', saveLabel: 'Add',
     fields: [{ k: 'links', label: 'Spotify links (songs, playlists or albums; one per line)', type: 'textarea', value: prefill || '', placeholder: 'https://open.spotify.com/track/…', required: true, attrs: 'rows="4" spellcheck="false"' },
-      { type: 'html', k: 'h', html: `<p class="small muted" style="margin:0">Quickest: in the <b>Spotify app</b> tap ⋯ → <b>Share → Life Hub</b>. When the alarm rings, Life Hub starts the song in your Spotify app (no ads with Premium). A playlist plays shuffled, so every morning is different.</p>` }],
+      { type: 'html', k: 'h', html: `<p class="small muted" style="margin:0">Quickest: in the <b>Spotify app</b> tap ⋯ → <b>Share → Uquna</b>. When the alarm rings, Uquna starts the song in your Spotify app (no ads with Premium). A playlist plays shuffled, so every morning is different.</p>` }],
     save(v) {
       const items = [...new Map(v.links.split(/\s+/).map(spLink).filter(Boolean).map(L => [L.uri, L])).values()];
       if (!items.length) { K.toast('No Spotify links found. Use Share → Copy link in Spotify.'); return false; }
@@ -517,7 +517,7 @@ function spStudio(t) {
   const f = K.form({
     title: '✂️ ' + t.name, saveLabel: 'Save',
     fields: [
-      { type: 'html', k: 'p', html: !spCanPlay() ? `<div class="card" style="margin-bottom:10px"><b>Reconnect Spotify first</b><p class="small muted" style="margin:4px 0 8px">Life Hub needs permission to start songs in your Spotify app.</p><a class="btn sm" href="../music/#reconnect">Reconnect in Music</a></div>` : track
+      { type: 'html', k: 'p', html: !spCanPlay() ? `<div class="card" style="margin-bottom:10px"><b>Reconnect Spotify first</b><p class="small muted" style="margin:4px 0 8px">Uquna needs permission to start songs in your Spotify app.</p><a class="btn sm" href="../music/#reconnect">Reconnect in Music</a></div>` : track
         ? `<p class="small muted" style="margin-top:-6px">Play it in your Spotify app, move to the best part there (or here), then tap <b>📍 Use where Spotify is now</b>.</p>
           <div class="row-btns" style="margin-bottom:6px"><button class="btn sm primary" type="button" data-sphear>▶ Play the alarm part</button><button class="btn sm" type="button" data-sphere>📍 Use where Spotify is now</button><button class="btn sm" type="button" data-spend>🏁 End here</button><button class="btn sm" type="button" data-spstop>⏹ Stop</button></div><p class="small" id="spInfo" style="margin:4px 0 12px"></p>`
         : `<p class="small muted" style="margin-top:-6px">A ${L.type} plays shuffled, so you wake up to a different song each day.</p><div class="row-btns" style="margin-bottom:12px"><button class="btn sm primary" type="button" data-sphear>▶ Test</button><button class="btn sm" type="button" data-spstop>⏹ Stop</button></div>` },
@@ -543,7 +543,7 @@ function spStudio(t) {
     } catch (err) { K.toast(err.message); }
   });
 }
-function spReconnectHint() { K.form({ title: 'One more Spotify step', saveLabel: 'Reconnect now', fields: [{ type: 'html', k: 'x', html: `<p>Life Hub needs permission to <b>start songs</b> in your Spotify app. Open Music → Spotify and connect again (same steps, takes 10 seconds).</p>` }], save() { location.href = '../music/#reconnect'; } }); }
+function spReconnectHint() { K.form({ title: 'One more Spotify step', saveLabel: 'Reconnect now', fields: [{ type: 'html', k: 'x', html: `<p>Uquna needs permission to <b>start songs</b> in your Spotify app. Open Music → Spotify and connect again (same steps, takes 10 seconds).</p>` }], save() { location.href = '../music/#reconnect'; } }); }
 
 /* ✨ the best moment to wake up to: where the song first becomes loud and full (often the chorus or drop).
    Measures loudness every half second, smooths it over 8 s, and starts 1 s before the first stretch near the loudest level. */
@@ -629,7 +629,7 @@ async function preview(id) {
   bar.innerHTML = `<span>♪ <b>${esc(t.name)}</b> <span class="muted small">from ${fmtSec(t.start)}</span></span><button class="btn sm" type="button" data-stopnow>⏹ Stop</button>`;
   document.body.appendChild(bar); nowT = setTimeout(stopTone, 60000);
 }
-/* ✅ check every YouTube song quietly: does it still play inside Life Hub? */
+/* ✅ check every YouTube song quietly: does it still play inside Uquna? */
 async function checkSongs() {
   const list = TONES.all().filter(t => t.kind === 'yt'); if (!list.length) return K.toast('No YouTube songs yet.');
   K.toast(`Checking ${K.plural(list.length, 'song')}… (silent)`); let bad = 0, ok = 0;
@@ -683,7 +683,7 @@ async function planAhead(force) {
 render();
 planAhead();
 fixNames();
-/* a song shared from the YouTube app (Share → Life Hub) or a sound file shared from Files */
+/* a song shared from the YouTube app (Share → Uquna) or a sound file shared from Files */
 (async function fromShare() {
   const h = decodeURIComponent(location.hash.slice(1)); if (!h) return;
   history.replaceState(null, '', location.pathname);

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Life Hub</title>
+<title>Uquna</title>
 <meta name="description" content="My all-in-one everyday app.">
 <meta name="theme-color" content="#0b0607">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Life Hub">
+<meta name="apple-mobile-web-app-title" content="Uquna">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -187,7 +187,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
     </div>
 
     <div class="card" data-block="setup" id="c-setup" style="--c:#ff4d6d" hidden>
-      <div class="k"><span class="dot"></span><span id="su-title">Set up Life Hub</span><button class="go" type="button" id="suHide" style="font-size:12px;letter-spacing:0;text-transform:none;font-weight:700;color:var(--muted)">Hide</button></div>
+      <div class="k"><span class="dot"></span><span id="su-title">Set up Uquna</span><button class="go" type="button" id="suHide" style="font-size:12px;letter-spacing:0;text-transform:none;font-weight:700;color:var(--muted)">Hide</button></div>
       <div class="bar" style="margin:10px 0 4px"><i id="su-bar"></i></div>
       <div id="su-list"></div>
     </div>
@@ -328,7 +328,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
     <div class="sec">Privacy lock</div>
     <div class="panel">
       <div class="row">
-        <div class="t"><b id="pin-state">PIN lock is off</b><small>Asks for a PIN when you open Life Hub or any of its apps.</small></div>
+        <div class="t"><b id="pin-state">PIN lock is off</b><small>Asks for a PIN when you open Uquna or any of its apps.</small></div>
         <button class="btn primary" id="pinSet" type="button">Set PIN</button>
       </div>
       <form class="pinform" id="pinForm" autocomplete="off">
@@ -382,7 +382,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <div class="row"><div class="t"><b>Right after my alarm</b><small>10 minutes after your first alarm of the day</small></div><input type="checkbox" id="brWake" style="width:22px;height:22px;accent-color:var(--accent)"></div>
       <div class="row" id="brTimeRow"><div class="t"><b>At</b></div><input type="time" id="brTime" value="07:00" aria-label="Morning brief time"></div>
       <div class="row"><div class="t"><b>On</b></div><select id="brDays" aria-label="Morning brief days"><option value="all">Every day</option><option value="weekdays">Weekdays</option><option value="school">School days only</option></select></div>
-      <div class="row"><div class="t"><b>See what it looks like</b><small id="br-sub">Comes even when Life Hub is closed if “Reminders when closed” is on.</small></div><button class="btn" id="brPrev" type="button">Preview</button></div>
+      <div class="row"><div class="t"><b>See what it looks like</b><small id="br-sub">Comes even when Uquna is closed if “Reminders when closed” is on.</small></div><button class="btn" id="brPrev" type="button">Preview</button></div>
     </div>
 
     <div class="sec" id="s-remind">Reminders</div>
@@ -390,7 +390,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
     <script>(function () { const box = document.getElementById('notifToggles'); const draw = () => { if (!window.K || !K.notifCfg) return setTimeout(draw, 300); const c = K.notifCfg();
       box.innerHTML = '<div class="row"><div class="t"><b>Which reminders</b><small>On top of to-dos, homework, events, habits, bedtime and alarms.</small></div></div>' + K.NOTIFS.map(([k, l]) => `<label class="row" style="cursor:pointer"><div class="t"><b style="font-weight:600">${l}</b></div><input type="checkbox" data-nt="${k}" ${c[k] ? 'checked' : ''}></label>`).join('');
       box.onchange = e => { const k = e.target.dataset.nt; if (!k) return; const c2 = K.notifCfg(); c2[k] = e.target.checked; K.put('notifcfg', c2); if (K.syncNativeSoon) K.syncNativeSoon(); }; }; draw(); })();</script>
-    <div class="panel" id="apkCard" style="margin-bottom:10px"><div class="row"><div class="t"><b>📱 Life Hub Android app</b><small>Real alarms like the Clock app: full screen and loud, even when your phone is locked. Reminders as normal notifications.</small></div>
+    <div class="panel" id="apkCard" style="margin-bottom:10px"><div class="row"><div class="t"><b>📱 Uquna Android app</b><small>Real alarms like the Clock app: full screen and loud, even when your phone is locked. Reminders as normal notifications.</small></div>
       <a class="btn primary" href="https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk">Download</a></div></div>
     <script>if (window.LifeHubNative) document.getElementById('apkCard').hidden = true;</script>
     <div class="panel">
@@ -405,16 +405,16 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
     </div>
     <div class="panel" style="margin-top:-2px">
       <div class="row">
-        <div class="t"><b id="pc-state">Reminders when Life Hub is closed: off</b><small id="pc-sub">Sent by your private life-hub-bank job every 30 minutes, so they can be up to 30 minutes late. Needs cloud sync.</small></div>
+        <div class="t"><b id="pc-state">Reminders when Uquna is closed: off</b><small id="pc-sub">Sent by your private life-hub-bank job every 30 minutes, so they can be up to 30 minutes late. Needs cloud sync.</small></div>
         <button class="btn" id="pcOn" type="button">Turn on</button>
       </div>
     </div>
-    <p class="note">While Life Hub is open (or in the background) reminders come right on time. When it’s closed, the job sends them. Alarms don’t use this: use night mode or the Clock app for those.</p>
+    <p class="note">While Uquna is open (or in the background) reminders come right on time. When it’s closed, the job sends them. Alarms don’t use this: use night mode or the Clock app for those.</p>
 
     <div class="sec" id="s-sync">Cloud sync</div>
     <div class="panel">
       <div class="row">
-        <div class="t"><b id="cs-state">Cloud sync is off</b><small id="cs-sub">Log in in Workout → You to back up everything and use Life Hub on more devices.</small></div>
+        <div class="t"><b id="cs-state">Cloud sync is off</b><small id="cs-sub">Log in in Workout → You to back up everything and use Uquna on more devices.</small></div>
         <button class="btn" id="csNow" type="button">Sync now</button>
       </div>
     </div>
@@ -427,7 +427,7 @@ service cloud.firestore {
     }
   }
 }</pre></div>
-    <p class="note">Syncs everything in Life Hub per item, so changes on two devices both survive. Your workouts sync through the Workout app. Receipt files and clothing photos stay on this device: they’re in the backup file.</p>
+    <p class="note">Syncs everything in Uquna per item, so changes on two devices both survive. Your workouts sync through the Workout app. Receipt files and clothing photos stay on this device: they’re in the backup file.</p>
 
     <div class="sec" id="s-backup">Backup</div>
     <div class="panel">
@@ -466,7 +466,7 @@ service cloud.firestore {
         <select id="appIcon" aria-label="App icon"><option value="B">Hub grid</option><option value="A">Reactor</option><option value="C">Uquna eye</option></select>
       </div>
     </div>
-    <p class="note">Weather from Open-Meteo · trips from Transitous (OpenOV). Life Hub v1.</p>
+    <p class="note">Weather from Open-Meteo · trips from Transitous (OpenOV). Uquna v1.</p>
   </main>
 </div>
 
@@ -475,7 +475,7 @@ service cloud.firestore {
 
 <script>
 /* ============================================================
-   Life Hub — Today screen, app list, settings.
+   Uquna — Today screen, app list, settings.
    It reads the other apps' saved data (same website = same storage):
      traveler.*  from travel/     wl_*  from workout/
    Its own settings are saved as hub.*
@@ -580,7 +580,7 @@ const TRIPS_DEFAULT = [
 const MODE = { BUS: 'Bus', TRAM: 'Tram', SUBWAY: 'Metro', METRO: 'Metro', RAIL: 'Train', REGIONAL_RAIL: 'Train', HIGHSPEED_RAIL: 'Train', LONG_DISTANCE: 'Train', COACH: 'Bus', FERRY: 'Ferry' };
 function mins(ms) { return Math.round(ms / 60000); }
 function untilText(ms) { const m = mins(ms); if (m <= 0) return 'now'; if (m < 60) return `in ${m} min`; return `in ${Math.floor(m / 60)} h ${pad(m % 60)}`; }
-/* 🚌 the bus Life Hub is watching (school bus this morning, or one you follow): live status instead of the next trip */
+/* 🚌 the bus Uquna is watching (school bus this morning, or one you follow): live status instead of the next trip */
 function busCard() {
   const w = window.LHBus && LHBus.watches()[0]; if (!w) return false;
   const st = LHBus.state()[w.trip + '@' + w.sched] || {}, dep = new Date(st.time || w.time || w.sched), mp = w.school && window.K && K.morningPlan(K.ymd());
@@ -606,7 +606,7 @@ function drawMorning() {
 function drawSteps() {
   const el = $('#c-steps'); if (!el || !window.K || !K.stepsOn) return;
   const N = window.LifeHubNative;
-  if (N && N.hasStepSensor && N.hasStepSensor() && !N.stepsAllowed()) { delete el.dataset.off; if (!layout().hidden.includes('steps')) el.hidden = false; $('#st-main').textContent = 'Tap to start counting'; $('#st-sub').textContent = 'Life Hub needs permission to read your step counter.'; el.onclick = e => { e.preventDefault(); N.askSteps(); setTimeout(drawSteps, 4000); }; return; }
+  if (N && N.hasStepSensor && N.hasStepSensor() && !N.stepsAllowed()) { delete el.dataset.off; if (!layout().hidden.includes('steps')) el.hidden = false; $('#st-main').textContent = 'Tap to start counting'; $('#st-sub').textContent = 'Uquna needs permission to read your step counter.'; el.onclick = e => { e.preventDefault(); N.askSteps(); setTimeout(drawSteps, 4000); }; return; }
   if (N && N.steps) K.readSteps();
   if (!(K.get('steps', {}) || {}).hist) { el.dataset.off = '1'; el.hidden = true; return; }
   const st = K.stepsOn(), g = K.stepGoal(), wk = [...Array(7)].map((_, i) => K.stepsOn(K.addDays(K.ymd(), -i))), avg = Math.round(wk.reduce((a, b) => a + b, 0) / 7);
@@ -865,6 +865,7 @@ const ICON = {
   countdown: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
   monster: '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>',
   anime: '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>',
+  deals: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
   coach: '<path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"/><path d="M3 21h19"/>',
   shave: '<path d="M7 3h10v5H7z"/><path d="M12 8v13M9 21h6"/><path d="M7 5.5h10"/>',
   clothes: '<path d="M8 3l4 2.5L16 3l5 3.5-2.5 4L16 9v12H8V9l-2.5 1.5L3 6.5z"/>',
@@ -885,6 +886,7 @@ const APPS = [
   { id: 'shopping', name: 'Shopping', sub: 'Groceries & wishlist', c: '#ff9478', href: 'shopping/' },
   { id: 'money', name: 'Money', sub: 'Budget & savings', c: '#ff8a80', href: 'money/' },
   { id: 'notes', name: 'Notes', sub: 'Notes & journal', c: '#e0656f', href: 'notes/' },
+  { id: 'deals', name: 'Deals', sub: 'Best prices, new & second-hand', c: '#ff5c3d', href: 'deals/' },
   { id: 'coach', name: 'Money Coach', sub: 'Tips & ask AI', c: '#f06a6a', href: 'adviser/' },
   { id: 'alarm', name: 'Alarms', sub: 'Night mode & school', c: '#d6304a', href: 'alarm/' },
   { id: 'music', name: 'Music', sub: 'Spotify stats', c: '#ff1f5a', href: 'music/' },
@@ -900,7 +902,7 @@ const APPS = [
   { id: 'monster', name: 'Monster', sub: 'Cans & collection', c: '#ff3d00', href: 'monster/' },
 ];
 const APP_GROUPS = [['Daily', ['ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-  ['Health', ['workout', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
+  ['Health', ['workout', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
 function drawApps() {
   const q = ($('#appSearch') && $('#appSearch').value || '').trim().toLowerCase(), hidden = get('hub.apps.hidden', []) || [], use = get('hub.appuse', {}) || {};
   const tile = (a, hid) => `<a class="app${hid ? ' hid' : ''}" href="${a.href}" data-app="${a.id}" style="--c:${a.c}" title="${a.sub}">
@@ -966,7 +968,7 @@ $('#pinForm').onsubmit = async e => {
   if (!(await askPin('Changing your PIN.'))) return;
   await Hub.setPin(a, Hub.hasPin() ? Hub.lockAfter() : 60);
   $('#pinForm').reset(); $('#pinForm').classList.remove('open');
-  drawSettings(); toast('PIN saved. Life Hub will ask for it when you come back.');
+  drawSettings(); toast('PIN saved. Uquna will ask for it when you come back.');
 };
 $('#pinAfter').onchange = e => { Hub.setLockAfter(+e.target.value); toast('Saved'); };
 $('#pinOff').onclick = async () => { if (!(await askPin('Turning the PIN lock off.'))) return; Hub.clearPin(); drawSettings(); toast('PIN lock is off'); };
@@ -977,7 +979,7 @@ function drawSync() {
   if (!window.K || !K.sync) { setTimeout(drawSync, 500); return; }
   const s = K.sync.state(), p = K.sync.pending();
   $('#cs-state').textContent = !s.on ? 'Cloud sync is off' : s.err ? 'Cloud sync has a problem' : 'Cloud sync is on';
-  $('#cs-sub').textContent = !s.on ? 'Log in in Workout → You to back up everything and use Life Hub on more devices.'
+  $('#cs-sub').textContent = !s.on ? 'Log in in Workout → You to back up everything and use Uquna on more devices.'
     : s.err ? s.err : `${s.email ? s.email + ' · ' : ''}${s.last ? 'last synced ' + new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(s.last) : 'not synced yet'}${p ? ` · ${p} change${p > 1 ? 's' : ''} waiting` : ''}`;
   $('#cs-rules').hidden = !(s.err && /rules/i.test(s.err));
   $('#csNow').hidden = !s.on;
@@ -985,19 +987,19 @@ function drawSync() {
 $('#csNow').onclick = async () => { $('#csNow').textContent = 'Syncing…'; await K.sync.now(); $('#csNow').textContent = 'Sync now'; drawSync(); toast(K.sync.state().err || 'Synced ✓'); };
 document.addEventListener('hub:synced', () => { drawSync(); });
 
-/* ---------- reminders when Life Hub is closed (Web Push through the life-hub-bank job) ---------- */
+/* ---------- reminders when Uquna is closed (Web Push through the life-hub-bank job) ---------- */
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
 async function pushSub() { try { const reg = await navigator.serviceWorker.getRegistration(); return reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; } catch { return null; } }
 async function drawPush() {
   const sub = await pushSub(), on = !!sub && K.notifyOn() && (get('lh.push', null) || {}).on;
-  $('#pc-state').textContent = `Reminders when Life Hub is closed: ${on ? 'on' : 'off'}`;
+  $('#pc-state').textContent = `Reminders when Uquna is closed: ${on ? 'on' : 'off'}`;
   $('#pcOn').textContent = on ? 'Turn off' : 'Turn on';
 }
 async function pushToggle() {
   const sub = await pushSub(), st = get('lh.push', null) || {};
   if (sub && st.on) { try { await sub.unsubscribe(); } catch {} set('lh.push', { on: false }); toast('Turned off on this phone'); drawPush(); return; }
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('This browser can’t receive notifications when closed. Use Chrome and install Life Hub.');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('This browser can’t receive notifications when closed. Use Chrome and install Uquna.');
   if (!K.sync || !K.sync.state().on) return toast('Log in first (Workout → You) and turn on cloud sync.');
   if (!(await K.askNotify())) return;
   $('#pcOn').textContent = 'Turning on…';
@@ -1031,8 +1033,8 @@ function drawNotify() {
   const n = K.nextReminder();
   $('#nt-next').textContent = n ? `Next: ${n.title} · ${K.fmtDay(K.ymd(new Date(n.at)))} ${hm(new Date(n.at))}` : 'No reminders planned yet.';
 }
-$('#ntOn').onclick = async () => { if (await K.askNotify()) { drawNotify(); K.showNotification('Life Hub', 'Reminders are on 🔔', location.href, 'hub-test'); } else drawNotify(); };
-$('#ntTest').onclick = () => K.showNotification('Life Hub test 🔔', 'This is how your reminders will look.', location.href, 'hub-test');
+$('#ntOn').onclick = async () => { if (await K.askNotify()) { drawNotify(); K.showNotification('Uquna', 'Reminders are on 🔔', location.href, 'hub-test'); } else drawNotify(); };
+$('#ntTest').onclick = () => K.showNotification('Uquna test 🔔', 'This is how your reminders will look.', location.href, 'hub-test');
 
 /* backup: every app's data on this website, minus logins and keys */
 const SKIP = /^(wl_auth|wl_aikey|wl_sync_|wl_mvundo|hub\.lock|hub\.unlocked|hub\.hiddenAt|hub\.fired)/;
@@ -1055,13 +1057,13 @@ $('#bkFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const file = JSON.parse(await f.text());
-    if (file.app !== 'life-hub' || !file.data) throw new Error('not a Life Hub backup');
+    if (file.app !== 'life-hub' || !file.data) throw new Error('not a Uquna backup');
     const n = Object.keys(file.data).length;
     if (!confirm(`Restore ${n} saved items${file.files && file.files.length ? ` and ${file.files.length} receipts` : ''} from ${new Date(file.savedAt).toLocaleString('en-GB')}?\nThis replaces the same data on this phone.`)) return;
     for (const [k, v] of Object.entries(file.data)) if (/^(wl_|traveler\.|hub\.)/.test(k) && !SKIP.test(k)) localStorage.setItem(k, v);
     if (file.files && file.files.length) await K.files.importAll(file.files);
     toast('Restored. Reloading…'); setTimeout(() => location.reload(), 900);
-  } catch (err) { toast('That file isn’t a Life Hub backup.'); }
+  } catch (err) { toast('That file isn’t a Uquna backup.'); }
 };
 
 /* weather location */
@@ -1079,7 +1081,7 @@ $('#appSearch').addEventListener('input', drawApps);
 $('#theme').onchange = e => { set('hub.theme', e.target.value); applyTheme(); };
 if (window.LifeHubNative && LifeHubNative.setIcon) { $('#iconRow').hidden = false; try { $('#appIcon').value = LifeHubNative.getIcon(); } catch {} $('#appIcon').onchange = e => { LifeHubNative.setIcon(e.target.value); toast('Icon changed. If it vanished from your home screen, add it again from the app list.'); }; }
 
-/* ---------- account: one login for Life Hub and Workout, so everything is on all your devices ---------- */
+/* ---------- account: one login for Uquna and Workout, so everything is on all your devices ---------- */
 const FBKEY = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE';
 function drawAccount() {
   const a = get('wl_auth', null), on = !!(a && a.rt);
@@ -1138,7 +1140,7 @@ $('#aiCheck').onclick = async () => {
 $('#aiTest').onclick = async () => {
   $('#ai-msg').style.color = 'var(--muted)'; $('#ai-msg').textContent = 'Testing…';
   try { if (!K.ai) { await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/ai.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
-    const t = await K.ai('Reply with exactly: Life Hub AI works'); $('#ai-msg').style.color = 'var(--good)'; $('#ai-msg').textContent = '✓ ' + t.slice(0, 80);
+    const t = await K.ai('Reply with exactly: Uquna AI works'); $('#ai-msg').style.color = 'var(--good)'; $('#ai-msg').textContent = '✓ ' + t.slice(0, 80);
   } catch (e) { $('#ai-msg').style.color = 'var(--bad)'; $('#ai-msg').textContent = /API key not valid|API_KEY_INVALID/i.test(e.message) ? 'Google says the key isn’t valid. Copy it again from AI Studio.' : e.message; }
 };
 $('#aiDel').onclick = () => { if (!confirm('Remove the AI key from this device and your cloud?')) return; try { localStorage.removeItem('wl_aikey'); } catch {} set('hub.aikey', ''); document.dispatchEvent(new CustomEvent('hub:change', { detail: 'aikey' })); drawAI(); drawSetup(); };
@@ -1149,10 +1151,10 @@ function setupItems() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return [
     ['☁️', 'Log in to sync all your devices', 'Settings → Account (same login as Workout)', !!(auth && auth.rt), '#settings:account'],
-    ['📲', 'Install Life Hub', installEvt ? 'Tap to install it on your home screen' : 'So it opens like an app (tap for how)', !!standalone || !!window.LifeHubNative, 'install'],
+    ['📲', 'Install Uquna', installEvt ? 'Tap to install it on your home screen' : 'So it opens like an app (tap for how)', !!standalone || !!window.LifeHubNative, 'install'],
     ['🔄', 'Cloud sync working', st.err ? st.err : 'Settings → Cloud sync', !!(auth && auth.rt && st.last && !st.err), '#settings:sync'],
     ['🔔', 'Allow notifications', 'For reminders, homework and alarms', window.LifeHubNative ? LifeHubNative.notificationsOn() : 'Notification' in window && Notification.permission === 'granted', 'notify'],
-    ['🌙', 'Reminders when closed', 'Settings → Reminders → when Life Hub is closed', !!window.LifeHubNative || !!(get('lh.push', null) || {}).on, '#settings:remind'],
+    ['🌙', 'Reminders when closed', 'Settings → Reminders → when Uquna is closed', !!window.LifeHubNative || !!(get('lh.push', null) || {}).on, '#settings:remind'],
     ['☀️', 'Morning brief', 'Settings → Morning brief', K.briefCfg().on, '#settings:brief'],
     ['🤖', 'AI key for the assistant', 'Settings → AI assistant (free Gemini key)', !!localStorage.getItem('wl_aikey'), '#settings:ai'],
     ['🏫', 'Add your timetable', 'School → Import timetable, or + to type lessons', K.school().lessons.length > 0 || !!((K.get('schoolfeed', null) || {}).lessons || []).length || !!K.school().icsUrl, 'school/'],
@@ -1165,7 +1167,7 @@ function drawSetup() {
   const it = setupItems(), done = it.filter(x => x[3]).length, el = $('#c-setup');
   if (done === it.length) { el.dataset.all = '1'; el.hidden = true; return; }
   delete el.dataset.all; if (!layout().hidden.includes('setup')) el.hidden = false;
-  $('#su-title').textContent = `Set up Life Hub · ${done} of ${it.length} done`;
+  $('#su-title').textContent = `Set up Uquna · ${done} of ${it.length} done`;
   $('#su-bar').style.width = done / it.length * 100 + '%';
   $('#su-list').innerHTML = it.filter(x => !x[3]).slice(0, 4).map(([ic, t, sub, , go]) => go === 'install' || go === 'notify'
     ? `<button class="su" type="button" data-su="${go}"><span class="ic">${ic}</span><span class="tx">${esc(t)}<small>${esc(sub)}</small></span><span class="ar">›</span></button>`
@@ -1176,20 +1178,20 @@ document.addEventListener('click', async e => {
   if (b.dataset.su === 'notify') { await K.askNotify(); drawSetup(); }
   else installApp();
 });
-/* ---------- installing Life Hub ---------- */
+/* ---------- installing Uquna ---------- */
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; drawSetup(); });   /* Chrome says it can install: keep its popup for our button */
-addEventListener('appinstalled', () => { installEvt = null; toast('Life Hub is installed 🎉 Open it from your home screen.'); drawSetup(); });
+addEventListener('appinstalled', () => { installEvt = null; toast('Uquna is installed 🎉 Open it from your home screen.'); drawSetup(); });
 async function installApp() {
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); if (r && r.outcome === 'accepted') installEvt = null; drawSetup(); return; }
   const ua = navigator.userAgent, inApp = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|GitHub|Line\/|Snapchat|GSA\//i.test(ua), samsung = /SamsungBrowser/i.test(ua), firefox = /Firefox/i.test(ua);
-  const steps = inApp ? ['This page is open <b>inside another app</b> (like GitHub or WhatsApp). Those can’t install apps.', 'Tap <b>⋮</b> (or the share/compass button) → <b>Open in Chrome</b>, or copy the link and paste it in Chrome.', 'Then come back to this card and tap <b>Install Life Hub</b> again.']
+  const steps = inApp ? ['This page is open <b>inside another app</b> (like GitHub or WhatsApp). Those can’t install apps.', 'Tap <b>⋮</b> (or the share/compass button) → <b>Open in Chrome</b>, or copy the link and paste it in Chrome.', 'Then come back to this card and tap <b>Install Uquna</b> again.']
     : samsung ? ['Tap <b>☰</b> (bottom right) → <b>Add page to</b> → <b>Home screen</b>.', 'Or open this page in <b>Chrome</b> for the full app (share menu, notifications when closed).']
-    : firefox ? ['Tap <b>⋮</b> → <b>Install</b> (or <b>Add to Home screen</b>).', 'Chrome works best for Life Hub: notifications when closed and the share menu.']
+    : firefox ? ['Tap <b>⋮</b> → <b>Install</b> (or <b>Add to Home screen</b>).', 'Chrome works best for Uquna: notifications when closed and the share menu.']
     : ['Tap <b>⋮</b> (top right in Chrome).', 'Tap <b>Add to home screen</b> (on some phones it says <b>Install app</b>).', 'Choose <b>Install</b> (not “Create shortcut”) and confirm.', 'Still not there? Pull down to reload this page once and wait a few seconds: Chrome sometimes needs a second visit.'];
   const box = document.createElement('div'); box.className = 'card'; box.setAttribute('role', 'dialog');
   box.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(20px + var(--hubnav-h));z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.4)';
-  box.innerHTML = `<b>Install Life Hub</b><ol style="margin:8px 0 0;padding-left:20px;line-height:1.6;color:var(--muted)">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+  box.innerHTML = `<b>Install Uquna</b><ol style="margin:8px 0 0;padding-left:20px;line-height:1.6;color:var(--muted)">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
     <p class="small" style="color:var(--muted-2);margin:8px 0 0">${esc(location.href.split('#')[0])}</p><button class="btn" type="button" style="margin-top:10px">Close</button>`;
   box.querySelector('button').onclick = () => box.remove(); document.body.appendChild(box);
 }

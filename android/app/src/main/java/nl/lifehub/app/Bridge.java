@@ -11,7 +11,7 @@ import android.webkit.JavascriptInterface;
 import java.io.File;
 import java.io.FileOutputStream;
 
-/** window.LifeHubNative in the Life Hub pages */
+/** window.LifeHubNative in the Uquna pages */
 final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
@@ -92,7 +92,7 @@ final class Bridge {
     @JavascriptInterface public void openBlockerSettings() { a.runOnUiThread(() -> a.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))); }
     @JavascriptInterface public String blockedNow(String pkg) { return BlockService.blockedNow(a, pkg); }
 
-    /** what the home screen widget shows (Life Hub sends it whenever things change) */
+    /** what the home screen widget shows (Uquna sends it whenever things change) */
     @JavascriptInterface public void setWidget(String json) { Store.prefs(a).edit().putString("widget", json).apply(); HubWidget.draw(a); }
     /* ---------- ⏱️ rest timer on the lock screen ---------- */
     @JavascriptInterface public void restTimer(int sec, String label) {

@@ -9,7 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import org.json.JSONObject;
 
-/** a Life Hub reminder (to-do, homework, morning brief, ...) as a normal notification */
+/** a Uquna reminder (to-do, homework, morning brief, ...) as a normal notification */
 public class NotifyReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent in) {
         try { JSONObject r = new JSONObject(in.getStringExtra("r")); show(c, r.optString("id").hashCode(), r.optString("title"), r.optString("body"), r.optString("url")); } catch (Exception ignored) {}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Money Coach · Life Hub</title>
+<title>Money Coach · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -94,7 +94,7 @@ function tips(a) {
     if (avg > 10 && proj > avg * 1.4 && FLEX.includes(c)) out.push({ e: '📊', t: `${c} is higher than usual this month`, p: `${eur(v)} so far. At this pace you’ll end around ${eur(proj)}, while you normally spend ${eur(avg)}.` });
   }
   const fun = ['Gaming', 'Going out', 'Shopping', 'Clothes'].map(c => [c, a.cats[c] || 0]).filter(x => x[1] > 15).sort((x, y) => y[1] - x[1])[0];
-  if (fun) out.push({ e: '🎯', t: `Biggest “fun” category: ${fun[0]}`, p: `About ${eur(fun[1])} a month. Try a monthly budget of ${eur(Math.round(fun[1] * .8))} in Money → Budgets. Life Hub warns you when you get close.`, save: fun[1] * .2 * 12 });
+  if (fun) out.push({ e: '🎯', t: `Biggest “fun” category: ${fun[0]}`, p: `About ${eur(fun[1])} a month. Try a monthly budget of ${eur(Math.round(fun[1] * .8))} in Money → Budgets. Uquna warns you when you get close.`, save: fun[1] * .2 * 12 });
   const untracked = a.recurring.filter(r => !r.tracked && ['Subscriptions', 'Gaming', 'Gym & health'].includes(r.cat)).slice(0, 2);
   for (const r of untracked) out.push({ e: '🔁', t: `${r.name} looks like a subscription`, p: `About ${eur(r.avg)} in ${r.months} different months. Add it under Money → Subscriptions to get a reminder before it’s paid, and cancel it if you don’t use it.` });
   const jobs = a.jobIn.filter(j => j.v > 0);
@@ -157,7 +157,7 @@ function summary(a) {
   const s = K.subs.all(); if (s.length) L.push('Subscriptions: ' + s.map(x => `${x.name} ${x.amount}/${x.cycle === 'yearly' ? 'year' : 'month'}`).join('; '));
   return L.join('\n');
 }
-const SYSTEM = `You are a friendly, practical money coach inside the user's personal app "Life Hub". The user is a teenager in the Netherlands with a youth bank account, a part-time job and pocket money.
+const SYSTEM = `You are a friendly, practical money coach inside the user's personal app "Uquna". The user is a teenager in the Netherlands with a youth bank account, a part-time job and pocket money.
 Use their numbers below. Be specific (use euros and their categories/places), short (max ~150 words unless asked), and kind but honest. Use simple English (or Dutch if they write Dutch).
 Give practical steps (budgets, saving tricks, comparing prices, cancelling unused subscriptions). Do not recommend specific investment products, crypto, loans or buy-now-pay-later. For big decisions, suggest talking to a parent.
 Their money data:

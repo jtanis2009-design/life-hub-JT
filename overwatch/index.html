@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Overwatch · Life Hub</title>
+<title>Overwatch · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -91,13 +91,13 @@ function render() {
 }
 function setupHtml() {
   return `<div class="card"><div class="k">Link your Overwatch account</div>
-    <p class="small muted" style="margin:6px 0 10px">Blizzard has no official Overwatch API, so Life Hub reads your <b>public career profile</b> (through the free OverFast service) using your BattleTag. No password needed.</p>
+    <p class="small muted" style="margin:6px 0 10px">Blizzard has no official Overwatch API, so Uquna reads your <b>public career profile</b> (through the free OverFast service) using your BattleTag. No password needed.</p>
     <ol class="steps small"><li>In Overwatch: <b>Options → Social → Career Profile Visibility → Public</b>.</li><li>Type your BattleTag below, e.g. <b>Name#12345</b> (capitals matter).</li></ol>
     <button class="btn primary" type="button" data-act="setup" style="margin-top:8px">Link BattleTag</button></div>
     <p class="hint">Weapon variants work without linking: open that tab.</p>`;
 }
 function privateHtml() {
-  return `<div class="card"><b>Your career profile is private</b><p class="small muted" style="margin:6px 0 10px">Overwatch hides your stats from everyone, Life Hub included. In Overwatch: <b>Options → Social → Career Profile Visibility → Public</b>. Blizzard updates it after you’ve played a game, then come back here.</p>
+  return `<div class="card"><b>Your career profile is private</b><p class="small muted" style="margin:6px 0 10px">Overwatch hides your stats from everyone, Uquna included. In Overwatch: <b>Options → Social → Career Profile Visibility → Public</b>. Blizzard updates it after you’ve played a game, then come back here.</p>
     <button class="btn" type="button" data-act="refresh">Check again</button></div>`;
 }
 function stats() { return mode === 'competitive' ? data.comp : data.qp; }
@@ -182,7 +182,7 @@ function heroRow([k, x], i, arr) {
 function heroesHtml() {
   const list = heroStats().filter(([k]) => role === 'all' || heroBy(k).role === role).filter(([, x]) => x.time_played > 0).sort((a, b) => b[1].time_played - a[1].time_played);
   const total = list.reduce((a, [, x]) => a + x.time_played, 0);
-  return `<p class="hint">Blizzard’s profile has Quick Play from the start, but Competitive only for the current season (it resets every season). Life Hub keeps past seasons in the Seasons tab from now on; Steam shows your full total.</p>` + `<div class="seg" style="margin-bottom:12px">${[['all', 'All modes'], ['competitive', 'Competitive (this season)'], ['quickplay', 'Quick Play']].concat(Object.keys(K.get('owpasthero', {}) || {}).length ? [['seasons', 'Comp: all seasons']] : []).map(([k, l]) => `<button type="button" data-hmode="${k}" aria-pressed="${hmode === k}">${l}</button>`).join('')}</div>` + roleTabs()
+  return `<p class="hint">Blizzard’s profile has Quick Play from the start, but Competitive only for the current season (it resets every season). Uquna keeps past seasons in the Seasons tab from now on; Steam shows your full total.</p>` + `<div class="seg" style="margin-bottom:12px">${[['all', 'All modes'], ['competitive', 'Competitive (this season)'], ['quickplay', 'Quick Play']].concat(Object.keys(K.get('owpasthero', {}) || {}).length ? [['seasons', 'Comp: all seasons']] : []).map(([k, l]) => `<button type="button" data-hmode="${k}" aria-pressed="${hmode === k}">${l}</button>`).join('')}</div>` + roleTabs()
     + (list.length ? `<div class="grid2"><div class="stat"><div class="k">Total time</div><div class="v num">${fullHM(total)}</div><div class="s">${role === 'all' ? 'all roles' : role}</div></div><div class="stat"><div class="k">Heroes played</div><div class="v num">${list.length}</div><div class="s">most: ${esc(heroBy(list[0][0]).name)}</div></div></div><div class="list">${list.map(heroRow).join('')}</div>`
     : `<div class="empty"><b>No heroes here yet</b>Play some games, then refresh.</div>`);
 }
@@ -202,14 +202,14 @@ function seasonsHtml() {
     x.games += d('gp'); x.won += d('gw'); x.lost += d('gl'); x.tp += d('tp');
   });
   if (cur.season && !S[cur.season]) { const x = get(cur.season); for (const r of ['open', 'tank', 'damage', 'support']) if (cur[r]) x.first[r] = x.last[r] = x.peak[r] = OW.rankText(cur[r]); }
-  /* seasons you typed in yourself (from memory, a tracker site or a screenshot) fill what Life Hub didn't see */
+  /* seasons you typed in yourself (from memory, a tracker site or a screenshot) fill what Uquna didn't see */
   for (const [n, p] of Object.entries(K.get('owpast', {}) || {})) { const x = get(+n); x.manual = true;
     if (!x.games && (p.games || p.won || p.hours)) { x.games = +p.games || 0; x.won = +p.won || 0; x.lost = +p.lost || 0; x.tp = (+p.hours || 0) * 3600; x.wr = p.wr; x.wonRole = p.wonRole; }
     for (const r of ['open', 'tank', 'damage', 'support']) if (p[r] && !x.last[r]) { x.last[r] = p[r]; x.peak[r] = p[r + 'Peak'] || p[r]; } }
   const list = Object.values(S).sort((a, b) => b.n - a.n);
   const tg = list.reduce((a, x) => a + x.games, 0), th = list.reduce((a, x) => a + x.tp, 0), tw = list.reduce((a, x) => a + x.won, 0);
   const wrs = list.filter(x => x.tp && (x.games || x.wr != null)), avgWr = wrs.length ? Math.round(wrs.reduce((a, x) => a + x.tp * (x.games ? x.won / x.games * 100 : x.wr), 0) / wrs.reduce((a, x) => a + x.tp, 0)) : null;
-  let h = `<p class="hint">Blizzard only shows your current season, so Life Hub keeps its own history from the stats it saves every day. Older seasons: add them yourself.</p>
+  let h = `<p class="hint">Blizzard only shows your current season, so Uquna keeps its own history from the stats it saves every day. Older seasons: add them yourself.</p>
     <div class="row-btns" style="margin:0 2px 12px"><button class="btn sm primary" type="button" data-past="new">+ Add a past season</button><button class="btn sm" type="button" data-act="pastimport">📋 Import</button></div>`;
   if (!tg && (tw || th)) h += `<div class="grid2"><div class="stat"><div class="k">Games won</div><div class="v num">${tw}</div><div class="s">${list.length} seasons</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${avgWr != null ? '≈ ' + avgWr + '% wins' : ''}</div></div></div>`;
   if (tg) h += `<div class="grid2"><div class="stat"><div class="k">All seasons here</div><div class="v num">${tg}<small> games</small></div><div class="s">${list.length} season${list.length > 1 ? 's' : ''}</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${Math.round(list.reduce((a, x) => a + x.won, 0) / tg * 100)}% wins</div></div></div>`;
@@ -289,7 +289,7 @@ function roleTabs() { return `<div class="tabs">${[['all', 'All'], ['tank', 'Tan
 function logHtml() {
   const snaps = K.get('owsnaps', []) || [], key = mode === 'competitive' ? 'comp' : 'qp';
   let h = modeTabs();
-  if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Life Hub saves your stats every day you open it (any page, every 6 hours) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
+  if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Uquna saves your stats every day you open it (any page, every 6 hours) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
   const rows = [];
   for (let i = snaps.length - 1; i > 0 && rows.length < 60; i--) {
     const a = snaps[i - 1], b = snaps[i], x = a[key], y = b[key]; if (!x || !y || (a.v || 1) !== (b.v || 1)) continue;   /* v2 added console stats: not real games */
@@ -301,7 +301,7 @@ function logHtml() {
   }
   const wk = snaps.filter(s => s.d >= K.addDays(K.ymd(), -7)), first = wk[0] && wk[0][key], last = snaps[snaps.length - 1][key];
   if (first && last) { const gp = last.gp - first.gp, gw = last.gw - first.gw; h += `<div class="grid2"><div class="stat"><div class="k">Last 7 days</div><div class="v num">${gp}<small> games</small></div><div class="s">${gp ? Math.round(gw / gp * 100) + '% wins' : 'no games'}</div></div><div class="stat"><div class="k">Time</div><div class="v num">${hrs(last.tp - first.tp)}</div><div class="s">${mode === 'competitive' ? 'competitive' : 'quick play'}</div></div></div>`; }
-  return h + (rows.length ? `<div class="list">${rows.join('')}</div>` : `<div class="empty"><b>No games logged yet</b>Play a few, then check back.</div>`) + `<p class="hint" style="margin-top:10px">Days are grouped by when Life Hub saw the change, so games late at night can show up the next day.</p>`;
+  return h + (rows.length ? `<div class="list">${rows.join('')}</div>` : `<div class="empty"><b>No games logged yet</b>Play a few, then check back.</div>`) + `<p class="hint" style="margin-top:10px">Days are grouped by when Uquna saw the change, so games late at night can show up the next day.</p>`;
 }
 /* ---------- weapon variants: your own tracker (no API has these) ---------- */
 /* ---------- weapon variants: one tap per hero per variant ----------

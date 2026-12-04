@@ -1,9 +1,9 @@
-/* Life Hub shared script. Every page loads it: the hub itself and each module (travel/, workout/, ...).
+/* Uquna shared script. Every page loads it: the hub itself and each module (travel/, workout/, ...).
    - Privacy lock: a PIN screen when the app opens or comes back after being away.
    - Home button on module pages, back to the Today screen.
    Data stays in this phone's browser storage. The PIN keeps people out of the app;
    it does not encrypt the data. */
-try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life Hub is dark-only (red look) */
+try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna is dark-only (red look) */
 (function () {
   var me = document.currentScript;
   var ROOT = me ? new URL('.', me.src).href : location.href;   // folder that holds hub.js = the hub root
@@ -72,7 +72,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     var len = c.len || 4, val = '';
     var box = document.createElement('div'); box.id = 'hub-lock'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Enter PIN');
     box.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff3b4e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' +
-      '<h2>Life Hub is locked</h2><div class="dots" aria-hidden="true"></div><div class="msg" aria-live="polite"></div>' +
+      '<h2>Uquna is locked</h2><div class="dots" aria-hidden="true"></div><div class="msg" aria-live="polite"></div>' +
       '<div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button type="button" data-k="' + n + '">' + n + '</button>'; }).join('') +
       '<button type="button" class="ghost" data-k="forgot">Forgot</button><button type="button" data-k="0">0</button><button type="button" class="ghost" data-k="del" aria-label="Delete">⌫</button></div>';
     var dots = box.querySelector('.dots'), msg = box.querySelector('.msg');
@@ -105,7 +105,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     else if (needsLock()) showLock();
   });
 
-  /* ---------- the Life Hub bar at the bottom of every page ----------
+  /* ---------- the Uquna bar at the bottom of every page ----------
      Today · three apps you pick · Apps (all apps in one tap). */
   var APPS = [
     ['home', 'Today', '', '#ff3b4e', '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>'],
@@ -130,6 +130,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     ['review', 'Week review', 'review/', '#ff5c7a', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
     ['ow', 'Overwatch', 'overwatch/', '#ff6a2b', '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M8 8.5l2 6.5M16 8.5l-2 6.5M12 7v6"/>'],
     ['anime', 'Anime', 'anime/', '#ff5e8a', '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>'],
+    ['deals', 'Deals', 'deals/', '#ff5c3d', '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'],
     ['coach', 'Money Coach', 'adviser/', '#f06a6a', '<path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"/><path d="M3 21h19"/>'],
     ['clothes', 'Clothes', 'clothes/', '#e0115f', '<path d="M8 3l4 2.5L16 3l5 3.5-2.5 4L16 9v12H8V9l-2.5 1.5L3 6.5z"/>'],
     ['shave', 'Shaving', 'shaving/', '#ff6f6f', '<path d="M7 3h10v5H7z"/><path d="M12 8v13M9 21h6"/><path d="M7 5.5h10"/>'],
@@ -185,7 +186,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     var cur = currentApp(), here = app(cur);
     var st = document.createElement('style'); st.textContent = NAV_CSS + (PAGE_CSS[me && me.dataset.nav] || ''); document.head.appendChild(st);
     var items = ['home'].concat(pins());
-    var nav = document.createElement('nav'); nav.className = 'hub-nav'; nav.setAttribute('aria-label', 'Life Hub');
+    var nav = document.createElement('nav'); nav.className = 'hub-nav'; nav.setAttribute('aria-label', 'Uquna');
     nav.innerHTML = '<div class="in">' + items.map(function (id) { var a = app(id);
       return '<a href="' + ROOT + a[2] + '"' + (id === cur ? ' aria-current="page"' : '') + ' style="--c-app:' + a[3] + '">' + icon(a[4]) + '<span>' + escH(a[1]) + '</span></a>'; }).join('') +
       '<button type="button" data-hub-apps' + (cur && items.indexOf(cur) < 0 ? ' aria-current="page" style="--c-app:' + here[3] + '"' : '') + '>' + icon(cur && items.indexOf(cur) < 0 ? here[4] : GRID) + '<span>' + (cur && items.indexOf(cur) < 0 ? escH(here[1]) : 'Apps') + '</span></button></div>';
@@ -193,7 +194,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
     nav.querySelector('[data-hub-apps]').addEventListener('click', openApps);
   }
   var GROUPS = [['Daily', ['ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-    ['Health', ['workout', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
+    ['Health', ['workout', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
   function openApps() {
     var bg = document.createElement('div'); bg.className = 'hub-apps';
     var hidden = lsGet('hub.apps.hidden', []) || [], use = lsGet('hub.appuse', {}) || {};
@@ -238,7 +239,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
 })();
 
 /* Spotify stats, kept up to date from any page: Spotify only shares your last 50 songs,
-   so Life Hub quietly fetches new plays (at most every 15 min) whenever a page is open. */
+   so Uquna quietly fetches new plays (at most every 15 min) whenever a page is open. */
 (function () {
   var J = function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   var S = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -275,7 +276,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Life 
   setInterval(musicSync, 15 * 60000);
 })();
 
-/* 🚌 Bus watcher: while Life Hub is open (any page, also night mode), checks your bus every 2 minutes.
+/* 🚌 Bus watcher: while Uquna is open (any page, also night mode), checks your bus every 2 minutes.
    Watches today's school bus (from the school alarm plan) and any bus you follow in Travel (🔔).
    Tells you when it's late, back on time, or cancelled, and finds the next bus that still works. */
 (function () {

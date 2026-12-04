@@ -1,4 +1,4 @@
-/* Small chess engine for Life Hub: full rules (castling, en passant, promotion, check, mate, stalemate, 50-move, repetition)
+/* Small chess engine for Uquna: full rules (castling, en passant, promotion, check, mate, stalemate, 50-move, repetition)
    and a simple alpha-beta AI. Board: 64 squares, a8 = 0 … h1 = 63. Pieces: 'P','N','B','R','Q','K' white, lowercase black. */
 (function () {
   const FILES = 'abcdefgh';

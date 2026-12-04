@@ -11,12 +11,12 @@ import java.util.Date;
 import java.util.Locale;
 import org.json.JSONObject;
 
-/** Steps from the phone's own step counter (counts all day, also when Life Hub is closed). */
+/** Steps from the phone's own step counter (counts all day, also when Uquna is closed). */
 final class Steps {
     private Steps() {}
     private static long lastDraw;
     private static SensorEventListener live;
-    /** while Life Hub is open: every step event is counted straight away */
+    /** while Uquna is open: every step event is counted straight away */
     static void listen(Context c) {
         if (live != null) return;
         SensorManager sm = c.getSystemService(SensorManager.class); Sensor s = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);

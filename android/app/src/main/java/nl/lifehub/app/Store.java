@@ -11,7 +11,7 @@ import org.json.JSONObject;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Keeps the alarms and reminders Life Hub hands over, and schedules them with Android. */
+/** Keeps the alarms and reminders Uquna hands over, and schedules them with Android. */
 final class Store {
     static final String HOME = "https://jtanis2009-design.github.io/life-hub-JT/";
     private Store() {}
@@ -27,7 +27,7 @@ final class Store {
         try {
             JSONArray fresh = new JSONArray(json), keep = new JSONArray();
             for (int i = 0; i < fresh.length(); i++) keep.put(fresh.getJSONObject(i));
-            JSONArray old = read(c, "alarms");          /* snoozes are made here, not in Life Hub: keep them */
+            JSONArray old = read(c, "alarms");          /* snoozes are made here, not in Uquna: keep them */
             for (int i = 0; i < old.length(); i++) { JSONObject a = old.getJSONObject(i); if (a.optString("id").startsWith("snooze") && a.optLong("at") > System.currentTimeMillis()) keep.put(a); }
             cancelAll(c, "alarms", AlarmReceiver.class);
             prefs(c).edit().putString("alarms", keep.toString()).apply();

@@ -10,7 +10,7 @@ import android.widget.RemoteViews;
 import java.text.NumberFormat;
 import org.json.JSONObject;
 
-/** Home screen widget: next alarm, your bus (live when Life Hub last looked), steps today, and what's next. */
+/** Home screen widget: next alarm, your bus (live when Uquna last looked), steps today, and what's next. */
 public class HubWidget extends AppWidgetProvider {
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { Steps.poll(c.getApplicationContext(), () -> draw(c)); draw(c); }
 
@@ -20,7 +20,7 @@ public class HubWidget extends AppWidgetProvider {
         if (ids == null || ids.length == 0) return;
         JSONObject w; try { w = new JSONObject(Store.prefs(c).getString("widget", "{}")); } catch (Exception e) { w = new JSONObject(); }
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        v.setTextViewText(R.id.w_alarm, w.optString("alarm", "⏰ Open Life Hub once"));
+        v.setTextViewText(R.id.w_alarm, w.optString("alarm", "⏰ Open Uquna once"));
         v.setTextViewText(R.id.w_bus, w.optString("bus", ""));
         int st = Steps.today().equals(Store.prefs(c).getString("st_day", "")) ? Store.prefs(c).getInt("st_today", 0) : 0, goal = w.optInt("stepGoal", 8000);
         v.setTextViewText(R.id.w_steps, Steps.hasSensor(c) ? "👟 " + NumberFormat.getInstance().format(st) + " / " + NumberFormat.getInstance().format(goal) + " steps" : "");

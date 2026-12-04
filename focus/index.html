@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Focus · Life Hub</title>
+<title>Focus · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -33,14 +33,14 @@ const active = c => { if (left(c)) return 'Focus now'; const d = new Date(), m =
   return (c.schedules || []).find(s => { if (!s.on) return false; const f = tm(s.from), t = tm(s.to), inn = f <= t ? m >= f && m < t : m >= f || m < t, day = f > t && m < t ? (d.getDay() + 6) % 7 : d.getDay(); return inn && (!s.days.length || s.days.includes(day)); })?.name || ''; };
 function render() {
   const c = cfg(); let h = K.header('Focus', 'lock');
-  if (!N || !N.listApps) { h += `<div class="card"><b>Blocking apps needs the Life Hub Android app</b><p class="small muted" style="margin:6px 0 10px">A website can’t close other apps. The Life Hub app can: it sends blocked apps back to the home screen during the times you choose.</p><a class="btn primary" href="https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk">Download the app</a></div>`; K.$('#app').innerHTML = h; return; }
+  if (!N || !N.listApps) { h += `<div class="card"><b>Blocking apps needs the Uquna Android app</b><p class="small muted" style="margin:6px 0 10px">A website can’t close other apps. The Uquna app can: it sends blocked apps back to the home screen during the times you choose.</p><a class="btn primary" href="https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk">Download the app</a></div>`; K.$('#app').innerHTML = h; return; }
   if (N.hasBlocker && !N.hasBlocker()) {
-    h += `<div class="card" style="border-color:var(--c)"><b>Block apps with your phone’s Digital Wellbeing</b><p class="small muted" style="margin:6px 0 10px">Google Play Protect doesn’t let home-made apps block other apps (it treats that as a scam risk), so Life Hub uses Android’s own blocker. It works even better: Life Hub can’t be switched off to get around it.</p>
+    h += `<div class="card" style="border-color:var(--c)"><b>Block apps with your phone’s Digital Wellbeing</b><p class="small muted" style="margin:6px 0 10px">Google Play Protect doesn’t let home-made apps block other apps (it treats that as a scam risk), so Uquna uses Android’s own blocker. It works even better: Uquna can’t be switched off to get around it.</p>
       <ol class="small" style="line-height:1.7;padding-left:18px;margin:0 0 10px"><li>Settings → <b>Digital Wellbeing and parental controls</b>.</li><li><b>App timers</b>: tap an app (TikTok, Instagram…) and set e.g. 30 min a day. After that it’s greyed out until midnight.</li>
       <li><b>Focus modes</b> → add one (e.g. School, Bedtime), pick the apps to pause, and turn on <b>Schedule</b> with your times.</li></ol>
       <button class="btn primary" type="button" data-act="wellbeing">Open Digital Wellbeing</button></div>`;
-    h += `<div class="sec">Your plan</div><p class="hint">Keep your list and times here as a reminder, and Life Hub tells you when a focus time starts (Settings → Reminders → 🔒 Focus).</p>`;
-  } else if (!N.blockerOn()) h += `<div class="card" style="border-color:var(--c)"><b>One switch to turn on</b><p class="small muted" style="margin:6px 0 10px">Android → <b>Accessibility → Installed apps → Life Hub Focus → On</b>. Life Hub only sees <i>which</i> app opens, nothing you type or read. (If Android says the setting is restricted: Settings → Apps → Life Hub → ⋮ → <b>Allow restricted settings</b>, then try again.)</p><button class="btn primary" type="button" data-act="settings">Open Accessibility settings</button></div>`;
+    h += `<div class="sec">Your plan</div><p class="hint">Keep your list and times here as a reminder, and Uquna tells you when a focus time starts (Settings → Reminders → 🔒 Focus).</p>`;
+  } else if (!N.blockerOn()) h += `<div class="card" style="border-color:var(--c)"><b>One switch to turn on</b><p class="small muted" style="margin:6px 0 10px">Android → <b>Accessibility → Installed apps → Uquna Focus → On</b>. Uquna only sees <i>which</i> app opens, nothing you type or read. (If Android says the setting is restricted: Settings → Apps → Uquna → ⋮ → <b>Allow restricted settings</b>, then try again.)</p><button class="btn primary" type="button" data-act="settings">Open Accessibility settings</button></div>`;
   const a = active(c);
   h += `<div class="card hl"><div class="k">${a ? '🔒 Blocking now' : 'Not blocking'}</div><div class="big-on">${a ? (left(c) ? 'until ' + K.hm(new Date(c.until)) : esc(a)) : 'Free'}</div><div class="small muted">${c.apps.length ? K.plural(c.apps.length, 'app') + ' on your block list' : 'Pick the apps to block first'}</div>
     <div class="row-btns" style="margin-top:12px">${left(c) ? (c.strict ? `<span class="small muted">Strict mode: it can’t be stopped early.</span>` : `<button class="btn" type="button" data-act="stop">Stop now</button>`) : [30, 60, 120, 240].map(m => `<button class="btn ${m === 60 ? 'primary' : ''}" type="button" data-focus="${m}">${m < 60 ? m + ' min' : m / 60 + ' h'}</button>`).join('')}</div>
@@ -51,7 +51,7 @@ function render() {
     h += `<input id="q" type="search" placeholder="Search apps" value="${esc(q)}"><div class="list">${allApps.filter(x => !q || x.name.toLowerCase().includes(q)).map(x => `<button class="app" type="button" data-app="${esc(x.pkg)}" data-name="${esc(x.name)}" aria-pressed="${c.apps.includes(x.pkg)}"><span class="box">${c.apps.includes(x.pkg) ? '✓' : ''}</span><span>${esc(x.name)}</span></button>`).join('')}</div>`;
   } else h += c.apps.length ? `<div class="list">${c.apps.map(p => `<div class="app"><span>🔒</span><span style="flex:1">${esc(c.names[p] || p)}</span></div>`).join('')}</div>` : `<p class="hint">Tap “Choose apps”, e.g. TikTok, Instagram, YouTube, games.</p>`;
   h += `<div class="sec">Automatic times<button class="act" type="button" data-act="addsch">+ Add</button></div><div class="list">${c.schedules.map(s => `<div class="item"><button class="body" type="button" data-sch="${s.id}" style="text-align:left"><span class="title">${esc(s.name)}</span><span class="meta"><span>${s.from}–${s.to}</span><span>${s.days.length ? s.days.map(d => K.DAYS_SHORT[d]).join(' ') : 'every day'}</span></span></button><button class="sw" type="button" role="switch" aria-checked="${s.on}" data-tog="${s.id}" style="width:50px;height:30px;border-radius:99px;background:${s.on ? 'var(--c)' : 'var(--surface-3)'}" aria-label="${esc(s.name)}"></button></div>`).join('')}</div>`;
-  h += `<p class="hint" style="margin-top:12px">Blocked apps are sent back to the home screen with a 🔒 screen. Life Hub, the phone app and Settings are never blocked.</p>`;
+  h += `<p class="hint" style="margin-top:12px">Blocked apps are sent back to the home screen with a 🔒 screen. Uquna, the phone app and Settings are never blocked.</p>`;
   K.$('#app').innerHTML = h;
 }
 function editSch(s) {

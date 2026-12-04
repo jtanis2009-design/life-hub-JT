@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Shaving · Life Hub</title>
+<title>Shaving · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -59,7 +59,7 @@ function render() {
     if (gaps.length >= 2) html += `<p class="hint">You usually shave every ${(gaps.reduce((a, b) => a + b, 0) / gaps.length).toFixed(1)} days.</p>`;
     html += `<div class="sec">History</div><div class="list">${log.slice(0, 40).map(e => `<button class="item" type="button" data-edit="${e.id}" style="width:100%"><span class="body"><span class="title">${esc(K.fmtDay(e.date, true))}</span>
       <span class="meta"><span>${esc((e.areas || []).join(', '))}</span>${e.blade ? '<span>🔄 new blade</span>' : ''}${e.irr ? `<span class="soon">${e.irr >= 2 ? 'very irritated' : 'a bit irritated'}</span>` : ''}${e.note ? `<span>${esc(e.note)}</span>` : ''}</span></span></button>`).join('')}</div>`;
-  } else html += `<p class="hint">Tap “I shaved today” after shaving. Life Hub tells you when it’s time again and when to change your blade.</p>`;
+  } else html += `<p class="hint">Tap “I shaved today” after shaving. Uquna tells you when it’s time again and when to change your blade.</p>`;
   K.$('#app').innerHTML = html;
 }
 

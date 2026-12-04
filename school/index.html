@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>School · Life Hub</title>
+<title>School · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -94,7 +94,7 @@ function pie(t) {
 function attendHtml() {
   const A = ATT(), { t, past, from } = attTotals(), tot = t.present + t.excused + t.unexcused;
   let h = `<div class="card"><div class="k">Attendance since ${K.fmtDate ? K.fmtDate(from) : from}</div>`;
-  if (!A.base && !tot) h += `<p class="small muted" style="margin:6px 0 10px">Start with your numbers from Osiris (Aan- en afwezigheid → Overzicht). From then on Life Hub counts every lesson from your timetable as present, unless you mark it absent here.</p>`;
+  if (!A.base && !tot) h += `<p class="small muted" style="margin:6px 0 10px">Start with your numbers from Osiris (Aan- en afwezigheid → Overzicht). From then on Uquna counts every lesson from your timetable as present, unless you mark it absent here.</p>`;
   else h += pie(t) + `<div class="list" style="margin:0">${['present', 'excused', 'unexcused'].map(k => `<div class="item" style="min-height:0;padding:9px 12px"><span style="width:14px;height:14px;border-radius:4px;background:${ATC[k]};flex:none"></span><span class="body"><span class="title">${ATN[k]}</span></span><span class="right">${fmtHM(t[k])} <span class="muted small">${tot ? Math.round(t[k] / tot * 100) : 0}%</span></span></div>`).join('')}</div>`;
   h += `<div class="row-btns" style="margin-top:12px"><button class="btn sm primary" type="button" data-act="att-shot">📸 Read from Osiris screenshot</button><button class="btn sm" type="button" data-act="att-type">⌨️ Type the numbers</button></div>`;
   if (A.base) h += `<p class="hint" style="margin:8px 0 0">Osiris numbers from ${K.fmtDay(A.base.date)}, plus your timetable since. Update them now and then so they stay the same as Osiris.</p>`;
@@ -205,7 +205,7 @@ function importSheet() {
       <details><summary style="font-weight:700;cursor:pointer">Where do I find the link in Osiris?</summary><ol class="small muted" style="line-height:1.6;padding-left:20px;margin:8px 0 0">
         <li>Open <b>Osiris</b> (the app or the website) and go to <b>Rooster</b> (timetable).</li>
         <li>Look for <b>Agenda koppelen</b>, <b>Exporteren</b>, <b>iCal</b> or a calendar icon (on the website often top right).</li>
-        <li>Copy the link (it often starts with <b>https://</b> or <b>webcal://</b> and ends in <b>.ics</b>) and paste it in Life Hub.</li>
+        <li>Copy the link (it often starts with <b>https://</b> or <b>webcal://</b> and ends in <b>.ics</b>) and paste it in Uquna.</li>
         <li>Can’t find it? Use a <b>screenshot</b> of your week, or ask your mentor whether the timetable can be linked to a calendar app.</li></ol></details>
       ${f ? `<button class="btn danger block" type="button" data-imp="remove" style="margin-top:14px">Stop using the imported timetable</button>` : ''}` }],
     save: () => {},
@@ -247,7 +247,7 @@ function looksLikePage(url) {
 }
 function pageNotLink(url) {
   const f = K.form({ title: 'That’s the page, not the calendar link', saveLabel: 'OK',
-    fields: [{ type: 'html', k: 'x', html: `<p style="margin-top:-6px">This address opens your timetable <b>page</b>, which needs your school login. Life Hub needs the <b>calendar link</b> that Osiris makes from that page.</p>
+    fields: [{ type: 'html', k: 'x', html: `<p style="margin-top:-6px">This address opens your timetable <b>page</b>, which needs your school login. Uquna needs the <b>calendar link</b> that Osiris makes from that page.</p>
       <ol class="small muted" style="line-height:1.6;padding-left:20px">
         <li>Open the page and log in (on a phone: Chrome ⋮ → <b>Desktop site</b>).</li>
         <li>Above the timetable, top right, look for <b>Exporteren</b>, <b>Agenda koppelen</b>, <b>Abonneren</b>, <b>iCal</b>, a 📅 icon or <b>⋯</b>.</li>
@@ -268,7 +268,7 @@ function importFile() {
   i.click();
 }
 function importPhoto() {
-  if (!K.aiReady()) { K.toast('Add your AI key first: Life Hub Settings → AI assistant.'); return; }
+  if (!K.aiReady()) { K.toast('Add your AI key first: Uquna Settings → AI assistant.'); return; }
   const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
   i.onchange = async () => {
     const files = [...i.files]; if (!files.length) return;

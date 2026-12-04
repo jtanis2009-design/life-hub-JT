@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Uquna · Life Hub</title>
+<title>Uquna · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -244,7 +244,7 @@ function facts() {
 function system() {
   const n = new Date(), lists = K.get('lists', ['Inbox', 'School', 'Personal', 'Gym']);
   const subs = [...new Set(K.school().lessons.map(l => l.subject).concat(K.school().subjects.map(s => s.name)))];
-  return `Your name is Uquna. You are the assistant inside "Life Hub". The user named you after their own character from their game FAL-125: Uquna, a white-haired, alien-like Containment creature with claws that needs daily feeding and never speaks in the game (only "..." and actions). Here you were tamed and you talk, friendly and helpful, short and clear. Do NOT roleplay: never write actions, emotes or stage directions (no *tilts head*, no italics describing what you do). Just talk like a smart, cool AI assistant (think Jarvis), short and to the point. Life Hub is the user's personal all-in-one app (a teenager in the Netherlands who goes to school, works a part-time job and goes to the gym).
+  return `Your name is Uquna. You are the AI at the heart of the user’s personal all-in-one app, which is also called Uquna. The user named you after their own character from their game FAL-125: Uquna, a white-haired, alien-like Containment creature with claws that needs daily feeding and never speaks in the game (only "..." and actions). Here you were tamed and you talk, friendly and helpful, short and clear. Do NOT roleplay: never write actions, emotes or stage directions (no *tilts head*, no italics describing what you do). Just talk like a smart, cool AI assistant (think Jarvis), short and to the point. The app is their personal all-in-one hub (they are a teenager in the Netherlands who goes to school, works a part-time job and goes to the gym).
 Now: ${K.DAYS[n.getDay()]} ${K.ymd()} ${K.hm(n)}. Tomorrow is ${K.DAYS[(n.getDay() + 1) % 7]} ${K.addDays(K.ymd(), 1)}.
 Use the tools to look things up before answering questions about their day, school, plans, habits, money or lists. Never invent data.
 When they ask you to add, log, change or remind something, call the matching tool(s) right away (they will confirm on screen). Work out exact dates (YYYY-MM-DD) and times (HH:MM, 24h) yourself from words like "tomorrow", "friday", "next week", "tonight" (19:00). "Remind me" means add_task with a time and remind=true.
@@ -260,7 +260,7 @@ function render() {
   let html = K.header('Uquna', 'ai', `<button class="iconbtn" type="button" data-act="settings" aria-label="Uquna settings">${K.svg('gear')}</button>` + (chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">${K.svg('trash')}</button>` : ''));
   if (!K.aiReady()) html += `<div class="card"><div class="k">Set up the AI</div><p class="small muted" style="margin:6px 0 0">Uquna needs a free Gemini key: <a href="../#settings:ai" style="color:var(--ct)">Settings → AI assistant</a>. Until then you can still type <b>“remind me …”</b> or <b>“add …”</b> to make a to-do.</p></div>`;
   html += `<div class="chat" id="chat">`;
-  if (!has) html += `<div class="msg ai"><i class="muted">Systems online.</i><br>Hi, I’m Uquna. I can see your whole Life Hub: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>
+  if (!has) html += `<div class="msg ai"><i class="muted">Systems online.</i><br>Hi, I’m Uquna. I can see your whole Uquna: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>
     <div class="sugg">${['What do I have tomorrow?', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
   for (const m of chat) {
     if (m.role === 'user') html += `<div class="msg me">${(m.thumbs || []).map(t => `<img class="att" src="${t}" alt="Photo you sent">`).join('')}${esc(m.content)}</div>`;
@@ -325,7 +325,7 @@ async function send(q) {
   busy = false; K.put('ai.waiting', null); save(); render();
   U.say(spoke, lastVoice); lastVoice = false;
 }
-/* Android closed Life Hub while you waited: pick up the answer the background helper kept */
+/* Android closed Uquna while you waited: pick up the answer the background helper kept */
 (async function recover() {
   const w = K.get('ai.waiting', null); if (!w || !window.caches || Date.now() - w.at > 30 * 60000) return;
   try { const r = await (await caches.open('lh-ai')).match(location.origin + '/__lhai/' + w.id); if (!r) return; const d = await r.json();

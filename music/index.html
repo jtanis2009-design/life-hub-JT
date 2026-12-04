@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Music · Life Hub</title>
+<title>Music · Uquna</title>
 <meta name="theme-color" content="#0b0607">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -81,7 +81,7 @@ async function sp(path) {
   if (!r.ok) throw new Error('Spotify error ' + r.status);
   return r.json();
 }
-/* Spotify only remembers your last 50 songs, so Life Hub keeps its own list of every play it sees */
+/* Spotify only remembers your last 50 songs, so Uquna keeps its own list of every play it sees */
 async function spSync() {
   const plays = K.get('music.plays', []) || [], last = plays.length ? plays[plays.length - 1].t : 0;
   const j = await sp('me/player/recently-played?limit=50' + (last ? '&after=' + last : ''));
@@ -159,25 +159,25 @@ function render() {
   html += `<div class="sec">Top 5 songs ${view === 'last' ? 'last week' : 'this week'}</div>`;
   html += tops.length ? `<div class="list">${tops.map((s, i) => `<div class="top"><span class="n">${i + 1}</span><div class="art" style="${s.img ? `background-image:url('${esc(s.img)}')` : ''}">${s.img ? '' : '🎵'}</div>
       <div class="body"><b>${esc(s.n)}</b><span>${esc(s.a)}</span><div class="bar2" style="width:${s.c / max * 100}%"></div></div><div class="pl num">${s.c}×<small>${fmtMin(s.ms)}</small></div></div>`).join('')}</div>`
-    : `<div class="empty" style="padding:20px">No songs yet ${view === 'last' ? 'last week' : 'this week'}.${c.source === 'spotify' ? '<br>Life Hub counts songs from the moment you connected.' : ''}</div>`;
+    : `<div class="empty" style="padding:20px">No songs yet ${view === 'last' ? 'last week' : 'this week'}.${c.source === 'spotify' ? '<br>Uquna counts songs from the moment you connected.' : ''}</div>`;
   const ar = topArtists(ps).slice(0, 5);
   if (ar.length) html += `<div class="sec">Top artists</div><div class="card" style="padding:10px 14px">${ar.map(([a, n], i) => `<div style="display:flex;justify-content:space-between;padding:5px 0"><span><b style="color:var(--muted);margin-right:8px">${i + 1}</b>${esc(a)}</span><span class="num muted">${n}×</span></div>`).join('')}</div>`;
   const recent = ps.slice(-15).reverse();
   if (recent.length) html += `<div class="sec">Recently played</div><div class="list">${recent.map(p => `<div class="item"><span class="body"><span class="title">${esc(p.n)}</span><span class="meta"><span>${esc(p.a)}</span></span></span><span class="right small muted">${K.ymd(new Date(p.t)) === K.ymd() ? K.hm(new Date(p.t)) : K.fmtDay(K.ymd(new Date(p.t)))}</span></div>`).join('')}</div>`;
-  html += `<p class="hint">${c.source === 'spotify' ? 'Spotify only remembers your last 50 songs. Open Music at least every few hours of listening so Life Hub catches every song. Minutes are real song lengths.' : 'Play counts come from Last.fm. Minutes use the real length for your top songs and about 3:20 for others.'}</p>`;
+  html += `<p class="hint">${c.source === 'spotify' ? 'Spotify only remembers your last 50 songs. Open Music at least every few hours of listening so Uquna catches every song. Minutes are real song lengths.' : 'Play counts come from Last.fm. Minutes use the real length for your top songs and about 3:20 for others.'}</p>`;
   K.$('#app').innerHTML = html;
 }
 function introHtml(c) {
   return `<div class="card hl"><div class="k">Connect your music</div><div class="big">See what you listen to</div><p class="muted small" style="margin:6px 0 0">Now playing, minutes listened, and your top 5 songs this week with how many times you played them.</p></div>
-    <div class="list"><button class="item" type="button" data-act="setupLfm" style="width:100%"><span style="font-size:24px">📊</span><span class="body"><span class="title">Last.fm <span class="tag" style="color:var(--good)">free · recommended</span></span><span class="meta"><span>Works with free Spotify. Counts every play, also when Life Hub is closed.</span></span></span><span class="muted">›</span></button>
-    <button class="item" type="button" data-act="setupSp" style="width:100%"><span style="font-size:24px">🟢</span><span class="body"><span class="title">Spotify directly</span><span class="meta"><span>Needs Spotify Premium (Spotify’s rule since 2026). Counts songs while you open Life Hub every few hours.</span></span></span><span class="muted">›</span></button></div>`;
+    <div class="list"><button class="item" type="button" data-act="setupLfm" style="width:100%"><span style="font-size:24px">📊</span><span class="body"><span class="title">Last.fm <span class="tag" style="color:var(--good)">free · recommended</span></span><span class="meta"><span>Works with free Spotify. Counts every play, also when Uquna is closed.</span></span></span><span class="muted">›</span></button>
+    <button class="item" type="button" data-act="setupSp" style="width:100%"><span style="font-size:24px">🟢</span><span class="body"><span class="title">Spotify directly</span><span class="meta"><span>Needs Spotify Premium (Spotify’s rule since 2026). Counts songs while you open Uquna every few hours.</span></span></span><span class="muted">›</span></button></div>`;
 }
 function setup(which) {
   const c = cfg(); which = which || c.source || 'lastfm';
   if (which === 'spotify') K.form({
     title: 'Connect Spotify', saveLabel: 'Connect',
     fields: [{ type: 'html', k: 'x', html: `<p class="small muted" style="margin-top:-6px">One-time setup (about 3 minutes). You need <b>Spotify Premium</b>.</p><ol class="steps">
-        <li>On a computer or phone, open <b>developer.spotify.com/dashboard</b> and log in.</li><li>Tap <b>Create app</b>. Name: Life Hub. Description: My app.</li>
+        <li>On a computer or phone, open <b>developer.spotify.com/dashboard</b> and log in.</li><li>Tap <b>Create app</b>. Name: Uquna. Description: My app.</li>
         <li>Under <b>Redirect URIs</b>, paste the address below <b>exactly</b> (tap Copy), tap <b>Add</b>.</li><li>Tick <b>Web API</b>, accept the terms and tap <b>Save</b> at the bottom.</li><li>Open the app’s <b>Settings</b> and copy the <b>Client ID</b> here.</li></ol>` },
       { k: 'redirect', label: 'Redirect URI (must be exactly the same in Spotify)', value: c.redirect || HERE, required: true, attrs: 'autocomplete="off" spellcheck="false"' },
       { type: 'html', k: 'cp', html: `<div class="row-btns" style="margin:-4px 0 12px"><button class="btn sm" type="button" data-copy-redirect>📋 Copy</button><button class="btn sm" type="button" data-reset-redirect>↺ Use this page’s address</button></div>` },
@@ -187,10 +187,10 @@ function setup(which) {
       { type: 'html', k: 'help', html: `<details><summary style="font-weight:700;cursor:pointer">“redirect uri not matching configuration”?</summary><ul class="small muted" style="line-height:1.6;padding-left:18px;margin:8px 0 0">
         <li>The Redirect URI in Spotify must be <b>the same, letter for letter</b>, as the one above: same capitals (<b>life-hub-JT</b> ≠ <b>life-hub-jt</b>) and the <b>/</b> at the end.</li>
         <li>In the Spotify dashboard: your app → <b>Settings</b> → <b>Edit</b> → Redirect URIs. Fix it, tap <b>Add</b>, then <b>Save</b> at the very bottom (easy to miss).</li>
-        <li>Or change the address above so it matches what you put in Spotify. Life Hub then always uses that one.</li></ul></details>` }],
+        <li>Or change the address above so it matches what you put in Spotify. Uquna then always uses that one.</li></ul></details>` }],
     save(v) {
       const r = v.redirect.trim(); if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])[^\s]+$/.test(r)) { K.toast('The redirect address must start with https://'); return false; }
-      if (r.replace(/\/?$/, '/').toLowerCase() !== HERE.replace(/\/?$/, '/').toLowerCase()) { K.toast('That address isn’t this Music page. Use the one Life Hub shows, unless you know it’s right.'); }
+      if (r.replace(/\/?$/, '/').toLowerCase() !== HERE.replace(/\/?$/, '/').toLowerCase()) { K.toast('That address isn’t this Music page. Use the one Uquna shows, unless you know it’s right.'); }
       K.put('music', Object.assign(c, { source: 'spotify', clientId: v.clientId.trim(), redirect: r })); spConnect();
     },
   });
@@ -205,7 +205,7 @@ function setup(which) {
     title: 'Connect Last.fm', saveLabel: 'Connect',
     fields: [{ type: 'html', k: 'x', html: `<p class="small muted" style="margin-top:-6px">One-time setup (about 3 minutes), free.</p><ol class="steps">
         <li>Make an account on <b>last.fm</b>.</li><li>Last.fm → Settings → <b>Applications</b> → Spotify Scrobbling → <b>Connect</b>. From now on every song you play on Spotify is counted.</li>
-        <li>Open <b>last.fm/api/account/create</b>, fill in a name (Life Hub) and submit. Copy the <b>API key</b> here.</li></ol>` },
+        <li>Open <b>last.fm/api/account/create</b>, fill in a name (Uquna) and submit. Copy the <b>API key</b> here.</li></ol>` },
       { k: 'lfmUser', label: 'Last.fm username', value: c.lfmUser, required: true },
       { k: 'lfmKey', label: 'API key', value: c.lfmKey, required: true, placeholder: '32 letters and numbers' },
       ...(c.source ? [{ type: 'html', k: 'y', html: `<button class="btn danger block" type="button" data-act="disconnect">Disconnect music</button>` }] : [])],
