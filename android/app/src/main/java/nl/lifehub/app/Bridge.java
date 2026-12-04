@@ -16,7 +16,7 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 6; }
+    @JavascriptInterface public int version() { return 7; }
 
     /** phone voice for Uquna: the WebView has no speechSynthesis voices, Android's TextToSpeech does */
     private android.speech.tts.TextToSpeech tts; private boolean ttsOk; private String ttsPending; private volatile boolean talking;

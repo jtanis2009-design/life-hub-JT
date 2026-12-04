@@ -350,7 +350,7 @@ async function addPics(files) {
     try { pics.push({ data: (await shrink(f, 1600, .85)).split(',')[1], thumb: await shrink(f, 240, .7) }); } catch (e) { K.toast(e.message); } }
   drawPics(); K.$('#q').focus();
 }
-K.$('#pic').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = () => addPics(i.files); i.click(); };
+K.$('#pic').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = !window.LifeHubNative || (LifeHubNative.version && LifeHubNative.version() >= 7); i.onchange = () => addPics(i.files); i.click(); };
 K.$('#picPrev').addEventListener('click', e => { const b = e.target.closest('[data-rmpic]'); if (b) { pics.splice(+b.dataset.rmpic, 1); drawPics(); } });
 document.addEventListener('paste', e => { const f = [...(e.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addPics(f); } });
 /* quick-reply chips: the model ends with [[chips: a | b | c]] */

@@ -77,7 +77,12 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { super.onRequestPermissionsResult(r, p, g); if (r == 9) Steps.listen(this); }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onActivityResult(int req, int res, Intent data) {
-        if (req == 7 && fileCb != null) { fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); fileCb = null; return; }
+        if (req == 7 && fileCb != null) {   /* one photo comes back as getData(), several as ClipData */
+            Uri[] out = null;
+            if (res == RESULT_OK && data != null && data.getClipData() != null) { android.content.ClipData c = data.getClipData(); out = new Uri[c.getItemCount()]; for (int k = 0; k < out.length; k++) out[k] = c.getItemAt(k).getUri(); }
+            else out = WebChromeClient.FileChooserParams.parseResult(res, data);
+            fileCb.onReceiveValue(out); fileCb = null; return;
+        }
         super.onActivityResult(req, res, data);
     }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
