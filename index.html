@@ -375,6 +375,14 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <pre id="ai-check" class="small" hidden style="white-space:pre-wrap;word-break:break-word;background:var(--surface-2);border-radius:12px;padding:10px 12px;margin:8px 0 0;font-size:12px;line-height:1.5"></pre>
     </div>
     <p class="note">The key is free for personal use. It’s saved on your devices and in your own cloud, and only sent to Google’s Gemini.</p>
+    <div class="panel" style="padding:14px 16px;margin-top:12px">
+      <div class="t"><b>Second AI: Groq (free)</b></div>
+      <p class="small muted" id="groq-state" style="margin:4px 0 10px">When Gemini’s free limit is used up, Uquna switches to Groq. Make a free key at <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">console.groq.com/keys</a> (it starts with <b>gsk_</b>), paste it here and tap Save.</p>
+      <div style="display:flex;gap:8px"><input id="groqKey" type="password" autocomplete="off" placeholder="Paste your Groq key (gsk_…)" aria-label="Groq API key" style="flex:1;min-width:0"><button class="btn primary" id="groqSave" type="button">Save</button></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="groqTest" type="button">Test</button><button class="btn danger" id="groqDel" type="button" hidden>Remove key</button></div>
+      <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="groqFirst"> Use Groq first for chatting (saves Gemini for photos, voice and Deals)</label>
+      <p class="small" id="groq-msg" style="margin:8px 0 0"></p>
+    </div>
 
     <div class="sec" id="s-brief">Morning brief</div>
     <div class="panel">
@@ -1144,6 +1152,29 @@ $('#aiTest').onclick = async () => {
   } catch (e) { $('#ai-msg').style.color = 'var(--bad)'; $('#ai-msg').textContent = /API key not valid|API_KEY_INVALID/i.test(e.message) ? 'Google says the key isn’t valid. Copy it again from AI Studio.' : e.message; }
 };
 $('#aiDel').onclick = () => { if (!confirm('Remove the AI key from this device and your cloud?')) return; try { localStorage.removeItem('wl_aikey'); } catch {} set('hub.aikey', ''); document.dispatchEvent(new CustomEvent('hub:change', { detail: 'aikey' })); drawAI(); drawSetup(); };
+
+/* ---------- Groq key (second AI) ---------- */
+const loadAI = () => K.ai ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/ai.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+function drawGroq() {
+  const k = get('hub.groqkey', '') || '';
+  $('#groqDel').hidden = !k; $('#groqKey').placeholder = k ? 'Key saved (•••• ' + k.slice(-4) + '). Paste a new one to replace it.' : 'Paste your Groq key (gsk_…)';
+  $('#groq-state').innerHTML = k ? '✓ Groq key saved. Uquna switches to it when Gemini can’t answer.' : $('#groq-state').innerHTML;
+  $('#groqFirst').checked = get('hub.aiorder', 'groq') === 'groq';
+}
+$('#groqSave').onclick = () => {
+  const k = $('#groqKey').value.trim().replace(/\s+/g, '');
+  if (!/^gsk_[A-Za-z0-9]{20,}$/.test(k)) { $('#groq-msg').style.color = 'var(--bad)'; $('#groq-msg').textContent = 'That doesn’t look like a Groq key. It starts with gsk_ and has no spaces.'; return; }
+  set('hub.groqkey', k); try { localStorage.setItem('hub.changedAt', String(Date.now())); document.dispatchEvent(new CustomEvent('hub:change', { detail: 'groqkey' })); } catch {}
+  $('#groqKey').value = ''; $('#groq-msg').style.color = 'var(--good)'; $('#groq-msg').textContent = 'Saved. Tap Test to check it works.'; drawGroq();
+};
+$('#groqTest').onclick = async () => {
+  $('#groq-msg').style.color = 'var(--muted)'; $('#groq-msg').textContent = 'Testing…';
+  try { await loadAI(); const t = await K.ai('Reply with exactly: Groq works', { provider: 'groq' }); $('#groq-msg').style.color = 'var(--good)'; $('#groq-msg').textContent = '✓ ' + t.slice(0, 80); }
+  catch (e) { $('#groq-msg').style.color = 'var(--bad)'; $('#groq-msg').textContent = /invalid api key|401/i.test(e.message) ? 'Groq says the key isn’t valid. Copy it again from console.groq.com.' : e.message; }
+};
+$('#groqDel').onclick = () => { if (!confirm('Remove the Groq key from this device and your cloud?')) return; set('hub.groqkey', ''); document.dispatchEvent(new CustomEvent('hub:change', { detail: 'groqkey' })); drawGroq(); };
+$('#groqFirst').onchange = e => set('hub.aiorder', e.target.checked ? 'groq' : 'gemini');
+drawGroq();
 
 /* ---------- set-up checklist ---------- */
 function setupItems() {
