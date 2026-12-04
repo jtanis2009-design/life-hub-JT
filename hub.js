@@ -4,6 +4,26 @@
    Data stays in this phone's browser storage. The PIN keeps people out of the app;
    it does not encrypt the data. */
 try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna is dark-only (red look) */
+/* In the Android app, <a download> does nothing: hand the file to the app, which puts it in Downloads */
+(function () {
+  var N = window.LifeHubNative; if (!N) return;
+  var click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    var a = this, href = a.href || '', name = a.getAttribute('download');
+    if (name == null || !/^(blob:|data:)/.test(href)) return click.call(a);
+    name = name || 'download';
+    fetch(href).then(function (r) { return r.blob(); }).then(function (b) {
+      return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res([b.type, String(fr.result).split(',')[1] || '']); }; fr.readAsDataURL(b); });
+    }).then(function (x) {
+      var msg;
+      if (N.saveFile) { var where = N.saveFile(name, x[0], x[1]); msg = where ? 'Saved to ' + where : 'Couldn’t save the file'; }
+      else { msg = 'Update the Uquna app to save files (Settings → App). Copied to the clipboard instead.'; try { navigator.clipboard.writeText(atob(x[1])); } catch (e) {} }
+      var t = document.createElement('div'); t.textContent = msg;
+      t.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#1a0609;color:#fff;border:1px solid #ff3b4e;padding:10px 16px;border-radius:12px;z-index:99999;font:600 14px system-ui;max-width:86vw;text-align:center';
+      document.body.appendChild(t); setTimeout(function () { t.remove(); }, 4500);
+    }).catch(function () {});
+  };
+})();
 (function () {
   var me = document.currentScript;
   var ROOT = me ? new URL('.', me.src).href : location.href;   // folder that holds hub.js = the hub root

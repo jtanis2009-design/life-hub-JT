@@ -16,7 +16,27 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 7; }
+    @JavascriptInterface public int version() { return 8; }
+
+    /** downloads from the pages (backups, CSV, calendar files): the WebView can't save blob: links itself */
+    @JavascriptInterface public String saveFile(String name, String mime, String base64) {
+        try {
+            byte[] data = Base64.decode(base64, Base64.DEFAULT); String n = safe(name);
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, n);
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                Uri u = a.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) return "";
+                try (java.io.OutputStream o = a.getContentResolver().openOutputStream(u)) { o.write(data); }
+                return "Downloads/" + n;
+            }
+            File d = a.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS); if (d == null) return ""; d.mkdirs();
+            File f = new File(d, n); try (FileOutputStream o = new FileOutputStream(f)) { o.write(data); }
+            return f.getAbsolutePath();
+        } catch (Exception e) { return ""; }
+    }
 
     /** phone voice for Uquna: the WebView has no speechSynthesis voices, Android's TextToSpeech does */
     private android.speech.tts.TextToSpeech tts; private boolean ttsOk; private String ttsPending; private volatile boolean talking;
