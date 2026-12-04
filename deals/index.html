@@ -109,6 +109,21 @@ function offer(o, best) {
   return `<a class="offer${best ? ' best' : ''}" href="${esc(url)}" target="_blank" rel="noopener"><div class="p">${o.price ? K.eur(K.num(o.price)) : '?'}</div>
     <div class="t"><b>${esc(o.store || 'Shop')}</b><small><span class="tag ${c}">${label}</span>${best ? '<span class="tag new">Cheapest</span>' : ''}${esc(o.note || '')}</small></div></a>`;
 }
+/* Tavily web search (free key, tavily.com): new shops + second-hand sites, depending on the filter */
+async function tavily(key, item, short) {
+  const used = ['marktplaats.nl', 'vinted.nl', 'ebay.nl', '2dehands.be', 'vinted.be'], refurb = ['backmarket.nl', 'coolblue.nl', 'swappie.com', 'refurbished.nl', 'forza-refurbished.nl'];
+  const qs = [];
+  if (cfg.cond !== 'used' && cfg.cond !== 'refurb') qs.push({ query: item + ' prijs kopen', max_results: 8 });
+  if (cfg.cond === 'all' || cfg.cond === 'used') qs.push({ query: (short || item) + ' tweedehands', include_domains: used, max_results: 8 });
+  if (cfg.cond === 'refurb') qs.push({ query: item + ' refurbished', include_domains: refurb, max_results: 8 });
+  const out = await Promise.all(qs.map(async b => {
+    const res = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify(Object.assign({ api_key: key, search_depth: 'basic', include_answer: false }, b)) });
+    if (!res.ok) throw new Error('Tavily ' + res.status);
+    return ((await res.json()).results || []);
+  }));
+  return out.flat();
+}
 const parseJson = t => { const m = String(t || '').replace(/```(json)?/g, '').match(/\{[\s\S]*\}/); if (!m) throw new Error('The search didn’t give a usable answer. Try again.'); return JSON.parse(m[0]); };
 
 async function find() {
@@ -124,11 +139,31 @@ async function find() {
     }
     busy = 'Searching prices for ' + item; render();
     const want = { all: 'brand new, second-hand and refurbished', new: 'brand new only', used: 'second-hand only (Marktplaats, Vinted, eBay, 2dehands)', refurb: 'refurbished only (Back Market, Coolblue Tweedekans, Swappie, refurbished.nl)' }[cfg.cond];
-    const text = await K.ai(`Search the web for the best current prices in the Netherlands (or shops that ship to NL) for: "${item}". Look for ${want}.${K.num(cfg.max) ? ' Budget: max €' + K.num(cfg.max) + '.' : ''}
+    const tkey = K.get('tavilykey', '');
+    let r = null, sources = [];
+    if (tkey) {
+      try {
+        const hits = await tavily(tkey, item, short), seen = new Set();
+        const list = hits.filter(h => h.url && !seen.has(h.url) && seen.add(h.url)).slice(0, 16);
+        if (list.length) {
+          busy = 'Reading ' + list.length + ' results'; render();
+          sources = list.map(h => ({ uri: h.url, title: h.title }));
+          const txt = list.map((h, i) => `[${i + 1}] ${h.title}\nURL: ${h.url}\n${String(h.content || '').slice(0, 700)}`).join('\n\n');
+          r = parseJson(await K.ai(`These are web search results for "${item}" (user is in the Netherlands, wants ${want}${K.num(cfg.max) ? ', budget max €' + K.num(cfg.max) : ''}).
+Pick up to 10 real offers. Use ONLY prices that are written in these results and the URL of that result; never invent prices or links. Skip results without a price.
+Reply ONLY with JSON: {"item": "exact product name", "advice": "1-3 short sentences: what is a good price here, and new vs second-hand tips", "offers": [{"store": "", "price": 0, "condition": "new | second-hand | refurbished", "url": "", "note": "short"}]}
+
+${txt}`, { json: true, timeout: 60000 }));
+        }
+      } catch (e) { if (/401|403|invalid|unauthorized/i.test(e.message)) throw new Error('Tavily refused the key. Check it in Settings → AI assistant.'); }
+    }
+    if (!r || !(r.offers || []).length) {
+      const text = await K.ai(`Search the web for the best current prices in the Netherlands (or shops that ship to NL) for: "${item}". Look for ${want}.${K.num(cfg.max) ? ' Budget: max €' + K.num(cfg.max) + '.' : ''}
 Give up to 10 real offers you found, cheapest first. Only use prices you actually found in the search; never make up prices or links.
-Reply ONLY with JSON: {"item": "exact product name", "advice": "1-3 short sentences: what is a good price, and new vs second-hand vs refurbished tips for this item", "offers": [{"store": "", "price": 0, "condition": "new | second-hand | refurbished", "url": "", "note": "short, e.g. 128GB, incl. shipping, seller rating"}]}`, { search: true, timeout: 60000 });
-    const r = parseJson(text);
-    result = { query: short, item: r.item || item, advice: r.advice || '', offers: Array.isArray(r.offers) ? r.offers : [], sources: (K.aiSources || []).slice(0, 12) };
+Reply ONLY with JSON: {"item": "exact product name", "advice": "1-3 short sentences: what is a good price, and new vs second-hand vs refurbished tips for this item", "offers": [{"store": "", "price": 0, "condition": "new | second-hand | refurbished", "url": "", "note": "short, e.g. 128GB, incl. shipping, seller rating"}]}`, { search: true, timeout: 60000 }).catch(e => { if (r) return null; throw e; });
+      if (text) { r = parseJson(text); sources = (K.aiSources || []).slice(0, 12); }
+    }
+    result = { query: short, item: r.item || item, advice: r.advice || '', offers: Array.isArray(r.offers) ? r.offers : [], sources };
     const hist = (K.get('deals.hist', []) || []).filter(x => x.toLowerCase() !== result.item.toLowerCase()); hist.unshift(result.item); K.put('deals.hist', hist.slice(0, 10));
   } catch (e) {
     const limit = item ? true : (e.status === 429 || /quota|rate.?limit|exhausted|limit/i.test(e.message));

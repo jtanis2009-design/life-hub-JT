@@ -383,6 +383,13 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="groqFirst"> Use Groq first for chatting (saves Gemini for photos, voice and Deals)</label>
       <p class="small" id="groq-msg" style="margin:8px 0 0"></p>
     </div>
+    <div class="panel" style="padding:14px 16px;margin-top:12px">
+      <div class="t"><b>Web search for Deals: Tavily (free)</b></div>
+      <p class="small muted" id="tav-state" style="margin:4px 0 10px">Lets Deals find live prices. Make a free key at <a href="https://app.tavily.com" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">app.tavily.com</a> (it starts with <b>tvly-</b>), paste it here and tap Save.</p>
+      <div style="display:flex;gap:8px"><input id="tavKey" type="password" autocomplete="off" placeholder="Paste your Tavily key (tvly-…)" aria-label="Tavily API key" style="flex:1;min-width:0"><button class="btn primary" id="tavSave" type="button">Save</button></div>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="tavTest" type="button">Test</button><button class="btn danger" id="tavDel" type="button" hidden>Remove key</button></div>
+      <p class="small" id="tav-msg" style="margin:8px 0 0"></p>
+    </div>
 
     <div class="sec" id="s-brief">Morning brief</div>
     <div class="panel">
@@ -1175,6 +1182,22 @@ $('#groqTest').onclick = async () => {
 $('#groqDel').onclick = () => { if (!confirm('Remove the Groq key from this device and your cloud?')) return; set('hub.groqkey', ''); document.dispatchEvent(new CustomEvent('hub:change', { detail: 'groqkey' })); drawGroq(); };
 $('#groqFirst').onchange = e => set('hub.aiorder', e.target.checked ? 'groq' : 'gemini');
 drawGroq();
+function drawTav() { const k = get('hub.tavilykey', '') || ''; $('#tavDel').hidden = !k; $('#tavKey').placeholder = k ? 'Key saved (•••• ' + k.slice(-4) + '). Paste a new one to replace it.' : 'Paste your Tavily key (tvly-…)'; if (k) $('#tav-state').textContent = '✓ Tavily key saved. Deals uses it for live prices.'; }
+$('#tavSave').onclick = () => {
+  const k = $('#tavKey').value.trim().replace(/\s+/g, '');
+  if (!/^tvly-[\w-]{10,}$/.test(k)) { $('#tav-msg').style.color = 'var(--bad)'; $('#tav-msg').textContent = 'That doesn’t look like a Tavily key. It starts with tvly- and has no spaces.'; return; }
+  set('hub.tavilykey', k); try { localStorage.setItem('hub.changedAt', String(Date.now())); document.dispatchEvent(new CustomEvent('hub:change', { detail: 'tavilykey' })); } catch {}
+  $('#tavKey').value = ''; $('#tav-msg').style.color = 'var(--good)'; $('#tav-msg').textContent = 'Saved. Tap Test to check it works.'; drawTav();
+};
+$('#tavTest').onclick = async () => {
+  const k = get('hub.tavilykey', ''); $('#tav-msg').style.color = 'var(--muted)'; $('#tav-msg').textContent = 'Testing…';
+  try { const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + k }, body: JSON.stringify({ api_key: k, query: 'AirPods Pro prijs', max_results: 3 }) });
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Tavily says the key isn’t valid.' : r.status === 429 || r.status === 432 ? 'Tavily’s free limit is used up for this month.' : 'Tavily error ' + r.status);
+    const j = await r.json(); $('#tav-msg').style.color = 'var(--good)'; $('#tav-msg').textContent = '✓ Tavily works (' + (j.results || []).length + ' results).'; }
+  catch (e) { $('#tav-msg').style.color = 'var(--bad)'; $('#tav-msg').textContent = e.message === 'Failed to fetch' ? 'Couldn’t reach Tavily from this app. Tell Claude.' : e.message; }
+};
+$('#tavDel').onclick = () => { if (!confirm('Remove the Tavily key?')) return; set('hub.tavilykey', ''); drawTav(); };
+drawTav();
 
 /* ---------- set-up checklist ---------- */
 function setupItems() {
