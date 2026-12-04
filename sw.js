@@ -1,9 +1,9 @@
 /* Uquna offline cache for every module (travel/, workout/, ...).
    Network first so a new version shows up right away; the saved copy is used when offline or on a weak signal.
    Live data (bus times, weather, AI, cloud sync) is never cached here: other sites go straight to the network. */
-var CACHE = 'life-hub-v86';
+var CACHE = 'life-hub-v87';
 var SHELL = ['./', 'index.html', 'hub.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/uquna.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js', 'lib/monster.js',
+  'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/uquna.js', 'lib/dealjob.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js', 'lib/monster.js',
   'travel/', 'travel/map.js', 'travel/icons/icon.svg', 'workout/', 'workout/icon-192.png',
   'todo/', 'school/', 'calendar/', 'habits/', 'countdowns/', 'sleep/', 'shopping/', 'notes/', 'money/', 'adviser/', 'alarm/', 'music/', 'anime/', 'overwatch/', 'review/', 'news/', 'focus/', 'chess/', 'deals/', 'chess/engine.js', 'work/', 'clothes/', 'shaving/', 'monster/', 'monster/cans/ultra-white.webp', 'assistant/'];
 self.addEventListener('install', function (e) {
@@ -55,6 +55,27 @@ self.addEventListener('push', function (e) {
 });
 
 /* tapping a notification opens the app it belongs to (or focuses Uquna) */
+/* 🏷️ Deals searches run here, so they keep going when you leave the app (lib/dealjob.js does the work).
+   Progress and the result go to the open page; the result is kept (cache "lh-deals") and shown as a notification when you're away. */
+try { importScripts('lib/dealjob.js'); } catch (x) {}
+self.addEventListener('message', function (e) {
+  var d = e.data; if (!d || d.type !== 'deal' || !self.DealJob) return;
+  e.waitUntil((async function () {
+    var send = async function (m) { (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(function (w) { w.postMessage(m); }); };
+    var out;
+    try { out = { result: await self.DealJob.run(d.job, function (t) { send({ type: 'deal-progress', id: d.id, text: t }); }) }; }
+    catch (err) { out = { error: err.message || 'The search failed.' }; }
+    out.type = 'deal-done'; out.id = d.id; out.at = Date.now();
+    try { var c = await caches.open('lh-deals'); await c.put(new Request(self.location.origin + '/__deals/' + d.id), new Response(JSON.stringify(out))); } catch (x) {}
+    await send(out);
+    var wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins.some(function (w) { return w.visibilityState === 'visible'; })) return;
+    var r = out.result || {}, n = (r.offers || []).length, low = (r.offers || []).map(function (o) { return +o.price || 0; }).filter(Boolean).sort(function (a, b) { return a - b; })[0];
+    try { await self.registration.showNotification(out.error ? '🏷️ Deals: search failed' : '🏷️ Deals: ' + (r.item || 'done'),
+      { body: out.error || (n ? n + ' offer' + (n > 1 ? 's' : '') + (low ? ', from €' + low.toFixed(2).replace('.', ',') : '') : 'No prices found, but the shop links are ready.'), tag: 'deal-' + d.id, data: { url: self.registration.scope + 'deals/?job=' + d.id }, icon: self.registration.scope + 'icons/icon-192.png' }); } catch (x) {}
+  })());
+});
+
 /* ✨ the assistant asks Google from here, so the question keeps going when you leave Uquna.
    The answer is kept (cache "lh-ai"), sent to the open page, and shown as a notification when you're away. */
 self.addEventListener('message', function (e) {
@@ -70,7 +91,7 @@ self.addEventListener('message', function (e) {
     wins.forEach(function (w) { w.postMessage(out); });
     if (!d.notify || wins.some(function (w) { return w.visibilityState === 'visible'; })) return;
     var text = '', calls = false;
-    try { var parts = (((JSON.parse(out.body || '{}').candidates || [])[0] || {}).content || {}).parts || []; text = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim(); calls = parts.some(function (p) { return p.functionCall; }); } catch (x) {}
+    try { var J = JSON.parse(out.body || '{}'); if (J.choices) { var M = (J.choices[0] || {}).message || {}; text = String(M.content || '').trim(); calls = !!(M.tool_calls || []).length; } var parts = (((J.candidates || [])[0] || {}).content || {}).parts || []; if (!J.choices)  text = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim(); if (!J.choices) calls = parts.some(function (p) { return p.functionCall; }); } catch (x) {}
     if (out.status !== 200 && !out.error) return;
     await self.registration.showNotification(out.error ? '✨ Uquna couldn’t answer' : calls && !text ? '✨ Uquna: tap to finish' : '✨ Uquna',
       { body: out.error || (text ? text.replace(/\*\*/g, '').slice(0, 220) : 'It needs you to confirm or look something up.'), tag: 'ai', data: { url: d.notify }, icon: self.registration.scope + 'icons/icon-192.png' });
