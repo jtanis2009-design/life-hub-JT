@@ -1404,6 +1404,7 @@ function drop(coll,id){
 function goLocal(){
   if(S.local) return;
   S.local=true; S.ready=true;
+  try{ if(/[?&]view=food\b/.test(location.search)){ S.view='food'; history.replaceState(null,'',location.pathname); } }catch(e){}
   if(!S.days.length&&!S.sessions.length&&!S.routines.length) loadLocal();
   render();
   setTimeout(normalizeNames,0);
