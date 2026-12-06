@@ -127,6 +127,14 @@
   .doors button { aspect-ratio: 1; border-radius: 12px; border: 1px solid #3a5a7a; background: linear-gradient(135deg, #1d3a5a, #12202e); color: #dff3ff; font: inherit; font-weight: 900; font-size: 17px; }
   .doors button.open { background: #14161f; color: var(--muted); border-color: var(--line); font-size: 12px; } .doors button:disabled:not(.open) { opacity: .35; }
   .doors button.today { box-shadow: 0 0 0 2px #9fe8ff; }
+  .ringv { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .ringv .side { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; }
+  .ringv .side img { width: 84px; height: 84px; object-fit: contain; } .ringv .vs { font-weight: 900; color: var(--muted); }
+  .ringv .side.boss { border-color: #c0392b; }
+  .boons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; } @media (max-width: 560px) { .boons { grid-template-columns: 1fr; } }
+  .boons button { border: 1px solid #6a4aa0; background: linear-gradient(135deg, #2a1a40, #14161f); color: var(--text); border-radius: 14px; padding: 12px; font: inherit; text-align: left; }
+  .boons b { display: block; } .boons small { color: var(--muted); }
+  .blog { background: #0c0d13; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; margin-bottom: 10px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .strip { height: 150px; } .unit.sm img { width: 46px !important; height: 46px !important; } }
 </style>
@@ -149,7 +157,7 @@ let tab = K.get('wilds.tab', 'hunt'); if (tab === 'field') tab = 'hunt'; if (tab
 let fight = null, dexFilter = 'all';
 let { st, rep } = W.run();
 let ciReward = W.checkIn(st, Date.now()); if (ciReward) W.save(st);
-let recon = { keys: [], world: null, h: 2 };
+let recon = { keys: [], world: null, h: 2 }, ringPickKey = null;
 
 const img = c => 'sprites/' + c.img;
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
@@ -489,6 +497,38 @@ function vFest() {
     <p class="small muted">Frostbite a creature you own from its card in the Collection (40 shards). Wins drop shards (about 1 in 16) and about 1 in 30 catches is Frostbitten.</p>`;
   return h;
 }
+function vRinger() {
+  const R = st.ring || { best: 0, dailyBest: 0, dailyDay: '', runs: 0, marks: [] }, run = R.run, today = W.ymd(Date.now()), dailyFree = R.dailyDay !== today;
+  let h = `<p class="muted small">Deep under the facility, the Experimental Ringer throws one creature at floor after floor of opponents. It fights at fixed strength (bond stars and Ascension help a bit), HP carries over, and after every win you pick 1 of 3 boons. Every 5th floor is a boss.</p>
+    <div class="stats4"><div><b class="num">${R.best || 0}</b><small>best floor</small></div><div><b class="num">${R.dailyDay === today ? R.dailyBest || 0 : '–'}</b><small>daily today</small></div>
+    <div><b class="num">${R.runs || 0}</b><small>climbs</small></div><div><b class="num">${(R.marks || []).length}/3</b><small>milestones</small></div></div>`;
+  if (run && !run.over) {
+    const c = W.byKey(run.k), e = W.ringEnemy(run), m = st.dex[run.k], pct = Math.round(run.hp / run.max * 100);
+    h += `<div class="ringv"><div class="side"><img src="${img(c)}" alt="" class="${look(m)}"><b>${esc(c.n)}</b><div class="small muted">${tIcon(c.t)} · ATK ${Math.round(run.atk)} · DEF ${Math.round(run.def)} · SPD ${run.spd}</div>
+      <div class="bar hp${pct < 30 ? ' low' : ''}" style="margin-top:6px"><i style="width:${pct}%"></i></div><small class="muted num">${run.hp}/${run.max}</small></div>
+      <div class="vs">Floor ${run.floor}${run.daily ? '<br><small>daily</small>' : ''}</div>
+      <div class="side${e.boss ? ' boss' : ''}">${run.offer ? '<div style="height:84px;display:grid;place-items:center;font-size:40px">✅</div><b>Cleared</b>' : `<img src="${img(e.c)}" alt="" style="transform:scaleX(-1)"><b>${e.boss ? '🛡 ' : ''}${esc(e.c.n)}</b><div class="small muted">${tIcon(e.c.t)} ${e.c.t} · Lv ${e.lvl} · HP ${e.hp}${e.boss ? ' · BOSS' : ''}</div>`}</div></div>`;
+    if (run.last) h += `<div class="blog">${run.last.lines.map(esc).join('<br>')}</div>`;
+    if (run.offer) h += `<div class="sec">Pick a boon</div><div class="boons">${run.offer.map(id => { const b = W.BOONS.find(x => x.id === id); return `<button type="button" data-boon="${id}"><b>${esc(b.n)}</b><small>${esc(b.d)}</small></button>`; }).join('')}</div>`;
+    else h += `<button class="btn block" type="button" data-act="ringfight">⚔️ Fight floor ${run.floor}</button>`;
+    h += `<p class="small muted">Boons: ${run.boons.length ? run.boons.map(id => W.BOONS.find(x => x.id === id).n).join(', ') : 'none yet'}</p><button class="btn" type="button" data-act="ringquit" style="opacity:.7">Stop and take rewards</button>`;
+    return h;
+  }
+  if (run && run.over) {
+    const c = W.byKey(run.k), rw = run.reward || { coins: 0, cells: 0, marks: [] };
+    h += `<div class="best"><img src="${img(c)}" alt=""><div><div class="small muted">Climb over${run.daily ? ' (daily)' : ''}</div><b style="font-size:18px">${esc(c.n)} cleared ${run.floor - 1} floor${run.floor === 2 ? '' : 's'}</b>
+      <div class="small">+${rw.coins} coins · +${rw.cells} cells${rw.marks.length ? ' · milestone: ' + rw.marks.join(', ') : ''}</div></div></div>${run.last ? `<div class="blog">${run.last.lines.map(esc).join('<br>')}</div>` : ''}
+      <button class="btn block" type="button" data-act="ringdone" style="margin-bottom:14px">New climb</button>`;
+    return h;
+  }
+  const list = Object.keys(st.dex).map(W.byKey).filter(Boolean).sort((a, b) => W.memberPow(st, b.k) - W.memberPow(st, a.k));
+  if (!ringPickKey || !st.dex[ringPickKey]) ringPickKey = list[0] && list[0].k;
+  h += `<div class="sec">Pick your champion</div>${list.length ? `<div class="dex" style="margin-bottom:10px">${list.slice(0, 40).map(c => { const m = st.dex[c.k]; return `<button class="mon${ringPickKey === c.k ? ' team' : ''}" type="button" data-ringk="${c.k}"><span class="ty">${tIcon(c.t)}</span><span class="st">${starStr(m.n)}</span>${m.asc ? `<span class="as">✨${m.asc}</span>` : ''}<img src="${img(c)}" alt="" loading="lazy" class="${look(m)}"><b>${esc(c.n)}</b><small>HP ${c.s[0]} · ATK ${c.s[1]}</small></button>`; }).join('')}</div>` : '<p class="muted">Catch something first.</p>'}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" type="button" data-act="ringstart" ${ringPickKey ? '' : 'disabled'}>🧪 Start a climb</button>
+    <button class="btn" type="button" data-act="ringdaily" ${ringPickKey && dailyFree ? '' : 'disabled'}>📅 Daily run ${dailyFree ? '(×2 rewards)' : '(done today)'}</button></div>
+    <p class="small muted">The daily run has the same opponents and boons for everyone today; you get one try. Milestones: ${W.RING_MARKS.map(([f, g]) => `${(R.marks || []).includes(f) ? '✅' : '⬜'} floor ${f}`).join(' · ')}.</p>`;
+  return h;
+}
 function vShop() {
   const item = (icon, name, desc, price, act, dis) => `<div class="shopi"><span style="font-size:24px">${icon}</span><div class="grow"><b>${name}</b><div class="small muted">${desc}</div></div><button class="btn" type="button" data-buy="${act}" ${dis || st.coins < price ? 'disabled' : ''}>🪙 ${price.toLocaleString()}</button></div>`;
   let h = item('🧪', 'Containment cell', `You have ${st.cells}. One cell = one catch try.`, W.CELL_PRICE, 'cell');
@@ -507,10 +547,10 @@ const vLog = () => `<p class="muted small">Since ${new Date(st.born).toLocaleDat
 function render() {
   hud();
   const ready = st.daily ? st.daily.tasks.filter(x => x.have >= x.need && !x.claimed).length : 0;
-  const T = [['hunt', '🌿 Hunt'], ['squad', '🐾 Squad'], ['recon', `🔭 Recon${(st.sweeps || []).length ? ' ' + st.sweeps.length : ''}`], ['reports', `📋 Reports${ready ? ' (' + ready + ')' : ''}`], ...(festNow() ? [['fest', `${festNow().i} ${festNow().n}`]] : []), ['dex', '📖 Collection'], ['reg', '🏅 Registry'], ['shop', '🛒 Shop'], ['log', '📜 Log']];
+  const T = [['hunt', '🌿 Hunt'], ['squad', '🐾 Squad'], ['recon', `🔭 Recon${(st.sweeps || []).length ? ' ' + st.sweeps.length : ''}`], ['reports', `📋 Reports${ready ? ' (' + ready + ')' : ''}`], ...(festNow() ? [['fest', `${festNow().i} ${festNow().n}`]] : []), ['ring', '🧪 Ringer'], ['dex', '📖 Collection'], ['reg', '🏅 Registry'], ['shop', '🛒 Shop'], ['log', '📜 Log']];
   K.$('#tabs').innerHTML = T.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
   if (tab === 'fest' && !festNow()) tab = 'hunt';
-  K.$('#panel').innerHTML = tab === 'fest' ? vFest() : tab === 'recon' ? vRecon() : tab === 'reports' ? vReports() : tab === 'squad' ? vSquad() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt();
+  K.$('#panel').innerHTML = tab === 'ring' ? vRinger() : tab === 'fest' ? vFest() : tab === 'recon' ? vRecon() : tab === 'reports' ? vReports() : tab === 'squad' ? vSquad() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt();
 }
 
 document.addEventListener('click', e => {
@@ -519,6 +559,12 @@ document.addEventListener('click', e => {
   else if (d.fight) act(d.fight);
   else if (d.act === 'explore') startFight();
   else if (d.act === 'warden') startFight(true);
+  else if (d.ringk) { ringPickKey = d.ringk; render(); }
+  else if (d.act === 'ringstart' || d.act === 'ringdaily') { fresh(); if (W.ringStart(st, ringPickKey, d.act === 'ringdaily', Date.now())) save(); render(); }
+  else if (d.act === 'ringfight') { fresh(); const r = W.ringFight(st); save(); render(); if (r) K.toast(r.win ? `Floor ${st.ring.run.floor} cleared!` : 'Knocked out.'); }
+  else if (d.boon) { fresh(); if (W.ringPick(st, d.boon)) save(); render(); }
+  else if (d.act === 'ringquit') { if (confirm('Stop this climb and take the rewards so far?')) { fresh(); W.ringQuit(st); save(); render(); } }
+  else if (d.act === 'ringdone') { fresh(); st.ring.run = null; save(); render(); }
   else if (d.door) { fresh(); const r = W.openDoor(st, +d.door, Date.now()); if (r) { save(); K.toast(`Door ${d.door}: ${r.shards ? '+' + r.shards + ' shards ' : ''}${r.cells ? '+' + r.cells + ' cells ' : ''}${r.berries ? '+' + r.berries + ' berries ' : ''}${r.coins ? '+' + r.coins + ' coins' : ''}`); } render(); }
   else if (d.shard) { fresh(); if (W.shardBuy(st, d.shard, Date.now())) { save(); K.toast('Traded!'); } render(); }
   else if (d.focus) { fresh(); st.focus = d.focus; save(); render(); K.toast(W.FOCUS[d.focus].n + ': ' + W.FOCUS[d.focus].d); }
