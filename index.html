@@ -817,7 +817,7 @@ function drawPlan() {
 
   /* Wilds: Uquna's roaming, played up to now */
   try { const w = Wilds.summary(); $('#wi-main').textContent = `Lv ${w.lvl} · ${w.caught}/${w.total} caught`;
-    $('#wi-sub').textContent = (w.resting ? '💤 Resting in ' : '🌿 Roaming ') + w.world + (w.last ? ' · ' + w.last.m : '');
+    $('#wi-sub').textContent = (w.resting ? '💤 Resting in ' : '🌿 Roaming ') + w.world + (w.tasksReady ? ` · 📬 ${w.tasksReady} report${w.tasksReady > 1 ? 's' : ''} to claim` : '') + (w.event ? ` · ${w.event.i} ${w.event.n}` : '') + (w.last ? ' · ' + w.last.m : '');
     $('#wi-squad').innerHTML = w.team.map(k => { const c = Wilds.byKey(k); return c ? `<img src="wilds/sprites/${c.img}" alt="" title="${c.n}" style="width:30px;height:30px;object-fit:contain">` : ''; }).join('');
     $('#wi-goal').style.width = Math.round(w.goal.pct * 100) + '%'; $('#wi-goal').parentNode.title = 'Next: ' + w.goal.text; } catch (e) {}
   /* to-do tile */

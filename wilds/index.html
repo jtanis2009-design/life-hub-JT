@@ -98,6 +98,24 @@
   .best.breach { background: linear-gradient(135deg, #3a1236, #14161f); border-color: #ff3df0; }
   .best img { width: 84px; height: 84px; object-fit: contain; }
   .opt { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 14px; } .opt input { width: 18px; height: 18px; flex: none; accent-color: var(--c); }
+  .evt { display: flex; gap: 10px; align-items: center; background: linear-gradient(135deg, #1d2a3a, #14161f); border: 1px solid #3a5a7a; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .evt .i { font-size: 24px; } .evt b { display: block; }
+  .focus { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .focus button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 12px; padding: 8px 4px; font: inherit; font-size: 12px; font-weight: 700; text-align: center; }
+  .focus button[aria-pressed=true] { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); background: #1a2a33; }
+  .focus button:disabled { opacity: .4; } .focus small { display: block; font-weight: 500; color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+  .warden { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid #c0392b; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .warden img { width: 56px; height: 56px; object-fit: contain; } .warden .grow { flex: 1; min-width: 0; }
+  .warden.ok { border-color: #2e7d32; }
+  .task { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); } .task .grow { flex: 1; min-width: 0; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0; }
+  .cal span { text-align: center; padding: 6px 0; border-radius: 8px; font-size: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+  .cal span.on { background: #1f3a26; border-color: #4cd964; color: #fff; font-weight: 800; } .cal span.today { box-shadow: inset 0 0 0 1px var(--c); } .cal span.x { visibility: hidden; }
+  .sweep { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+  .sweep .imgs img { width: 40px; height: 40px; object-fit: contain; }
+  .pickrow { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+  .pickrow button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 700; }
+  .pickrow button[aria-pressed=true] { background: var(--c); color: #000; border-color: var(--c); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .strip { height: 150px; } .unit.sm img { width: 46px !important; height: 46px !important; } }
 </style>
@@ -119,6 +137,8 @@ const W = Wilds, DATA = W.data();
 let tab = K.get('wilds.tab', 'hunt'); if (tab === 'field') tab = 'hunt'; if (tab === 'team') tab = 'squad';
 let fight = null, dexFilter = 'all';
 let { st, rep } = W.run();
+let ciReward = W.checkIn(st, Date.now()); if (ciReward) W.save(st);
+let recon = { keys: [], world: null, h: 2 };
 
 const img = c => 'sprites/' + c.img;
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
@@ -146,7 +166,7 @@ function hud() {
   const pct = Math.round(st.xp / W.xpNeed(st.lvl) * 100);
   K.$('#hud').innerHTML = `<div class="topbar"><span class="loc">${esc(DATA.worlds[st.world])}</span>
     <span class="chip">🪙 ${st.coins.toLocaleString()}</span><span class="chip">✦ ${Object.keys(st.dex).length}/${DATA.roster.length}</span>
-    <span class="chip">🧪 ${st.cells}</span><span class="chip">🫐 ${st.berries}</span>${st.total.breach ? `<span class="chip">⚠ ${st.total.breach}</span>` : ''}
+    <span class="chip" title="Clearance Level">🛡 ${W.clearance(st)}</span><span class="chip">🧪 ${st.cells}</span><span class="chip">🫐 ${st.berries}</span>${st.total.breach ? `<span class="chip">⚠ ${st.total.breach}</span>` : ''}
     <span class="chip">Lv ${st.lvl} <span class="xp"><i style="width:${pct}%"></i></span></span><span class="sp"></span>
     <span class="pill${resting() ? ' rest' : ''}">${resting() ? '💤 ' + dur(st.rest - Date.now()) : '🌿 Roaming'}</span>
     <a class="chip" href="${K.root}" style="text-decoration:none;color:inherit" aria-label="Back">✕</a></div>`;
@@ -227,6 +247,10 @@ function awayReport() {
     ${rep.dupes ? `<p class="small">🔁 ${rep.dupes} duplicate${rep.dupes > 1 ? 's' : ''} caught. They power up bond stars.</p>` : ''}
     ${close.length ? `<p class="small muted">So close: ${close.slice(0, 5).map(c => esc(c.n)).join(', ')} broke out of the cell.</p>` : ''}
     ${rep.badges ? `<p class="small">🏅 ${rep.badges} new Registry milestone${rep.badges > 1 ? 's' : ''}.</p>` : ''}
+    ${rep.wardens.length ? `<p class="small">🛡 Warden${rep.wardens.length > 1 ? 's' : ''} contained: ${rep.wardens.map(k => esc(W.byKey(k).n)).join(', ')}. Clearance Level ${W.clearance(st)}.</p>` : ''}
+    ${rep.sweeps.length ? `<p class="small">🔭 ${rep.sweeps.length} Recon Sweep${rep.sweeps.length > 1 ? 's' : ''} came back: +${rep.sweeps.reduce((a, x) => a + x.got.coins, 0)} coins${rep.sweeps.some(x => x.got.catches.length) ? ', brought back ' + rep.sweeps.flatMap(x => x.got.catches).map(k => esc(W.byKey(k).n)).join(', ') : ''}.</p>` : ''}
+    ${rep.found ? `<p class="small">🌾 Foraging found ${rep.found} item${rep.found > 1 ? 's' : ''}.</p>` : ''}
+    ${st.daily && st.daily.tasks.some(x => x.have >= x.need && !x.claimed) ? `<p class="small">📬 Incident Reports are ready to claim in Reports.</p>` : ''}
     ${rep.worlds.length ? `<p class="small">🗺️ New world: ${rep.worlds.map(i => esc(DATA.worlds[i])).join(', ')}</p>` : ''}
     <div class="small muted" style="margin:10px 0 4px">Next: ${esc(g.text)}</div><div class="bar" style="margin-bottom:14px"><i style="width:${Math.round(g.pct * 100)}%"></i></div>
     <button class="btn block" type="button" data-close>Nice</button></div>`;
@@ -236,17 +260,17 @@ function awayReport() {
 }
 
 /* ---------- manual battle ---------- */
-function startFight() {
+function startFight(warden) {
   if (resting()) { K.toast('Uquna is resting. A berry from the Shop wakes it up.'); return; }
-  const w = W.pickWild(st, Math.random); if (!w) return;
-  w.breach = Math.random() < W.breachChance(st);
-  const hmax = Math.round(60 + st.lvl * 9), wmax = Math.round(w.c.s[0] * (0.5 + w.lvl * 0.06) * (w.breach ? 1.3 : 1));
-  fight = { w, hp: hmax, hmax, whp: wmax, wmax, msg: `${w.breach ? '⚠ A BREACH variant! ' : 'A wild '}${w.c.n} (Lv ${w.lvl}, ${tIcon(w.c.t)} ${w.c.t}) jumped out of the grass!`, over: false };
+  const w = warden ? { c: W.wardenOf(st.world), lvl: W.worldLvl(st.world) + 6, warden: true } : W.pickWild(st, Math.random, Date.now()); if (!w || !w.c) return;
+  w.breach = !warden && Math.random() < W.breachChance(st, Date.now());
+  const hmax = Math.round(60 + st.lvl * 9), wmax = Math.round(w.c.s[0] * (0.5 + w.lvl * 0.06) * (w.breach ? 1.3 : 1) * (warden ? 2.2 : 1));
+  fight = { w, hp: hmax, hmax, whp: wmax, wmax, msg: warden ? `🛡 Warden ${w.c.n} of ${DATA.worlds[st.world]} blocks the way (Lv ${w.lvl}). Knock it out to raise your Clearance!` : `${w.breach ? '⚠ A BREACH variant! ' : 'A wild '}${w.c.n} (Lv ${w.lvl}, ${tIcon(w.c.t)} ${w.c.t}) jumped out of the grass!`, over: false };
   clearTimeout(S.timer); clearWild(); showWild(w); K.$('#strip').classList.add('fight'); render();
 }
 function hit(atk, lvl, def) { return Math.max(3, Math.round((atk * (1 + lvl * 0.12) * 1.6 - def * 0.4) * (0.85 + Math.random() * 0.3))); }
 function wildTurn() {
-  const f = fight, d = hit(f.w.c.s[1] * (f.w.breach ? 1.2 : 1), f.w.lvl, DATA.hero.s[2] * (1 + st.lvl * 0.1)) * W.typeMult(f.w.c.t, W.HERO_TYPE);
+  const f = fight, d = hit(f.w.c.s[1] * (f.w.breach ? 1.2 : 1) * (f.w.warden ? 1.25 : 1), f.w.lvl, DATA.hero.s[2] * (1 + st.lvl * 0.1)) * W.typeMult(f.w.c.t, W.HERO_TYPE);
   f.hp = Math.max(0, f.hp - Math.round(d)); f.msg += ` ${f.w.c.n} hits back for ${Math.round(d)}.`; anim(S.hero, 'hurt');
   if (f.hp <= 0) { f.over = true; f.msg += ' Uquna is down and needs 15 minutes of rest.'; st.rest = Date.now() + 15 * 60000; W.addLog(st, Date.now(), `Lost to ${f.w.c.n} in a fight you led.`, 'lose'); save(); }
 }
@@ -260,10 +284,13 @@ function act(a) {
     const ally = team[Math.floor(Math.random() * team.length)];
     if (ally) { const am = W.typeMult(ally.t, f.w.c.t), ad = Math.round(hit(ally.s[1], st.dex[ally.k].lvl, f.w.c.s[2]) * 0.5 * am * (1 + 0.06 * W.stars(st.dex[ally.k].n))); d += ad; extra += ` ${ally.n} joins in${am > 1 ? ' (super effective)' : ''}.`; const u = S.units[st.team.indexOf(ally.k)]; if (u) anim(u, 'lunge'); }
     d = Math.round(d); f.whp = Math.max(0, f.whp - d); f.msg = `Uquna hits ${f.w.c.n} for ${d}.${extra}`; anim(S.wild.el, 'hurt'); floatAt('-' + d, 78, 90, m > 1 ? 'super' : '');
-    if (f.whp <= 0) { f.over = true; const xp = 6 + f.w.lvl * 3, c = 2 + Math.round(f.w.lvl * 0.5); st.coins += c; W.gainXp(st, xp, Date.now()); st.total.fights++; st.total.wins++;
+    if (f.whp <= 0 && f.w.warden) { f.over = true; S.wild.el.classList.add('ko'); W.wardenWin(st, Date.now(), null); W.gainXp(st, 20 + f.w.lvl * 5, Date.now());
+      f.msg += ` Warden ${f.w.c.n} is contained! Clearance Level ${W.clearance(st)}.`; banner('🛡 Warden contained!'); save(); }
+    else if (f.whp <= 0) { f.over = true; const xp = 6 + f.w.lvl * 3, c = 2 + Math.round(f.w.lvl * 0.5); st.coins += c; W.gainXp(st, xp, Date.now()); st.total.fights++; st.total.wins++;
       f.msg += ` ${f.w.c.n} is knocked out. +${xp} XP, +${c} coins.`; S.wild.el.classList.add('ko'); save(); }
     else wildTurn();
   } else if (a === 'cell') {
+    if (f.w.warden) { K.toast('A Warden can\'t be put in a cell. Knock it out first.'); return; }
     if (st.cells <= 0) { K.toast('No cells left. Buy some in the Shop.'); return; }
     st.cells--; const ch = W.catchChance(st, f.w, (1 - f.whp / f.wmax) * 1.5);
     if (Math.random() < ch) { f.over = true; const res = W.addToDex(st, f.w.c, f.w.lvl, Date.now(), f.w.breach); st.total.caught++; if (f.w.breach) st.total.breach = (st.total.breach || 0) + 1;
@@ -293,6 +320,16 @@ function vHunt() {
         <button class="btn" type="button" data-fight="atk">⚔️ Attack</button><button class="btn" type="button" data-fight="cell">🧪 Cell (${st.cells})</button>
         <button class="btn" type="button" data-fight="berry">🫐 Berry (${st.berries})</button><button class="btn" type="button" data-fight="run">🏃 Run</button></div>`}</div>`;
   } else h += `<button class="btn block" type="button" data-act="explore" style="margin-bottom:12px">🌿 Search the grass yourself</button>`;
+  const ev = W.eventFor(W.ymd(Date.now()));
+  h += `<div class="evt"><span class="i">${ev.i}</span><div><span class="small muted">Today's Containment Breach</span><b>${esc(ev.n)}</b><span class="small">${esc(ev.d)}</span></div></div>`;
+  const wc = W.wardenOf(st.world), cleared = (st.clear || {})[st.world], meter = (st.wmeter || {})[st.world] || 0;
+  if (wc) h += `<div class="warden${cleared ? ' ok' : ''}"><img src="${img(wc)}" alt=""><div class="grow"><b>🛡 Warden: ${esc(wc.n)}</b> <small class="muted">Lv ${W.worldLvl(st.world) + 6}</small>
+    <div class="small muted">${cleared ? 'Contained. This world counts toward your Clearance.' : W.wardenReady(st) ? 'It\'s out! Uquna fights it on its own, or take it on yourself.' : `Shows up after ${W.WARDEN_EVERY} encounters here (${meter}/${W.WARDEN_EVERY}). Beat it to open the next world.`}</div>
+    ${cleared ? '' : `<div class="bar" style="margin-top:4px"><i style="width:${Math.round(Math.min(1, meter / W.WARDEN_EVERY) * 100)}%;background:#c0392b"></i></div>`}</div>
+    ${!cleared && W.wardenReady(st) && !fight ? `<button class="btn" type="button" data-act="warden">Fight</button>` : ''}</div>`;
+  const fo = W.focusOf(st);
+  h += `<div class="sec">Field focus <small class="muted">what Uquna does while you're away</small></div><div class="focus">${Object.entries(W.FOCUS).map(([k, f]) => { const lock = f.cl && W.clearance(st) < f.cl;
+    return `<button type="button" data-focus="${k}" aria-pressed="${fo === k}" ${lock ? 'disabled' : ''}>${f.i} ${f.n}<small>${lock ? '🔒 Clearance ' + f.cl : esc(f.d)}</small></button>`; }).join('')}</div>`;
   const g = W.nextGoal(st);
   h += `<div class="worlds">${DATA.worlds.map((n, i) => `<button type="button" data-world="${i}" aria-pressed="${i === st.world}" ${i > st.maxWorld ? 'disabled' : ''}>${i > st.maxWorld ? '🔒 Lv ' + W.worldLvl(i) : esc(n)}</button>`).join('')}</div>
     <div class="small muted" style="margin-bottom:4px">Next goal: ${esc(g.text)}</div><div class="bar" style="margin-bottom:14px"><i style="width:${Math.round(g.pct * 100)}%"></i></div>
@@ -318,7 +355,8 @@ function vSquad() {
   return h;
 }
 function pickSheet(slot) {
-  const list = Object.keys(st.dex).map(W.byKey).filter(Boolean).sort((a, b) => W.memberPow(st, b.k) - W.memberPow(st, a.k));
+  const away = new Set((st.sweeps || []).flatMap(x => x.keys));
+  const list = Object.keys(st.dex).filter(k => !away.has(k)).map(W.byKey).filter(Boolean).sort((a, b) => W.memberPow(st, b.k) - W.memberPow(st, a.k));
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.innerHTML = `<div class="sheet"><h2 style="margin:0 0 10px">Slot ${slot + 1}</h2>
     ${st.team[slot] ? `<button class="btn block" type="button" data-clear style="margin-bottom:10px">Leave this slot empty</button>` : ''}
@@ -358,7 +396,7 @@ function monSheet(k) {
   document.body.appendChild(bg);
   bg.addEventListener('click', e => {
     if (e.target === bg) { bg.remove(); return; }
-    if (e.target.closest('[data-squad]')) { fresh(); if (st.team.includes(k)) st.team = st.team.filter(x => x !== k); else if (st.team.length < W.SQUAD) st.team.push(k); else { K.toast('Squad is full. Tap a slot in Squad to swap.'); return; }
+    if (e.target.closest('[data-squad]')) { fresh(); if ((st.sweeps || []).some(x => x.keys.includes(k))) { K.toast(c.n + ' is out on a Recon Sweep.'); return; } if (st.team.includes(k)) st.team = st.team.filter(x => x !== k); else if (st.team.length < W.SQUAD) st.team.push(k); else { K.toast('Squad is full. Tap a slot in Squad to swap.'); return; }
       save(); bg.remove(); buildSquad(); render(); }
   });
   bg.addEventListener('change', e => { if (e.target.matches('[data-brlook]')) { fresh(); st.dex[k].showBr = e.target.checked; save(); buildSquad(); render(); } });
@@ -377,6 +415,45 @@ function vRegistry() {
     <div class="sec" style="margin-top:14px">Breach variants</div><p class="small muted">About 1 in ${Math.round(1 / W.breachChance(st))} encounters is a Breach: a mutated, glowing version. Stronger (+30%), easier to catch (+50%), and worth +10% power in your squad. Uquna always tries to catch one, even if it already has that creature.</p>
     <div class="sec" style="margin-top:14px">Bond stars</div><p class="small muted">Every duplicate you catch bonds with the one you have: ★ at 2, ★★ at 4, ★★★ at 8, ★★★★ at 16, ★★★★★ at 32. Each star is +6% power.</p></div></div>`;
 }
+function vReports() {
+  W.ensureDaily(st, Date.now());
+  const d = st.daily, left = W.rerollsLeft(st);
+  let h = `<div class="sec">Incident Reports <small class="muted">new ones every day · ${left} reroll${left === 1 ? '' : 's'} left</small></div>`;
+  d.tasks.forEach((x, i) => { const rw = W.taskReward(x), done = x.have >= x.need;
+    h += `<div class="task"><span style="font-size:22px">${x.claimed ? '✅' : done ? '📬' : '📋'}</span><div class="grow"><b>${esc(W.taskText(x))}</b><div class="small muted">🪙 ${rw.coins} · 🧪 ${rw.cells}</div>
+      <div class="bar" style="margin-top:4px"><i style="width:${Math.round(Math.min(1, x.have / x.need) * 100)}%"></i></div><div class="small muted">${Math.min(x.have, x.need)}/${x.need}</div></div>
+      ${x.claimed ? '' : done ? `<button class="btn" type="button" data-claim="${i}">Claim</button>` : left > 0 ? `<button class="btn" type="button" data-reroll="${i}" title="Swap for another task">🔄</button>` : ''}</div>`; });
+  h += `<p class="small muted">${d.bonus ? '🎁 Case closed: all 3 done today (+100 coins, +2 berries).' : 'Claim all 3 for a bonus: +100 coins and +2 berries.'}</p>`;
+  const now = new Date(), y = now.getFullYear(), mo = now.getMonth(), first = (new Date(y, mo, 1).getDay() + 6) % 7, days = new Date(y, mo + 1, 0).getDate(), ci = st.checkin || { days: [], claimed: [] };
+  h += `<div class="sec" style="margin-top:14px">Check-in calendar <small class="muted">${ci.days.length} day${ci.days.length === 1 ? '' : 's'} this month · missing a day never resets it</small></div>
+    <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span style="background:none;border:0">${x}</span>`).join('')}${'<span class="x"></span>'.repeat(first)}${Array.from({ length: days }, (_, i) => { const ds = `${y}-${String(mo + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+      return `<span class="${ci.days.includes(ds) ? 'on' : ''}${i + 1 === now.getDate() ? ' today' : ''}">${i + 1}</span>`; }).join('')}</div>
+    <div class="ring">${W.CHECKIN_GOALS.map(([n, g]) => `<span style="${ci.claimed.includes(n) ? 'border-color:#4cd964' : ''}">${ci.claimed.includes(n) ? '✅' : '🎁'} ${n} days: ${g.coins ? '🪙' + g.coins + ' ' : ''}${g.cells ? '🧪' + g.cells + ' ' : ''}${g.berries ? '🫐' + g.berries : ''}</span>`).join('')}</div>`;
+  const cl = W.clearance(st);
+  h += `<div class="sec" style="margin-top:14px">Clearance Level ${cl} <small class="muted">+${cl * 2}% squad power · beat Wardens to raise it</small></div>
+    ${W.CL_PERKS.map(([n, t]) => `<div class="badge${cl >= n ? '' : ' no'}"><span class="ic">🛡</span><div class="grow"><b>Clearance ${n}</b><div class="small muted">${esc(t)}</div></div>${cl >= n ? '✅' : ''}</div>`).join('')}`;
+  return h;
+}
+function vRecon() {
+  const slots = W.sweepSlots(st), sw = st.sweeps || [], away = new Set(sw.flatMap(x => x.keys));
+  let h = `<p class="muted small">Send up to 3 creatures that aren't in your squad on a mission to a world you've opened. They come back with coins, cells, berries, XP and sometimes a new catch, even while Uquna is closed.</p>
+    <div class="sec">Out now (${sw.length}/${slots})</div>`;
+  h += sw.length ? sw.map(x => `<div class="sweep"><div style="display:flex;justify-content:space-between;align-items:center"><b>🔭 ${esc(DATA.worlds[x.world])}</b><span class="small muted">back in ${dur(Math.max(0, x.end - Date.now()))}</span></div>
+    <div class="imgs">${x.keys.map(k => { const c = W.byKey(k); return c ? `<img src="${img(c)}" alt="" title="${esc(c.n)}">` : ''; }).join('')}</div>
+    <div class="bar"><i style="width:${Math.round(Math.min(1, (Date.now() - x.start) / (x.end - x.start)) * 100)}%"></i></div></div>`).join('') : '<p class="small muted">Nobody is out.</p>';
+  if (sw.length >= slots) return h + `<p class="small muted">All ${slots} slot${slots > 1 ? 's are' : ' is'} busy. Higher Clearance gives more slots.</p>`;
+  if (recon.world == null || recon.world > st.maxWorld) recon.world = st.maxWorld;
+  recon.keys = recon.keys.filter(k => st.dex[k] && !st.team.includes(k) && !away.has(k));
+  const bench = Object.keys(st.dex).filter(k => !st.team.includes(k) && !away.has(k)).map(W.byKey).filter(Boolean).sort((a, b) => W.memberPow(st, b.k) - W.memberPow(st, a.k));
+  const pv = recon.keys.length ? W.sweepPreview(st, recon.keys, recon.world, recon.h) : null;
+  h += `<div class="sec" style="margin-top:12px">New sweep</div><div class="small muted">Where</div><div class="pickrow">${DATA.worlds.slice(0, st.maxWorld + 1).map((n, i) => `<button type="button" data-rworld="${i}" aria-pressed="${recon.world === i}">${esc(n)}</button>`).join('')}</div>
+    <div class="small muted">How long</div><div class="pickrow">${W.SWEEP_HOURS.map(x => `<button type="button" data-rh="${x}" aria-pressed="${recon.h === x}">${x}h</button>`).join('')}</div>
+    <div class="small muted">Who (${recon.keys.length}/3, not in your squad)</div>
+    ${bench.length ? `<div class="dex" style="margin:6px 0 10px">${bench.map(c => { const m = st.dex[c.k], on = recon.keys.includes(c.k); return `<button class="mon${on ? ' team' : ''}" type="button" data-rkey="${c.k}"><span class="ty">${tIcon(c.t)}</span><span class="st">${starStr(m.n)}</span><img src="${img(c)}" alt="" loading="lazy" class="${m.breach && m.showBr !== false ? 'brimg' : ''}"><b>${esc(c.n)}</b><small>Lv ${m.lvl} · ${Math.round(W.memberPow(st, c.k))}</small></button>`; }).join('')}</div>` : '<p class="small muted">Everyone you have is in the squad. Catch more creatures first.</p>'}
+    ${pv ? `<p class="small">Expected: about 🪙 ${pv.coins}, some cells and berries, XP for each of them, and a ${Math.round(Math.min(1, 0.14 * pv.eff * recon.h) * 100)}% chance to bring a creature back. Strength vs this world: ${Math.round(pv.eff * 100)}%.</p>` : ''}
+    <button class="btn block" type="button" data-act="sendrecon" ${recon.keys.length ? '' : 'disabled'}>Send them out</button>`;
+  return h;
+}
 function vShop() {
   const item = (icon, name, desc, price, act, dis) => `<div class="shopi"><span style="font-size:24px">${icon}</span><div class="grow"><b>${name}</b><div class="small muted">${desc}</div></div><button class="btn" type="button" data-buy="${act}" ${dis || st.coins < price ? 'disabled' : ''}>🪙 ${price.toLocaleString()}</button></div>`;
   let h = item('🧪', 'Containment cell', `You have ${st.cells}. One cell = one catch try.`, W.CELL_PRICE, 'cell');
@@ -392,9 +469,10 @@ const vLog = () => `<p class="muted small">Since ${new Date(st.born).toLocaleDat
 
 function render() {
   hud();
-  const T = [['hunt', '🌿 Hunt'], ['squad', '🐾 Squad'], ['dex', '📖 Collection'], ['reg', '🏅 Registry'], ['shop', '🛒 Shop'], ['log', '📜 Log']];
+  const ready = st.daily ? st.daily.tasks.filter(x => x.have >= x.need && !x.claimed).length : 0;
+  const T = [['hunt', '🌿 Hunt'], ['squad', '🐾 Squad'], ['recon', `🔭 Recon${(st.sweeps || []).length ? ' ' + st.sweeps.length : ''}`], ['reports', `📋 Reports${ready ? ' (' + ready + ')' : ''}`], ['dex', '📖 Collection'], ['reg', '🏅 Registry'], ['shop', '🛒 Shop'], ['log', '📜 Log']];
   K.$('#tabs').innerHTML = T.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
-  K.$('#panel').innerHTML = tab === 'squad' ? vSquad() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt();
+  K.$('#panel').innerHTML = tab === 'recon' ? vRecon() : tab === 'reports' ? vReports() : tab === 'squad' ? vSquad() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt();
 }
 
 document.addEventListener('click', e => {
@@ -402,6 +480,14 @@ document.addEventListener('click', e => {
   if (d.tab) { tab = d.tab; K.put('wilds.tab', tab); render(); }
   else if (d.fight) act(d.fight);
   else if (d.act === 'explore') startFight();
+  else if (d.act === 'warden') startFight(true);
+  else if (d.focus) { fresh(); st.focus = d.focus; save(); render(); K.toast(W.FOCUS[d.focus].n + ': ' + W.FOCUS[d.focus].d); }
+  else if (d.claim != null) { fresh(); const rw = W.claimTask(st, +d.claim); if (rw) { save(); K.toast(`+${rw.coins} coins, +${rw.cells} cells${rw.bonus ? '. Case closed bonus: +100 coins, +2 berries!' : ''}`); } render(); }
+  else if (d.reroll != null) { fresh(); if (W.rerollTask(st, +d.reroll)) save(); render(); }
+  else if (d.rworld != null) { recon.world = +d.rworld; render(); }
+  else if (d.rh) { recon.h = +d.rh; render(); }
+  else if (d.rkey) { const k = d.rkey; recon.keys = recon.keys.includes(k) ? recon.keys.filter(x => x !== k) : recon.keys.length < 3 ? recon.keys.concat(k) : recon.keys; render(); }
+  else if (d.act === 'sendrecon') { fresh(); const sw = W.startSweep(st, recon.keys, recon.world, recon.h, Date.now()); if (sw) { save(); K.toast(`Sent to ${DATA.worlds[sw.world]} for ${sw.h}h`); recon.keys = []; } render(); }
   else if (d.act === 'done') endFight();
   else if (d.world != null) { fresh(); st.world = +d.world; save(); applyLook(); clearWild(); render(); }
   else if (d.dexf) { dexFilter = d.dexf; render(); }
@@ -409,7 +495,8 @@ document.addEventListener('click', e => {
   else if (d.mon) monSheet(d.mon);
   else if (d.act === 'autopick') { fresh(); const types = DATA.roster.filter(c => c.w === st.world).map(c => c.t);
     const score = k => { const c = W.byKey(k); return types.reduce((a, t) => a + W.memberPow(st, k) * W.typeMult(c.t, t), 0); };
-    st.team = Object.keys(st.dex).sort((a, b) => score(b) - score(a)).slice(0, W.SQUAD); save(); buildSquad(); render(); K.toast('Best squad picked for ' + DATA.worlds[st.world]); }
+    const away = new Set((st.sweeps || []).flatMap(x => x.keys));
+    st.team = Object.keys(st.dex).filter(k => !away.has(k)).sort((a, b) => score(b) - score(a)).slice(0, W.SQUAD); save(); buildSquad(); render(); K.toast('Best squad picked for ' + DATA.worlds[st.world]); }
   else if (d.buy) { fresh();
     if (d.buy === 'cell' && st.coins >= W.CELL_PRICE) { st.coins -= W.CELL_PRICE; st.cells++; }
     else if (d.buy === 'berry' && st.coins >= W.BERRY_PRICE) { st.coins -= W.BERRY_PRICE; if (resting()) { st.rest = 0; K.toast('Uquna is back on its feet.'); buildSquad(); } else st.berries++; }
@@ -425,12 +512,13 @@ function tick() {
   if (fight) return; const r = W.run(); st = r.st;
   const fresh = st.log.filter(l => l.t > (lastLog || 0)); lastLog = st.log[0] && st.log[0].t;
   const hit = fresh.find(l => l.k === 'breach') || fresh.find(l => l.k === 'catch'); if (hit) banner(hit.m.replace(/\s*\(.*$/, ''), hit.k === 'breach');
-  if (r.rep.steps) { const teamSig = st.team.join(); if (teamSig !== tick.sig || resting() !== tick.rest) { tick.sig = teamSig; tick.rest = resting(); buildSquad(); } render(); }
+  if (r.rep.steps || tab === 'recon') { const teamSig = st.team.join(); if (teamSig !== tick.sig || resting() !== tick.rest) { tick.sig = teamSig; tick.rest = resting(); buildSquad(); } render(); }
 }
 setInterval(tick, 15000);
 window.addEventListener('storage', ev => { if (ev.key === W.KEY && !fight) { st = W.run().st; applyLook(); buildSquad(); render(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { const r = W.run(); st = r.st; if (r.rep.steps >= 10) { rep = r.rep; awayReport(); } buildSquad(); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { const r = W.run(); st = r.st; const ci = W.checkIn(st, Date.now()); if (ci) { W.save(st); K.toast(`Checked in today: +${ci.coins} coins`); } if (r.rep.steps >= 10) { rep = r.rep; awayReport(); } buildSquad(); render(); } });
 applyLook(); buildSquad(); render(); awayReport(); loop();
+if (ciReward) setTimeout(() => K.toast(`Checked in today: +${ciReward.coins} coins, +${ciReward.cells} cell${ciReward.goals.length ? '. Calendar reward unlocked!' : ''}`), rep.isNew ? 3000 : 400);
 </script>
 </body>
 </html>
