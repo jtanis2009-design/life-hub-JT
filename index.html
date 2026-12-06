@@ -252,7 +252,8 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <img src="wilds/sprites/uquna.webp" alt="" style="width:58px;height:58px;object-fit:contain;flex:none">
       <div style="flex:1;min-width:0"><div class="k"><span class="dot"></span><span>Wilds</span><span class="go">›</span></div>
       <div class="big" id="wi-main"><span class="skel"></span></div>
-      <div class="sub" id="wi-sub">&nbsp;</div></div>
+      <div class="sub" id="wi-sub">&nbsp;</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span id="wi-squad" style="display:flex;gap:2px"></span><span style="flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden"><i id="wi-goal" style="display:block;height:100%;width:0;background:#7fd6ff"></i></span></div></div>
     </a>
 
     <div class="tiles" data-block="life">
@@ -816,7 +817,9 @@ function drawPlan() {
 
   /* Wilds: Uquna's roaming, played up to now */
   try { const w = Wilds.summary(); $('#wi-main').textContent = `Lv ${w.lvl} · ${w.caught}/${w.total} caught`;
-    $('#wi-sub').textContent = (w.resting ? '💤 Resting in ' : '🌿 Roaming ') + w.world + (w.last ? ' · ' + w.last.m : ''); } catch (e) {}
+    $('#wi-sub').textContent = (w.resting ? '💤 Resting in ' : '🌿 Roaming ') + w.world + (w.last ? ' · ' + w.last.m : '');
+    $('#wi-squad').innerHTML = w.team.map(k => { const c = Wilds.byKey(k); return c ? `<img src="wilds/sprites/${c.img}" alt="" title="${c.n}" style="width:30px;height:30px;object-fit:contain">` : ''; }).join('');
+    $('#wi-goal').style.width = Math.round(w.goal.pct * 100) + '%'; $('#wi-goal').parentNode.title = 'Next: ' + w.goal.text; } catch (e) {}
   /* to-do tile */
   const open = K.tasks.all().filter(t => !t.done && t.due && t.due <= d);
   $('#td-v').innerHTML = `${open.length}<small> left</small>`;
