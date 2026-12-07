@@ -16,7 +16,16 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 8; }
+    @JavascriptInterface public int version() { return 9; }
+
+    /** ⌚ Health Connect (Garmin Connect writes the watch data there) */
+    @JavascriptInterface public boolean hcAvailable() { return Health.available(a); }
+    @JavascriptInterface public boolean hcGranted() { return Health.granted(a); }
+    @JavascriptInterface public String hcPerms() { return Health.grantedList(a); }
+    @JavascriptInterface public void hcRequest() { a.runOnUiThread(() -> Health.request(a)); }
+    @JavascriptInterface public void hcSync(int days) { Health.sync(a, days); }
+    @JavascriptInterface public String hcResult() { return Health.busy ? "" : Health.result; }
+    @JavascriptInterface public void hcOpenSettings() { try { a.startActivity(new Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(Intent.EXTRA_PACKAGE_NAME, a.getPackageName())); } catch (Exception e) { try { a.startActivity(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")); } catch (Exception ignored) {} } }
 
     /** downloads from the pages (backups, CSV, calendar files): the WebView can't save blob: links itself */
     @JavascriptInterface public String saveFile(String name, String mime, String base64) {
