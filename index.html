@@ -15,6 +15,7 @@
 <script src="hub.js"></script>
 <script src="lib/kit.js"></script>
 <script src="lib/agenda.js"></script>
+<script src="lib/watch.js"></script>
 <script src="lib/files.js"></script>
 <script src="lib/ow.js"></script>
 <script src="wilds/data.js"></script>
@@ -220,6 +221,11 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <div class="k"><span class="dot"></span><span id="mo-title">☀️ Your plan for today</span></div>
       <div id="mo-list" style="white-space:pre-line;line-height:1.75;font-size:15px;margin-top:6px"></div>
     </div>
+
+    <a class="card" data-block="watch" id="c-watch" href="#" style="--c:#ff4d6d" data-off="1" hidden>
+      <div class="k"><span class="dot"></span><span id="wa-title">⌚ Watch</span><span class="go">›</span></div>
+      <div class="big num" id="wa-main"></div><div class="sub" id="wa-sub" style="white-space:pre-line;line-height:1.6"></div>
+    </a>
 
     <a class="card" data-block="steps" id="c-steps" href="#" style="--c:#ff2d6f" data-off="1" hidden>
       <div class="k"><span class="dot"></span><span>👟 Steps today</span><span class="go">›</span></div>
@@ -628,6 +634,32 @@ function drawMorning() {
   const b = K.briefFor(K.ymd()); $('#mo-title').textContent = b.title.replace('Good morning! ', 'Your plan · ');
   $('#mo-list').textContent = b.body; delete el.dataset.off; if (!layout().hidden.includes('morning')) el.hidden = false;
 }
+function drawWatch() {
+  const el = $('#c-watch'); if (!el || !window.KW) return;
+  const off = () => { el.dataset.off = '1'; el.hidden = true; }, on = () => { delete el.dataset.off; if (!layout().hidden.includes('watch')) el.hidden = false; };
+  if (!KW.can()) return off();
+  if (!KW.granted()) { $('#wa-title').textContent = '⌚ Connect your Garmin'; $('#wa-main').textContent = 'Tap to connect';
+    $('#wa-sub').textContent = 'Reads sleep, heart rate, steps and workouts from Health Connect.\nFirst turn on Garmin Connect → Settings → Connected apps → Health Connect.';
+    el.onclick = e => { e.preventDefault(); KW.connect(); setTimeout(() => KW.sync().then(drawAllWatch), 4000); }; return on(); }
+  const W = KW.data(); if (!W) { $('#wa-main').textContent = 'Syncing…'; $('#wa-sub').textContent = ''; return on(); }
+  const t = W.days[K.ymd()] || {}, r = KW.readiness(), s = t.sleep, f = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`;
+  $('#wa-title').textContent = '⌚ Watch · ' + (r ? r.label : 'today');
+  $('#wa-main').innerHTML = r ? `${r.score} <span style="font-weight:600;font-size:16px;color:var(--muted)">readiness</span>` : (s ? f(s.mins) + ' <span style="font-weight:600;font-size:16px;color:var(--muted)">sleep</span>' : 'No data yet today');
+  const L = [];
+  if (s) L.push(`😴 ${f(s.mins)} sleep (${s.bed.slice(11)}–${s.wake.slice(11)}) · deep ${f(s.deep)} · REM ${f(s.rem)}`);
+  if (t.rhr || t.hrv) L.push(`❤️ ${t.rhr ? 'resting ' + t.rhr + ' bpm' : ''}${t.rhr && t.hrv ? ' · ' : ''}${t.hrv ? 'HRV ' + t.hrv + ' ms' : ''}${r && r.why.length ? ' · ' + r.why.join(', ') : ''}`);
+  const wo = W.workouts[0]; if (wo && wo.date >= K.addDays(K.ymd(), -1)) L.push(`🏃 ${wo.name} ${wo.min} min${wo.km ? ' · ' + wo.km + ' km' : ''}${wo.hrAvg ? ' · avg ' + wo.hrAvg + ' bpm' : ''}`);
+  if (!L.length) L.push('Wear the watch to bed and sync Garmin Connect.');
+  $('#wa-sub').textContent = L.join('\n');
+  el.onclick = e => { e.preventDefault(); const days = Object.keys(W.days).sort().reverse().slice(0, 7);
+    K.form({ title: 'Watch · last 7 days', fields: [{ type: 'html', k: 'x', html: `<div class="list">${days.map(d => { const x = W.days[d]; return `<div class="item" style="min-height:0;padding:8px 12px"><span class="body"><b>${esc(K.fmtDay(d))}</b><br><span class="small muted">${[x.sleep ? '😴 ' + f(x.sleep.mins) : '', x.steps ? '👟 ' + x.steps.toLocaleString() : '', x.rhr ? '❤️ ' + x.rhr : '', x.hrv ? 'HRV ' + x.hrv : ''].filter(Boolean).join(' · ')}</span></span></div>`; }).join('')}</div>`
+      + (W.workouts.length ? `<div class="k" style="margin:12px 0 6px">Workouts</div><div class="list">${W.workouts.slice(0, 8).map(w => `<div class="item" style="min-height:0;padding:8px 12px"><span class="body"><b>${esc(w.name)}</b> · ${esc(K.fmtDay(w.date))} ${w.start}<br><span class="small muted">${w.min} min${w.km ? ' · ' + w.km + ' km' : ''}${w.kcal ? ' · ' + w.kcal + ' kcal' : ''}${w.hrAvg ? ' · avg ' + w.hrAvg + ' / max ' + w.hrMax + ' bpm' : ''}</span></span></div>`).join('')}</div>` : '')
+      + `<p class="small muted" style="margin-top:10px">Last sync ${K.hm(new Date(W.at))}. Data comes from Garmin Connect through Health Connect.</p><button type="button" class="btn" data-hc>Health Connect permissions</button>` }],
+      saveLabel: 'Sync now', focus: false, save() { KW.sync().then(drawAllWatch); K.toast('Syncing your watch…'); } });
+    setTimeout(() => { const b = document.querySelector('[data-hc]'); if (b) b.onclick = KW.settings; }, 100); };
+  on();
+}
+const drawAllWatch = () => { drawWatch(); drawSteps(); };
 function drawSteps() {
   const el = $('#c-steps'); if (!el || !window.K || !K.stepsOn) return;
   const N = window.LifeHubNative;
@@ -1297,7 +1329,7 @@ document.addEventListener('change', e => {
 });
 
 /* ---------- Today layout (which cards, in which order) ---------- */
-const BLOCKS = [['morning', '☀️ Morning plan'], ['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Uquna'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['gains', '💪 Gamer Gains'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'], ['wilds', '🌿 Wilds (Uquna roaming)'],
+const BLOCKS = [['morning', '☀️ Morning plan'], ['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Uquna'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['gains', '💪 Gamer Gains'], ['watch', '⌚ Watch (Garmin)'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'], ['wilds', '🌿 Wilds (Uquna roaming)'],
   ['life', '✅ To-do · Habits · Countdown'], ['fun', '⏰ Alarm · Music · Anime'], ['daily', '😴 Sleep · Money · Shopping'], ['body', '💧 Water · Protein · Caffeine']];
 function layout() { const l = get('hub.layout', null) || {}; const order = (l.order || []).filter(k => BLOCKS.some(b => b[0] === k)); if (order.length && !order.includes('morning')) order.unshift('morning'); if (order.length && !order.includes('home')) order.splice(order.indexOf('trip') + 1 || order.length, 0, 'home'); BLOCKS.forEach(b => { if (!order.includes(b[0])) order.push(b[0]); }); return { order, hidden: l.hidden || [] }; }
 function applyLayout() {
@@ -1321,7 +1353,7 @@ document.addEventListener('change', e => {
 });
 
 /* ---------- start ---------- */
-function refreshAll() { greet(); drawWorkout(); drawPlan(); drawBackupBanner(); loadTrip(); loadHome(); drawNews(); drawGains(); drawSteps(); drawMorning(); loadWeather(); drawSetup(); planMornings(); }
+function refreshAll() { greet(); drawWatch(); drawWorkout(); drawPlan(); drawBackupBanner(); loadTrip(); loadHome(); drawNews(); drawGains(); drawSteps(); drawMorning(); loadWeather(); drawSetup(); planMornings(); }
 /* the bus-based school morning, so the alarm tile and brief are right */
 async function planMornings() { if (!K.alarms.all().some(a => a.smart && a.on) && !K.briefCfg().on) return; const d = K.nextSchoolDay(); if (d && await K.planMorning(d)) drawPlan(); }
 drawApps(); applyLayout(); route(); refreshAll(); drawSettings(); drawLayout(); drawPins();
@@ -1335,6 +1367,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 /* ⭐ Deals price watch: one re-check a day, in the background of Today */
 setTimeout(() => { if (!(K.get('deals.watch', []) || []).length || K.get('deals.watchday', '') === K.ymd()) return;
   loadAI().then(() => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/pricewatch.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); })).then(() => PriceWatch.check()).catch(() => {}); }, 12000);
+try { KW.auto(drawAllWatch); } catch (e) {}
 </script>
 </body>
 </html>

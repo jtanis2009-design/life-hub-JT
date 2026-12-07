@@ -105,7 +105,7 @@ final class Health {
                         JSONArray x = new JSONArray(); for (RestingHeartRateRecord r : rhr) x.put(new JSONArray().put(r.getTime().toEpochMilli()).put(r.getBeatsPerMinute()));
                         put(out, "rhr", x);
                         read(m, HeartRateVariabilityRmssdRecord.class, s, e, new ArrayList<>(), 0, hrv -> {
-                            JSONArray v = new JSONArray(); for (HeartRateVariabilityRmssdRecord r : hrv) v.put(new JSONArray().put(r.getTime().toEpochMilli()).put(r.getHeartRateVariabilityMillis()));
+                            JSONArray v = new JSONArray(); for (HeartRateVariabilityRmssdRecord r : hrv) v.put(new JSONArray().put(r.getTime().toEpochMilli()).put((Object) Double.valueOf(r.getHeartRateVariabilityMillis())));
                             put(out, "hrv", v);
                             read(m, ExerciseSessionRecord.class, s, e, new ArrayList<>(), 0, ex -> {
                                 JSONArray w = new JSONArray();
@@ -118,7 +118,7 @@ final class Health {
                                         JSONArray k = new JSONArray(); for (TotalCaloriesBurnedRecord r : kc) k.put(new JSONArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli()).put(Math.round(r.getEnergy().getInCalories() / 1000)).put(src(r)));
                                         put(out, "kcal", k);
                                         read(m, WeightRecord.class, s, e, new ArrayList<>(), 0, wt -> {
-                                            JSONArray q = new JSONArray(); for (WeightRecord r : wt) q.put(new JSONArray().put(r.getTime().toEpochMilli()).put(r.getWeight().getInGrams() / 1000.0));
+                                            JSONArray q = new JSONArray(); for (WeightRecord r : wt) q.put(new JSONArray().put(r.getTime().toEpochMilli()).put((Object) Double.valueOf(r.getWeight().getInGrams() / 1000.0)));
                                             put(out, "weight", q);
                                             result = out.toString(); busy = false;
                                         });

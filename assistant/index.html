@@ -104,6 +104,7 @@
 <script src="../lib/ai.js"></script>
 <script src="../lib/uquna.js"></script>
 <script src="../lib/dealjob.js"></script>
+<script src="../lib/watch.js"></script>
 <script>
 const { esc } = K;
 const chat = K.get('ai.chat', []) || [];
@@ -147,9 +148,10 @@ const TOOLS = [
   { name: 'workout_today', description: 'The workout planned for a day (default today) with its exercises, and whether it’s done.', parameters: obj({ date: S('YYYY-MM-DD, optional') }) },
   { name: 'open_app', description: 'Open one of the apps inside Uquna for them. Apps: ' + Object.keys(APPS_URL).join(', ') + '.', parameters: obj({ app: S('app name') }, ['app']) },
   { name: 'find_deals', description: 'Search shops and second-hand sites for the best price of a product (Deals app). Takes ~20-40 seconds.', parameters: obj({ query: S('the product'), condition: S('all, new, used or refurb (default all)'), max_price: N('budget in euros, optional') }, ['query']) },
+  { name: 'watch_status', description: 'Data from their Garmin watch: sleep (with deep/REM), resting heart rate, HRV, readiness score, steps per day, and recent watch workouts (runs, walks, treadmill) with distance and heart rate.', parameters: obj({ days: N('how many days back, default 3') }) },
   { name: 'run_routine', description: 'Run one of the user’s routines by name (e.g. "goodnight", "gym mode"). Returns its steps; then do those steps with the other tools.', parameters: obj({ name: S('routine name') }, ['name']) },
 ];
-const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget', 'next_bus', 'water_status', 'log_water', 'sleep_status', 'workout_today', 'find_deals', 'run_routine', 'open_app']);
+const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget', 'next_bus', 'water_status', 'log_water', 'sleep_status', 'workout_today', 'find_deals', 'run_routine', 'watch_status', 'open_app']);
 
 /* ---------- read tools ---------- */
 function dayInfo(d) {
@@ -199,6 +201,13 @@ const READ = {
     const offers = (r.offers || []).filter(o => +o.price > 0).sort((a, b) => (a.match === 'exact' ? 0 : 1) - (b.match === 'exact' ? 0 : 1) || a.price - b.price);
     try { const sv = K.get('deals.saved', []) || []; sv.unshift({ id: K.uid(), at: Date.now(), q: query, cond, max: +max_price || 0, res: r }); K.put('deals.saved', sv.slice(0, 40)); } catch {}
     return { item: r.item, advice: r.advice, offers: offers.slice(0, 5).map(o => ({ store: o.store, price: o.price, condition: o.condition, note: o.note })), more: 'All results are saved in Deals → Past searches.', none: r.noprice ? (r.why === 'limit' ? 'AI limit reached' : 'no prices found') : undefined };
+  },
+  async watch_status({ days }) {
+    if (!window.KW || !KW.can()) return { error: 'Watch data only works in the Android app (Android 14+), through Health Connect.' };
+    if (!KW.granted()) return { error: 'Not connected yet: tap the ⌚ card on Today to connect.' };
+    const W = (await KW.sync().catch(() => null)) || KW.data(); if (!W) return { error: 'No watch data yet.' };
+    const n = Math.min(14, +days || 3), ds = Object.keys(W.days).sort().reverse().slice(0, n);
+    return { readiness_today: KW.readiness(), days: ds.map(d => Object.assign({ date: d }, W.days[d])), workouts: W.workouts.filter(w => w.date >= K.addDays(K.ymd(), -Math.max(n, 7))).slice(0, 8), weight: W.weight };
   },
   run_routine({ name }) {
     const r = near(routines(), name, 'name'); if (!r) return { error: 'no routine called ' + name + '. Routines: ' + routines().map(x => x.name).join(', ') };
