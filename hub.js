@@ -155,6 +155,8 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     ['coach', 'Money Coach', 'adviser/', '#f06a6a', '<path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"/><path d="M3 21h19"/>'],
     ['clothes', 'Clothes', 'clothes/', '#e0115f', '<path d="M8 3l4 2.5L16 3l5 3.5-2.5 4L16 9v12H8V9l-2.5 1.5L3 6.5z"/>'],
     ['shave', 'Shaving', 'shaving/', '#ff6f6f', '<path d="M7 3h10v5H7z"/><path d="M12 8v13M9 21h6"/><path d="M7 5.5h10"/>'],
+    ['tomorrow', 'Plan tomorrow', 'tomorrow/', '#a78bfa', '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M9 12l2 2 4-4"/>'],
+    ['challenge', 'Challenge', 'challenge/', '#ffb020', '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'],
     ['add', 'Quick add', 'add/', '#ff3b4e', '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'],
     ['monster', 'Monster', 'monster/', '#ff3d00', '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>'],
   ];
@@ -216,8 +218,8 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     document.body.appendChild(nav);
     nav.querySelector('[data-hub-apps]').addEventListener('click', openApps);
   }
-  var GROUPS = [['Daily', ['add', 'ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-    ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
+  var GROUPS = [['Daily', ['add', 'tomorrow', 'ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
+    ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
   function openApps() {
     var bg = document.createElement('div'); bg.className = 'hub-apps';
     var hidden = lsGet('hub.apps.hidden', []) || [], use = lsGet('hub.appuse', {}) || {};

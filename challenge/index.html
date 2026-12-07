@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Challenge · Uquna</title>
+<meta name="theme-color" content="#0b0607">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .lb { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .lb:first-child { border-top: 0; } .lb .n { width: 28px; font-weight: 900; font-size: 18px; color: var(--muted); text-align: center; }
+  .lb.me { background: color-mix(in srgb, var(--c) 10%, transparent); } .lb .t { flex: 1; min-width: 0; } .lb small { color: var(--muted); display: block; }
+  .lb .v { font-weight: 800; font-size: 18px; text-align: right; } .lb .v small { font-weight: 600; font-size: 11px; }
+</style>
+</head>
+<body style="--c:#ffb020">
+<div class="wrap" id="app"></div>
+<script src="../lib/kit.js"></script>
+<script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
+<script>
+/* 🏁 Weekly challenge with 1-3 friends, no accounts and no server: your score travels in a link.
+   Send yours, they open it (it's saved on their phone) and send theirs back. Resend any time to update.
+   The link holds only: your name, the week, steps, workouts and active days. */
+const { esc } = K;
+const mon = s => { const d = K.fromYmd(s); return K.addDays(s, -((d.getDay() + 6) % 7)); };
+const WK = mon(K.ymd());
+let metric = K.get('chal.metric', 'steps');
+function myWeek(w = WK) {
+  const days = [...Array(7)].map((_, i) => K.addDays(w, i)).filter(d => d <= K.ymd());
+  const steps = days.reduce((a, d) => a + (K.stepsOn(d) || 0), 0);
+  const ses = (K.raw('wl_ses', []) || []).filter(s => s.finishedAt && days.includes(K.ymd(new Date(s.finishedAt))));
+  const active = days.filter(d => (K.stepsOn(d) || 0) >= 8000 || ses.some(s => K.ymd(new Date(s.finishedAt)) === d)).length;
+  return { n: K.get('chal.name', '') || 'Me', w, s: steps, g: ses.length, a: active, t: Date.now() };
+}
+const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
+const friends = () => K.get('chal.friends', {}) || {};
+function link() { return new URL('./', location.href).href + '#c=' + enc(myWeek()); }
+const score = (x, m = metric) => m === 'steps' ? x.s : m === 'workouts' ? x.g : x.a;
+const fmt = (x, m = metric) => m === 'steps' ? (x.s || 0).toLocaleString() + '<small> steps</small>' : m === 'workouts' ? x.g + '<small> workouts</small>' : x.a + '<small>/7 days</small>';
+function render() {
+  const me = myWeek(), F = Object.values(friends()), cur = F.filter(f => f.w === WK), last = F.filter(f => f.w === K.addDays(WK, -7));
+  const all = [Object.assign({ me: true }, me), ...cur].sort((a, b) => score(b) - score(a));
+  let h = K.header('Challenge', 'star');
+  if (!K.get('chal.name', '')) h += `<div class="card"><div class="k">Your name in the challenge</div><div style="display:flex;gap:8px;margin-top:8px"><input id="nm" placeholder="e.g. Jay" style="flex:1"><button class="btn primary" type="button" data-act="name">Save</button></div></div>`;
+  h += `<div class="seg" style="margin-bottom:12px">${[['steps', '👟 Steps'], ['workouts', '🏋️ Workouts'], ['active', '🔥 Active days']].map(([k, l]) => `<button type="button" data-m="${k}" aria-pressed="${metric === k}">${l}</button>`).join('')}</div>`;
+  h += `<div class="k" style="margin:0 2px 8px">This week · ends Sunday</div><div class="card" style="padding:0">${all.map((x, i) => `<div class="lb${x.me ? ' me' : ''}"><span class="n">${i === 0 && all.length > 1 ? '👑' : i + 1}</span><div class="t"><b>${esc(x.n)}${x.me ? ' (you)' : ''}</b><small>${x.me ? 'live' : 'updated ' + esc(ago(x.t))}</small></div><div class="v">${fmt(x)}</div></div>`).join('')}</div>`;
+  if (!cur.length) h += `<p class="small muted" style="margin:8px 2px">No friends in this week's challenge yet. Send them your link 👇</p>`;
+  h += `<button class="btn primary block" type="button" data-act="share" style="width:100%;margin-top:12px;padding:13px">📤 Send my score to friends</button>`;
+  h += `<p class="small muted" style="margin:10px 2px">How it works: your friend opens your link (they need Uquna too) and taps <b>Send my score</b> back to you. Re-send yours whenever you want them to see your new numbers. There's no server: only your name, steps, workouts and active days are in the link.</p>`;
+  if (last.length) { const lw = [Object.assign({ me: true }, myWeek(K.addDays(WK, -7))), ...last].sort((a, b) => score(b) - score(a));
+    h += `<div class="k" style="margin:16px 2px 8px">Last week · winner: ${esc(lw[0].me ? 'you 🎉' : lw[0].n)}</div><div class="card" style="padding:0">${lw.map((x, i) => `<div class="lb${x.me ? ' me' : ''}"><span class="n">${i + 1}</span><div class="t"><b>${esc(x.n)}</b></div><div class="v">${fmt(x)}</div></div>`).join('')}</div>`; }
+  if (F.length) h += `<p class="small" style="margin:14px 2px"><button type="button" data-act="clear" style="color:var(--muted)">Remove friends' scores</button></p>`;
+  K.$('#app').innerHTML = h;
+}
+function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+async function share() {
+  if (!K.get('chal.name', '')) { K.toast('Fill in your name first'); return; }
+  const u = link(), me = myWeek(), text = `🏁 My week in Uquna: ${me.s.toLocaleString()} steps, ${me.g} workouts. Beat that! Open this and send yours back:`;
+  if (navigator.share) { try { await navigator.share({ title: 'Uquna challenge', text, url: u }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + ' ' + u); K.toast('Link copied. Paste it to your friend.'); } catch (e) { prompt('Copy this link:', u); }
+}
+/* a friend's link: save their score */
+function readLink() {
+  const m = location.hash.match(/#c=([\w-]+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  try { const f = dec(m[1]); if (!f || !f.n || !f.w) throw 0;
+    if (f.n === (K.get('chal.name', '') || 'Me') && Math.abs(f.t - Date.now()) < 5000) return;
+    const F = friends(), key = f.n.toLowerCase() + '|' + f.w; if (!F[key] || F[key].t < f.t) F[key] = { n: String(f.n).slice(0, 24), w: f.w, s: +f.s || 0, g: +f.g || 0, a: +f.a || 0, t: +f.t || Date.now() };
+    Object.keys(F).forEach(k => { if (F[k].w < K.addDays(WK, -14)) delete F[k]; }); K.put('chal.friends', F);
+    K.toast(`${f.n} joined your challenge${f.w !== WK ? ' (an older week)' : ''}`);
+  } catch (e) { K.toast('That challenge link is broken'); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.m) { metric = b.dataset.m; K.put('chal.metric', metric); render(); }
+  else if (b.dataset.act === 'name') { const v = K.$('#nm').value.trim().slice(0, 24); if (v) { K.put('chal.name', v); render(); } }
+  else if (b.dataset.act === 'share') share();
+  else if (b.dataset.act === 'clear') { if (confirm('Remove all friends from the challenge?')) { K.put('chal.friends', {}); render(); } }
+});
+addEventListener('hashchange', () => { readLink(); render(); });
+readLink(); render();
+</script>
+</body>
+</html>

@@ -30,6 +30,7 @@
 <button class="fab" id="fab" type="button" aria-label="Add"></button>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
 <script src="../lib/files.js"></script>
 <script src="../lib/bankimport.js"></script>
 <script>
@@ -118,7 +119,7 @@ function quickAdd(text) {
 function checkBudget(t) {
   if (t.type === 'in') return K.toast(`+${eur(t.amount)} added`);
   const b = K.num((K.get('budgets', {}) || {})[t.cat]);
-  if (!b) return K.toast(`${eur(t.amount)} · ${t.cat}`);
+  if (!b) return K.toast(`${eur(t.amount)} · ${t.cat}${K.goalCost && K.goalCost(t.amount) ? ' = ' + K.goalCost(t.amount) : ''}`);
   const used = monthTx(t.date.slice(0, 7)).filter(x => x.type !== 'in' && x.cat === t.cat).reduce((a, x) => a + K.num(x.amount), 0);
   K.toast(used > b ? `⚠️ Over your ${t.cat} budget by ${eur(used - b)}` : used > b * .8 ? `Careful: ${eur(b - used)} left for ${t.cat}` : `${eur(b - used)} left for ${t.cat} this month`);
 }
@@ -216,6 +217,17 @@ function savingsHtml() {
       <div class="progress" style="margin-top:7px"><i style="width:${pct}%"></i></div></button>
       <button class="btn sm" type="button" data-add="${g.id}" aria-label="Add money to ${esc(g.name)}">+ €</button></div>`;
   }).join('')}</div>`;
+  /* 🎯 what it costs: your habits in savings-goal terms */
+  const mg = K.mainGoal && K.mainGoal();
+  if (mg) {
+    const can = 2.2, cans = (K.get('monster', []) || []).filter(x => x.date >= K.addDays(K.ymd(), -27)).length / 4;
+    const L = [], sk = K.goalSooner(can * 3), snack = monthTx(K.ymd().slice(0, 7)).filter(x => x.type !== 'in' && /food|snack|eten/i.test(x.cat || '')).reduce((a, x) => a + K.num(x.amount), 0);
+    L.push(`🥤 One Monster (${eur(can)}) = ${(can / K.num(mg.target) * 100).toFixed(1)}% of ${esc(mg.name)}`);
+    if (cans >= 1) L.push(`You drink about ${Math.round(cans)} a week = ${eur(cans * can)} a week, ${eur(cans * can * 52)} a year`);
+    if (sk && sk.days > 0) L.push(`Skip 3 cans a week → ${esc(mg.name)} about <b>${K.plural(sk.days, 'day')} sooner</b> (now ~${K.plural(sk.weeksNow, 'week')} at ${eur(sk.save)} saved a week)`);
+    if (snack > 15) L.push(`Food and snacks this month: ${eur(snack)} = ${Math.round(snack / K.num(mg.target) * 100)}% of the goal`);
+    html += `<div class="card" style="margin-top:12px"><div class="k">🎯 What it costs</div>${L.map(x => `<div class="small" style="margin-top:6px">${x}</div>`).join('')}</div>`;
+  }
   if (wish.length) html += `<div class="sec">From your wishlist<a class="act" href="../shopping/#wishlist">Open</a></div><div class="list">${wish.map(w => `<a class="item" href="../shopping/#wishlist" style="text-decoration:none"><span class="body"><span class="title">${esc(w.name)}</span><span class="meta"><span>${eur(w.saved || 0)} of ${eur(w.price)}</span></span><div class="progress" style="margin-top:7px"><i style="width:${Math.min(100, K.num(w.saved) / K.num(w.price) * 100)}%"></i></div></span></a>`).join('')}</div>`;
   return html;
 }

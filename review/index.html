@@ -29,6 +29,7 @@
 <div class="wrap" id="app"></div>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
 <script src="../lib/ai.js"></script>
 <script>
 const monday = s => { const d = K.fromYmd(s), n = (d.getDay() + 6) % 7; return K.addDays(s, -n); };
@@ -71,6 +72,8 @@ function render() {
   const tests = K.homework.all().filter(x => !x.done && x.type === 'test' && x.due > r.end && x.due <= K.addDays(r.end, 7));
   if (off === 0 && tests.length) H.push(['📝', `Coming up next week: ${tests.map(x => x.subject || x.title).join(', ')}.`]);
   if (H.length) h += `<div class="sec">Highlights</div><div class="list">${H.map(([i, t]) => `<div class="hl"><span>${i}</span><span>${K.esc(t)}</span></div>`).join('')}</div>`;
+  const bo = K.bestOf ? K.bestOf(start) : [];
+  if (bo.length) h += `<div class="sec">🏆 Best of the week<button class="act" type="button" data-act="share" style="float:right;color:var(--c);font-weight:700">Share</button></div><div class="list">${bo.map(([i, k, v, d]) => `<div class="hl"><span>${i}</span><span><b>${K.esc(k)}</b> · ${K.esc(v)}${d ? ` <span class="small muted">${K.esc(d)}</span>` : ''}</span></div>`).join('')}</div>`;
   if (off === 0) h += patternsHtml();
   const c = K.reviewCfg();
   h += `<div class="list" style="margin-top:16px"><div class="item"><span class="body"><span class="title">Sunday notification</span><span class="meta"><span>${c.on ? 'Every Sunday at ' + c.time : 'Off'}</span></span></span><button class="sw" type="button" role="switch" aria-checked="${c.on}" data-act="tog" aria-label="Sunday review notification" style="width:50px;height:30px;border-radius:99px;background:${c.on ? 'var(--c)' : 'var(--surface-3)'}"></button></div></div>`;
@@ -113,6 +116,12 @@ function patterns() {
   cmp('🔥', good.filter(r => r.habits != null).map(r => r.habits), bad.filter(r => r.habits != null).map(r => r.habits), x => Math.round(x * 100) + '%', (A, B) => A - B >= .12 ? `You keep ${Math.round(A * 100)}% of your habits after a good night, ${Math.round(B * 100)}% after a short one.` : '');
   /* workout days → spending */
   cmp('💸', R.filter(r => !r.workout).map(r => r.spent), R.filter(r => r.workout).map(r => r.spent), K.eur, (A, B) => A - B >= 3 && A > B * 1.4 ? `You spend more on days you don't train (${K.eur(A)} vs ${K.eur(B)} a day).` : '', 5);
+  /* 🎮 Overwatch: win rate after a good night vs a short one (daily snapshots) */
+  try { const sn = K.get('owsnaps', []) || [], g = x => ((x.qp || {}).gp || 0) + ((x.comp || {}).gp || 0), wn = x => ((x.qp || {}).gw || 0) + ((x.comp || {}).gw || 0), gd = [], bd = [];
+    for (let i = 1; i < sn.length; i++) { const a = sn[i - 1], b = sn[i]; if (K.addDays(a.d, 1) !== b.d) continue; const games = g(b) - g(a), wins = wn(b) - wn(a); if (games < 1 || games > 40) continue;
+      const r = by(b.d), night = r.sleep; if (!night) continue; for (let k = 0; k < games; k++) (night >= r.goal - 30 ? gd : night < r.goal - 60 ? bd : []).push(k < wins ? 1 : 0); }
+    cmp('🎮', gd, bd, x => Math.round(x * 100) + '%', (A, B) => A - B >= .06 ? `You win ${Math.round(A * 100)}% of Overwatch games after a good night, ${Math.round(B * 100)}% after a short one.` : B - A >= .06 ? `Your Overwatch wins don't drop after short nights (${Math.round(B * 100)}% vs ${Math.round(A * 100)}%).` : '', 8);
+  } catch (e) {}
   return P.sort((a, b) => b.size - a.size).slice(0, 5);
 }
 let aiText = '', aiBusy = false;
@@ -136,9 +145,32 @@ function mdLite(md) {
   for (const ln of String(md || '').split('\n')) { const t = ln.trim(); if (/^[-*•]\s/.test(t)) { if (!ul) { out += '<ul>'; ul = true; } out += '<li>' + inl(t.replace(/^[-*•]\s*/, '')) + '</li>'; } else { if (ul) { out += '</ul>'; ul = false; } if (t) out += '<p style="margin:0 0 6px">' + inl(t.replace(/^#+\s*/, '')) + '</p>'; } }
   return out + (ul ? '</ul>' : '');
 }
+/* 🏆 a picture of your week (1080×1350) to share or save */
+async function shareCard() {
+  const start = K.addDays(monday(K.ymd()), off * 7), bo = K.bestOf(start), r = K.weekReview(start), lv = K.xp ? K.xp() : null;
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 1350); g.addColorStop(0, '#2a0a10'); g.addColorStop(1, '#0b0607'); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
+  x.fillStyle = '#ff3b4e'; x.fillRect(80, 120, 120, 10);
+  x.fillStyle = '#fff'; x.font = '800 78px Inter, system-ui, sans-serif'; x.fillText('My week', 80, 240);
+  const s0 = K.fromYmd(start), s6 = K.fromYmd(K.addDays(start, 6)), mo = d => K.MONTHS[d.getMonth()].slice(0, 3);
+  x.fillStyle = '#ab9397'; x.font = '600 38px Inter, system-ui, sans-serif'; x.fillText(`${s0.getDate()} ${mo(s0)} – ${s6.getDate()} ${mo(s6)}${lv ? ` · Level ${lv.level}` : ''}`, 80, 300);
+  let y = 410;
+  for (const [ic, k, v, d] of bo.slice(0, 5)) {
+    x.fillStyle = 'rgba(255,255,255,.06)'; x.beginPath(); x.roundRect ? x.roundRect(60, y - 70, 960, 150, 28) : x.rect(60, y - 70, 960, 150); x.fill();
+    x.font = '64px system-ui, sans-serif'; x.fillText(ic, 90, y + 25);
+    x.fillStyle = '#ab9397'; x.font = '700 30px Inter, system-ui, sans-serif'; x.fillText(k.toUpperCase(), 200, y - 10);
+    x.fillStyle = '#fff'; x.font = '800 46px Inter, system-ui, sans-serif'; let val = v + (d ? '  ·  ' + d : ''); while (x.measureText(val).width > 790 && val.length > 4) val = val.slice(0, -2); x.fillText(val, 200, y + 48);
+    y += 180;
+  }
+  x.fillStyle = '#ff3b4e'; x.font = '700 34px Inter, system-ui, sans-serif'; x.fillText(`${r.workouts} workouts · ${r.sleepAvg ? Math.floor(r.sleepAvg / 60) + 'h' + K.pad(r.sleepAvg % 60) + ' sleep a night' : ''}`, 80, 1270);
+  const blob = await new Promise(res => c.toBlob(res, 'image/png')), file = new File([blob], 'my-week.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'My week' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'my-week.png'; a.click(); K.toast('Saved as my-week.png');
+}
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.act === 'ai') { askAi(); return; }
+  if (b.dataset.act === 'share') { shareCard(); return; }
   if (b.dataset.w) { off = Math.min(0, off + +b.dataset.w); render(); }
   else if (b.dataset.act === 'tog') { const c = K.reviewCfg(); c.on = !c.on; K.put('review', c); render(); K.toast(c.on ? 'You get your review every Sunday at ' + c.time : 'Sunday review off'); }
 });

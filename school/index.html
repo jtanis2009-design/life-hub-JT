@@ -31,6 +31,7 @@
 <button class="fab" id="fab" type="button" aria-label="Add"></button>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
 <script src="../lib/ics.js"></script>
 <script src="../lib/ai.js"></script>
 <script>
@@ -347,9 +348,18 @@ function hwHtml() {
   let html = '';
   const tests = open.filter(h => h.type === 'test' && h.due >= today).slice(0, 3);
   if (tests.length) html += `<div class="grid2">${tests.slice(0, 2).map(t => { const n = K.daysUntil(t.due); return `<div class="stat" style="--c:${K.subjectColor(t.subject)}"><div class="k">Test · ${esc(t.subject || '')}</div><div class="v num">${n === 0 ? 'Today' : n}<small>${n === 0 ? '' : n === 1 ? ' day' : ' days'}</small></div><div class="s">${esc(t.title)}</div></div>`; }).join('')}</div>`;
+  html += pomoHtml();
+  /* 📝 test week: 2+ tests in 7 days */
+  const tw = K.testWeek && K.testWeek();
+  if (tw) html += `<div class="card" style="border-color:var(--warn)"><div class="k">📝 Test week</div><p class="small" style="margin:6px 0 4px">${K.plural(tw.tests.length, 'test')} in the next 7 days: ${tw.tests.map(x => `<b>${esc(x.subject || x.title)}</b> ${esc(K.fmtDay(x.due).toLowerCase())}`).join(', ')}.</p>
+    <p class="small muted" style="margin:0">Uquna switches to test-week mode: study blocks are 50 minutes (with apps blocked), workouts are suggested on Quick mode, and Today shows what to study first.</p></div>`;
+  /* 🎯 what you need on the next tests (from your grades) */
+  const need = open.filter(h => h.type === 'test' && h.due >= today && h.due <= K.addDays(today, 21) && h.subject).map(h => { const gs = K.grades.all().filter(g => g.subject === h.subject); if (!gs.length) return null;
+    const goal = gradeGoal(h.subject), n = needNext(gs, goal, +h.weight || 1); return { h, goal, n, avg: avgOf(gs) }; }).filter(Boolean);
+  if (need.length) html += `<div class="sec">🎯 What you need</div><div class="list">${need.map(x => `<button class="item" type="button" data-subj="${esc(x.h.subject)}" style="width:100%;--dot:${K.subjectColor(x.h.subject)}"><span class="bar"></span><span class="body"><span class="title">${esc(x.h.subject)} · ${esc(K.fmtDay(x.h.due))}</span><span class="meta"><span>average ${x.avg.toFixed(1)}</span><span>goal ${x.goal.toFixed(1)}</span></span></span><span class="right num" style="font-size:18px;color:${x.n > 10 ? 'var(--bad)' : x.n > 7 ? 'var(--warn)' : 'var(--good)'}">${x.n > 10 ? 'no' : x.n < 1 ? 'safe' : x.n.toFixed(1)}</span></button>`).join('')}</div>`;
   /* 📚 study plan for the coming week */
   const sessions = []; for (let i = 0; i < 8; i++) sessions.push(...K.studyOn(K.addDays(today, i)));
-  if (sessions.length) html += `<div class="sec">📚 Study plan<button class="act" type="button" data-act="studycfg">Settings</button></div><div class="list">${sessions.map(x => `<div class="item ${x.done ? 'done' : ''}"><button class="check" type="button" data-study="${x.test.id}|${x.date}" aria-pressed="${x.done}" aria-label="Done" style="width:28px;height:28px;border-radius:9px;border:2px solid ${K.subjectColor(x.test.subject)};background:${x.done ? K.subjectColor(x.test.subject) : 'transparent'};color:#0b0607;font-weight:900;flex:none">${x.done ? '✓' : ''}</button><span class="body"><span class="title">${esc(x.test.subject || x.test.title)}: ${x.min} min</span><span class="meta"><span class="${x.date === today ? 'soon' : ''}">${x.date === today ? 'Today' : K.fmtDay(x.date)}</span><span>session ${x.n} of ${x.of}</span><span>test ${K.fmtDay(x.test.due)}</span></span></span></div>`).join('')}</div>`;
+  if (sessions.length) html += `<div class="sec">📚 Study plan<button class="act" type="button" data-act="studycfg">Settings</button></div><div class="list">${sessions.map(x => `<div class="item ${x.done ? 'done' : ''}"><button class="check" type="button" data-study="${x.test.id}|${x.date}" aria-pressed="${x.done}" aria-label="Done" style="width:28px;height:28px;border-radius:9px;border:2px solid ${K.subjectColor(x.test.subject)};background:${x.done ? K.subjectColor(x.test.subject) : 'transparent'};color:#0b0607;font-weight:900;flex:none">${x.done ? '✓' : ''}</button><span class="body"><span class="title">${esc(x.test.subject || x.test.title)}: ${x.min} min</span><span class="meta"><span class="${x.date === today ? 'soon' : ''}">${x.date === today ? 'Today' : K.fmtDay(x.date)}</span><span>session ${x.n} of ${x.of}</span><span>test ${K.fmtDay(x.test.due)}</span></span></span>${x.done ? '' : `<button class="btn" type="button" data-pomo="${x.test.id}|${x.date}|${x.min}" style="flex:none;padding:7px 11px">▶ Start</button>`}</div>`).join('')}</div>`;
   if (!open.length) html += `<div class="empty"><b>All homework done 🎉</b>Tap + to add homework, a test or an assignment.</div>`;
   const groups = [['Overdue', h => h.due && h.due < today], ['Today', h => h.due === today], ['Tomorrow', h => h.due === K.addDays(today, 1)],
     ['This week', h => h.due > K.addDays(today, 1) && h.due <= K.addDays(today, 7)], ['Later', h => h.due > K.addDays(today, 7)], ['No date', h => !h.due]];
@@ -450,11 +460,11 @@ function needFor(subject) {
     title: `${subject}: what do I need?`, saveLabel: 'Close',
     fields: [
       { type: 'html', k: '_now', html: `<p class="muted" style="margin-top:-6px">Your average now: <b style="color:var(--ink)">${a.toFixed(2)}</b> from ${K.plural(gs.length, 'grade')}.</p>` },
-      { k: 'target', label: 'Average I want', type: 'number', value: 5.5, half: true },
+      { k: 'target', label: 'Average I want', type: 'number', value: gradeGoal(subject), half: true },
       { k: 'weight', label: 'Weight of next test', type: 'number', value: 1, half: true },
       { type: 'html', k: '_out', html: `<div class="card hl" id="needOut" style="margin:0"></div>` },
     ],
-    change: v => calc(v), save: () => {},
+    change: v => { calc(v); setGradeGoal(subject, +v.target); }, save: () => {},
   });
   const calc = v => {
     const W = gs.reduce((s, g) => s + (+g.weight || 1), 0), S = gs.reduce((s, g) => s + K.num(g.grade) * (+g.weight || 1), 0);
@@ -463,8 +473,47 @@ function needFor(subject) {
       : need < 1 ? `<div class="k">You’re safe</div><div class="big">Even a 1.0 keeps you at ${(+v.target).toFixed(1)}</div>`
       : `<div class="k">You need at least</div><div class="big num">${need.toFixed(1)}</div>`;
   };
-  calc({ target: 5.5, weight: 1 });
+  calc({ target: gradeGoal(subject), weight: 1 });
 }
+/* 🎯 the average you want per subject (remembered from the calculator) */
+function gradeGoal(subject) { return +((K.get('gradegoals', {}) || {})[subject] || 5.5); }
+function setGradeGoal(subject, v) { if (!(v >= 1 && v <= 10)) return; const g = K.get('gradegoals', {}) || {}; g[subject] = v; K.put('gradegoals', g); }
+
+/* ⏱️ Pomodoro: study blocks that block distracting apps (Focus) and count toward your study streak */
+const POMO = () => K.get('pomo', null);
+function pomoHtml() {
+  const p = POMO(), streak = K.studyStreak(), by = K.studyBySubject(), tot = Object.values(by).reduce((a, b) => a + b, 0);
+  let h = '';
+  if (p && p.until > Date.now() - 1000) { const left = Math.max(0, Math.round((p.until - Date.now()) / 1000));
+    h += `<div class="card" style="border-color:var(--c);text-align:center"><div class="k">${p.brk ? '☕ Break' : '📖 Studying ' + esc(p.subject || '')}</div><div class="big num" id="pomoLeft" style="font-size:44px;margin:6px 0">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>
+      <p class="small muted" style="margin:0 0 10px">${p.brk ? 'Stand up, drink water, look away from screens.' : (window.LifeHubNative && LifeHubNative.setBlocks ? 'Your Focus apps are blocked until the timer ends.' : 'Phone away. You got this.')}</p>
+      <button class="btn" type="button" data-act="pomo-stop">${p.brk ? 'Skip break' : 'Stop (logs the minutes so far)'}</button></div>`; }
+  else h += `<div class="card"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="k">⏱️ Study timer</div><p class="small muted" style="margin:4px 0 0">${streak ? `🔥 ${K.plural(streak, 'day')} study streak · ` : ''}${tot ? `${tot} min this week` : 'No study logged this week yet'}${tot ? ': ' + Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${esc(k)} ${v}`).join(', ') : ''}</p></div><button class="btn primary" type="button" data-pomo="||">▶ Study</button></div></div>`;
+  return h;
+}
+function pomoStart(testId, date, min) {
+  const tw = K.testWeek && K.testWeek(), t = testId ? K.homework.byId(testId) : null, dur = +min || (tw ? 50 : 25);
+  const go = subject => { const until = Date.now() + dur * 60000; K.put('pomo', { until, start: Date.now(), min: dur, subject, testId: testId || '', date: date || K.ymd() });
+    try { const f = Object.assign({ apps: [], until: 0 }, K.get('focus', {}) || {}); f.until = until; K.put('focus', f); if (window.LifeHubNative && LifeHubNative.setBlocks) LifeHubNative.setBlocks(JSON.stringify(f)); } catch (e) {}
+    try { if (window.LifeHubNative && LifeHubNative.restTimer) LifeHubNative.restTimer(dur * 60, '📖 ' + (subject || 'Study')); } catch (e) {}
+    tab = 'homework'; render(); K.toast(`📖 ${dur} min of ${subject || 'study'}. Go!`); };
+  if (t) return go(t.subject || t.title);
+  K.form({ title: 'What are you studying?', fields: [{ k: 'subject', label: 'Subject', value: subjects()[0] || '', attrs: 'list="subjlistP"' }, { type: 'html', k: '_dl', html: `<datalist id="subjlistP">${subjects().map(s => `<option value="${esc(s)}">`).join('')}</datalist>` },
+    { k: 'min', label: 'Minutes', type: 'seg', value: String(dur), options: [['25', '25'], ['50', '50'], ['15', '15']] }], saveLabel: 'Start', save(v) { min = +v.min; return go(v.subject); } });
+}
+function pomoEnd(stopped) {
+  const p = POMO(); if (!p) return; K.put('pomo', null);
+  try { const f = Object.assign({}, K.get('focus', {}) || {}); if (f.until && f.until <= (p.until || 0) + 1000) { f.until = 0; K.put('focus', f); if (window.LifeHubNative && LifeHubNative.setBlocks) LifeHubNative.setBlocks(JSON.stringify(f)); } } catch (e) {}
+  if (p.brk) { render(); return; }
+  const mins = Math.round((Math.min(Date.now(), p.until) - p.start) / 60000);
+  if (mins >= 3) { K.studyLog.upsert({ id: K.uid(), date: K.ymd(), subject: p.subject || 'Other', testId: p.testId || '', min: mins, at: Date.now() });
+    if (p.testId) { const done = K.studyLog.all().filter(x => x.testId === p.testId && x.date === p.date).reduce((a, x) => a + x.min, 0), plan = K.studyPlan(K.homework.byId(p.testId)).find(x => x.date === p.date);
+      if (plan && done >= plan.min * 0.8) K.studyTick(p.testId, p.date, true); } }
+  if (!stopped) { K.put('pomo', { until: Date.now() + 5 * 60000, start: Date.now(), brk: true }); try { if (window.LifeHubNative && LifeHubNative.restTimer) LifeHubNative.restTimer(300, '☕ Break'); } catch (e) {} }
+  render(); K.toast(mins >= 3 ? `📖 ${mins} min logged · 🔥 ${K.plural(K.studyStreak(), 'day')} streak` : 'Stopped');
+}
+setInterval(() => { const p = POMO(); if (!p) return; if (Date.now() >= p.until) { try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {} pomoEnd(false); return; }
+  const el = document.getElementById('pomoLeft'); if (el) { const l = Math.round((p.until - Date.now()) / 1000); el.textContent = Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0'); } }, 1000);
 
 /* ---------- setup ---------- */
 function setupHtml() {
@@ -520,6 +569,8 @@ document.addEventListener('click', e => {
   if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); render(); }
   else if (d.act === 'att-shot') attShot();
   else if (d.study) { const [id, dt] = d.study.split('|'); const on = b.getAttribute('aria-pressed') !== 'true'; K.studyTick(id, dt, on); render(); if (on) K.toast('📚 Session done! 💪'); }
+  else if (d.pomo != null) { const [id, dt, mn] = d.pomo.split('|'); pomoStart(id, dt, mn); }
+  else if (d.act === 'pomo-stop') { const p = POMO(); if (p && p.brk) { K.put('pomo', null); render(); } else pomoEnd(true); }
   else if (d.act === 'studycfg') { const c = K.studyCfg(); K.form({ title: 'Study planner', fields: [{ k: 'on', label: 'Plan study sessions before tests', type: 'checkbox', value: c.on }, { k: 'days', label: 'Sessions per test', type: 'number', value: c.days, half: true }, { k: 'min', label: 'Minutes each', type: 'number', value: c.min, half: true }, { k: 'time', label: 'Reminder time', type: 'time', value: c.time, half: true }, { k: 'skipWeekend', label: 'Skip weekends', type: 'checkbox', value: c.skipWeekend, half: true }, { type: 'html', k: 'h', html: '<p class="small muted">Each test can have its own number in its edit screen.</p>' }],
     save(v) { K.put('studycfg', { on: v.on, days: Math.max(1, Math.min(7, Math.round(v.days || 3))), min: Math.max(5, Math.round(v.min || 30)), time: v.time || '17:00', skipWeekend: v.skipWeekend }); render(); } }); }
   else if (d.act === 'att-type') attType();

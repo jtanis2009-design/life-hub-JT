@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plan tomorrow · Uquna</title>
+<meta name="theme-color" content="#0b0607">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .row { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .row:first-of-type { border-top: 0; } .row .t { flex: 1; min-width: 0; } .row small { color: var(--muted); display: block; }
+  .row button.tick { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); flex: none; font-weight: 800; color: #0b0607; }
+  .row button.tick[aria-pressed="true"] { background: var(--c); border-color: var(--c); }
+  .step { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; margin: 18px 2px 8px; }
+  .step b { width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #0b0607; display: grid; place-items: center; font-size: 12px; letter-spacing: 0; }
+</style>
+</head>
+<body style="--c:#a78bfa">
+<div class="wrap" id="app"></div>
+<script src="../lib/kit.js"></script>
+<script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
+<script>
+/* 🌙 Plan tomorrow: 2 minutes in the evening. Look at tomorrow, pick up to 3 to-dos, set the alarm, done. */
+const { esc } = K, T = K.addDays(K.ymd(), new Date().getHours() < 4 ? 0 : 1);
+let picked = null;
+function render() {
+  const d = K.fromYmd(T), les = K.lessonsOn(T), mp = K.morningPlan(T), bp = K.bedPlan(T), w = (() => { try { return K.workoutPlan(T); } catch { return null; } })();
+  const hwDue = K.homework.all().filter(h => !h.done && h.due === T), tests = K.homework.all().filter(h => !h.done && h.type === 'test' && h.due > T && h.due <= K.addDays(T, 3));
+  const ev = K.events.all().filter(e => e.date === T), sh = K.shifts.all().filter(x => x.date === T), study = K.studyOn(T);
+  const todos = K.tasks.all().filter(x => !x.done), dueT = todos.filter(x => x.due === T), over = todos.filter(x => x.due && x.due < T), loose = todos.filter(x => !x.due).sort((a, b) => (b.priority || 0) - (a.priority || 0));
+  if (picked == null) picked = dueT.map(x => x.id);
+  const alarms = K.alarms.all().filter(a => a.on).map(a => [a, K.alarmTime(a, T)]).filter(x => x[1]);
+  const wake = mp && mp.wake ? mp.wake : K.hm(bp.wake);
+  let h = K.header('Plan tomorrow', 'sleep');
+  h += `<p class="small muted" style="margin:-4px 2px 10px">${K.DAYS[d.getDay()]} ${d.getDate()} ${K.MONTHS[d.getMonth()]}. Two minutes, then you can stop thinking about it.</p>`;
+  h += `<div class="step"><b>1</b>Tomorrow</div><div class="card">`;
+  if (les.length) h += `<div class="row"><span>🏫</span><div class="t"><b>${K.plural(les.length, 'lesson')}</b> · ${esc(les[0].start)}–${esc(les[les.length - 1].end || '')}<small>${les.map(l => esc(l.subject)).join(', ')}</small></div></div>`;
+  else h += `<div class="row"><span>🏫</span><div class="t"><b>No school</b></div></div>`;
+  if (mp && mp.leave) { const wx = K.wxAt ? K.wxAt(new Date(T + 'T' + mp.leave).getTime()) : null; h += `<div class="row"><span>🚌</span><div class="t"><b>Leave ${esc(mp.leave)}</b>${mp.line ? ' · ' + esc(mp.line) : ''}<small>at school ${esc(mp.arrive || '')}${wx ? ' · ' + esc(K.wearTip(wx)) : ''}</small></div></div>`; }
+  for (const x of sh) h += `<div class="row"><span>💼</span><div class="t"><b>Work ${esc(x.start)}–${esc(x.end)}</b><small>${K.eur(K.shiftPay(x))}</small></div></div>`;
+  for (const e of ev) h += `<div class="row"><span>📅</span><div class="t"><b>${esc(e.title)}</b><small>${esc(e.start || 'all day')}${e.place ? ' · ' + esc(e.place) : ''}</small></div></div>`;
+  if (w && (w.exercises || []).length) h += `<div class="row"><span>🏋️</span><div class="t"><b>${esc(w.name || 'Workout')}</b><small>${K.plural(w.exercises.length, 'exercise')}${K.testWeek && K.testWeek() ? ' · test week: do it on Quick mode' : ''}</small></div></div>`;
+  for (const s of study) h += `<div class="row"><span>📖</span><div class="t"><b>Study ${esc(s.test.subject || s.test.title)}</b><small>${s.min} min · session ${s.n} of ${s.of} for the test on ${esc(K.fmtDay(s.test.due))}</small></div></div>`;
+  h += `</div>`;
+  if (hwDue.length || tests.length) {
+    h += `<div class="step"><b>2</b>School stuff</div><div class="card">`;
+    for (const x of hwDue) h += `<div class="row"><button class="tick" type="button" data-hw="${x.id}" aria-pressed="false" aria-label="Done"></button><div class="t"><b>${esc(x.subject ? x.subject + ': ' : '')}${esc(x.title)}</b><small>${x.type === 'test' ? '📝 test tomorrow' : 'due tomorrow'} · tap when it's done or in your bag</small></div></div>`;
+    for (const x of tests) h += `<div class="row"><span>📝</span><div class="t"><b>${esc(x.subject || x.title)} test</b><small>${esc(K.fmtDay(x.due))}</small></div></div>`;
+    h += `</div>`;
+  }
+  const n = hwDue.length || tests.length ? 3 : 2;
+  h += `<div class="step"><b>${n}</b>Pick up to 3 to-dos for tomorrow</div><div class="card">`;
+  const show = [...dueT, ...over, ...loose.slice(0, 6)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 9);
+  h += show.length ? show.map(x => `<div class="row"><button class="tick" type="button" data-td="${x.id}" aria-pressed="${picked.includes(x.id)}">${picked.includes(x.id) ? '✓' : ''}</button><div class="t">${esc(x.title)}<small>${x.due ? (x.due < T ? 'overdue since ' + esc(K.fmtDay(x.due)) : 'tomorrow') : 'no date'}</small></div></div>`).join('') : `<p class="small muted" style="margin:4px 0">No to-dos. Nice.</p>`;
+  h += `</div>${picked.length > 3 ? '<p class="small" style="color:var(--warn);margin:4px 2px">More than 3 is a lot on a school day. Keep the 3 that matter most.</p>' : ''}`;
+  h += `<div class="step"><b>${n + 1}</b>Alarm and bedtime</div><div class="card">`;
+  h += alarms.length ? alarms.map(([a, t]) => `<div class="row"><span>⏰</span><div class="t"><b>${esc(t)}</b><small>${esc(a.label || 'Alarm')}${a.smart ? ' · smart (bus-based)' : ''}</small></div></div>`).join('') : `<div class="row"><span>⏰</span><div class="t"><b>No alarm for tomorrow</b><small>Suggested: ${esc(wake)}</small></div><button class="btn primary" type="button" data-act="alarm" data-t="${esc(wake)}">Set ${esc(wake)}</button></div>`;
+  h += `<div class="row"><span>😴</span><div class="t"><b>Bed tonight at ${K.hm(bp.bed)}</b><small>${esc(bp.why)}</small></div></div></div>`;
+  h += `<button class="btn primary block" type="button" data-act="done" style="margin-top:16px;width:100%;padding:14px">Done, tomorrow is planned ✓</button>`;
+  K.$('#app').innerHTML = h;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.td) { const id = b.dataset.td; picked = picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id]; render(); }
+  else if (b.dataset.hw) { const x = K.homework.byId(b.dataset.hw); if (x) { x.done = true; x.doneAt = Date.now(); K.homework.upsert(x); K.toast('Done ✓', () => { x.done = false; K.homework.upsert(x); render(); }); render(); } }
+  else if (b.dataset.act === 'alarm') { K.alarms.upsert({ id: K.uid(), time: b.dataset.t, days: [], label: 'Tomorrow', on: true, smart: false, snooze: 9, once: T }); K.toast('⏰ Alarm set for ' + b.dataset.t); render(); }
+  else if (b.dataset.act === 'done') {
+    for (const t of K.tasks.all().filter(x => !x.done)) { if (picked.includes(t.id) && t.due !== T) { t.due = T; K.tasks.upsert(t); } }
+    const p = K.get('planned', {}) || {}; p[T] = Date.now(); Object.keys(p).filter(k => k < K.addDays(K.ymd(), -30)).forEach(k => delete p[k]); K.put('planned', p);
+    K.toast('Tomorrow is planned. Sleep well 🌙'); setTimeout(() => { location.href = '../'; }, 900);
+  }
+});
+render();
+/* bus times for tomorrow (needs the network); redraw when they arrive */
+try { K.planMorning(T).then(r => { if (r) render(); }).catch(() => {}); } catch (e) {}
+</script>
+</body>
+</html>

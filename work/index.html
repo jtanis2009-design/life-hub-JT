@@ -16,6 +16,7 @@
 <button class="fab" id="fab" type="button" aria-label="Add a shift"></button>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
 <script src="../lib/ai.js"></script>
 <script>
 const { esc } = K, SH = K.shifts;
@@ -34,6 +35,17 @@ function render() {
   const slip = (K.get('payslips', {}) || {})[month];
   if (slip != null && gross) { const diff = slip - gross; h += `<p class="small" style="margin:-4px 2px 10px;${Math.abs(diff) > 5 ? 'color:var(--bad)' : 'color:var(--muted)'}">Payslip says ${K.eur(slip)} gross: ${Math.abs(diff) <= 5 ? 'matches ✓' : diff < 0 ? `${K.eur(-diff)} less than your shifts add up to. Ask your boss!` : `${K.eur(diff)} more than expected (extra hours or a bonus?)`}</p>`; }
   h += `<div class="row-btns" style="margin:0 2px 12px"><button class="btn sm" type="button" data-act="slip">🧾 Check payslip</button>${gross ? `<button class="btn sm" type="button" data-act="tomoney">💰 Add to Money</button>` : ''}<button class="btn sm" type="button" data-act="rota">📸 Rota photo</button></div>`;
+  /* 💰 payday planner */
+  const pd = K.payday();
+  if (pd) h += `<div class="card"><div class="k">💰 Next payday · ${esc(K.fmtDay(pd.date))}${pd.days ? ` (in ${K.plural(pd.days, 'day')})` : ' (today)'}</div>
+      <div class="big num">${K.eur(pd.pay)} <span class="muted" style="font-size:14px">for ${esc(pd.month)}${pd.estimate ? ' (so far)' : ''} · ${pd.hours} h</span></div>
+      ${pd.subs.length ? `<div class="small muted" style="margin-top:4px">Until the payday after: ${pd.subs.map(x => esc(x.name) + ' ' + K.eur(x.amount)).join(', ')} → <b style="color:var(--ink)">${K.eur(pd.left)} left</b></div>` : ''}
+      ${K.mainGoal() && pd.left > 0 ? `<div class="small" style="margin-top:6px">🎯 Put ${K.eur(Math.round(pd.left * 0.2))} (20%) in ${esc(K.mainGoal().name)} straight away.</div>` : ''}</div>`;
+  else h += `<p class="small muted" style="margin:0 2px 12px">💰 Set your payday (⚙️) to see what's coming in and what's left after subscriptions.</p>`;
+  /* ⚖️ does the week fit? */
+  const wl = K.weekLoad();
+  if (wl.tight.length) h += `<div class="card" style="border-color:var(--warn)"><div class="k">⚖️ Busy week</div>${wl.tight.map(d => `<div class="small" style="margin-top:6px"><b>${esc(K.fmtDay(d.s))}</b>: ${d.free <= 0 ? 'no free time' : `only ${d.free} h free`} · ${[d.school ? 'school ' + Math.round(d.school) + ' h' : '', d.work ? 'work ' + Math.round(d.work * 10) / 10 + ' h' : '', d.study ? 'study ' + Math.round(d.study * 10) / 10 + ' h' : '', d.hw ? 'homework' : '', d.gym ? 'gym' : ''].filter(Boolean).join(', ')} + ${d.sleep} h sleep</div>`).join('')}
+      <p class="small muted" style="margin:8px 0 0">Something has to give: move a shift, study earlier in the week, or make that day a rest day. Sleep is the last thing to cut.</p></div>`;
   h += list.length ? `<div class="list">${list.map(s => `<button class="item" type="button" data-sh="${s.id}" style="width:100%"><span class="bar"></span><span class="body"><span class="title">${K.fmtDay(s.date)} · ${s.start}–${s.end}</span><span class="meta"><span>${K.shiftHours(s).toFixed(2).replace(/\.?0+$/, '')} h${s.brk ? ` (${s.brk} min break)` : ''}</span>${s.note ? `<span>${esc(s.note)}</span>` : ''}</span></span><span class="right">${K.eur(K.shiftPay(s))}</span></button>`).join('')}</div>`
     : `<div class="empty"><b>No shifts in ${mName(month)}</b>Tap + to add one, or send a photo of your rota.</div>`;
   h += `<p class="hint" style="margin-top:12px">Gross pay before tax. Under the tax-free amount most of it comes back if you file a tax return (belastingaangifte) after the year.</p>`;
@@ -51,8 +63,9 @@ function cfg() {
   const c = K.workCfg();
   K.form({ title: 'Pay settings', fields: [{ k: 'birth', label: 'Your birthday (for the youth minimum wage)', type: 'date', value: c.birth || '' }, { k: 'auto', label: 'Use the legal minimum for my age', type: 'checkbox', value: c.auto },
     { k: 'rate', label: 'Or my own hourly rate (€)', type: 'number', value: c.own || '' }, { k: 'job', label: 'Job name', value: c.job || '', placeholder: 'e.g. Albert Heijn' },
+    { k: 'payday', label: 'Payday (day of the month)', type: 'number', value: K.payCfg().day || '', half: true, hint: 'Empty = off' }, { k: 'lastMonth', label: 'Pays for last month', type: 'checkbox', value: K.payCfg().lastMonth, half: true },
     { type: 'html', k: 'h', html: `<p class="small muted">Minimum wage per hour (from 1 July 2026): 15 → €${K.minWage(15).toFixed(2)}, 16 → €${K.minWage(16).toFixed(2)}, 17 → €${K.minWage(17).toFixed(2)}, 18 → €${K.minWage(18).toFixed(2)}, 21+ → €14.99. It changes every January and July; Uquna uses your age on each shift's date.</p>` }],
-    save(v) { K.put('workcfg', { birth: v.birth, auto: v.auto, own: +v.rate || 0, job: v.job }); render(); } });
+    save(v) { K.put('workcfg', { birth: v.birth, auto: v.auto, own: +v.rate || 0, job: v.job, pay: { day: Math.max(0, Math.min(31, Math.round(+v.payday || 0))), lastMonth: !!v.lastMonth } }); render(); } });
 }
 async function rota() {
   if (!K.aiReady()) return K.toast('Reading a rota photo needs the AI key (Settings → AI assistant).');

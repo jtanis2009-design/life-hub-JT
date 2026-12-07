@@ -23,6 +23,7 @@
 <div class="wrap" id="app"></div>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
 <script>
 const { esc } = K, N = window.LifeHubNative;
 const cfg = () => Object.assign({ apps: [], names: {}, until: 0, strict: false, schedules: [{ id: 's1', name: 'School', from: '08:30', to: '15:30', days: [1, 2, 3, 4, 5], on: false }, { id: 's2', name: 'Bedtime', from: '23:00', to: '07:00', days: [], on: false }] }, K.get('focus', {}) || {});

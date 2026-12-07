@@ -28,6 +28,7 @@
 <button class="fab" id="fab" type="button" aria-label="Add a night"></button>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
 <script>
 const { esc, svg } = K;
 const S = K.sleepLog;
@@ -85,8 +86,11 @@ function render() {
   html += watchSleep();
   /* tonight's plan */
   const tm = K.addDays(K.ymd(), new Date().getHours() < 5 ? 0 : 1);
-  const plan = K.bedtimeFor(tm), caf = caffeineAtBed(plan.bed.getTime());
+  const plan = K.bedPlan ? K.bedPlan(tm) : K.bedtimeFor(tm), caf = caffeineAtBed(plan.bed.getTime());
+  const cc = K.cafCutoff ? K.cafCutoff() : null;
   html += `<div class="card"><div class="k">Tonight</div><div class="big">Bed by ${K.hm(plan.bed)}</div>
+    ${plan.wind ? `<div class="small" style="margin:2px 0 6px">🌙 Wind down from <b>${K.hm(plan.wind)}</b>: screens dimmer, bag packed, no caffeine.${plan.extra ? ` Tonight is <b>${plan.extra} min earlier</b> to pay back ${Math.round(plan.debt / 6) / 10} h of sleep debt this week.` : ''}</div>` : ''}
+    ${cc ? `<div class="small" style="margin:0 0 6px">☕ Last caffeine: <b>${K.hm(cc.cut)}</b> <span class="muted">(${K.esc(cc.why)})</span></div>` : ''}
     <div class="muted small">${plan.first ? `${plan.first.subject} at ${plan.first.start} ${K.fmtDayIn(tm)} → wake ${K.hm(plan.wake)} (${c.wakeBefore} min to get ready and travel)` : `Wake at ${K.hm(plan.wake)} ${K.fmtDayIn(tm)}`} · ${c.goal} h of sleep</div>
     ${caf >= 50 ? `<div class="small" style="color:var(--warn);margin-top:6px">☕ About ${caf} mg caffeine will still be in your body at bedtime. That can make it harder to fall asleep.</div>` : ''}</div>`;
   if (!log.length) { html += `<div class="empty"><b>No nights logged yet</b>Tap “Going to sleep” tonight and “I’m awake” in the morning, or add a night with +.</div>`; K.$('#app').innerHTML = html; return; }

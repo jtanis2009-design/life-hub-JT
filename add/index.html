@@ -11,7 +11,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../lib/kit.css">
 <style>
-  .qa { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 10px; }
+  .qa { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin-bottom: 10px; }
+  .qa button.mic { background: var(--surface); border: 1px solid var(--line); color: inherit; } .qa button.mic.on { background: #ff3b4e; color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(255,59,78,.2); } }
   .qa textarea { min-height: 52px; max-height: 160px; font-size: 16px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--ink, inherit); font-family: inherit; resize: vertical; }
   .qa textarea:focus { outline: none; border-color: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 30%, transparent); }
   .qa button { width: 52px; border-radius: 14px; background: var(--c); color: #0b0607; font-size: 20px; font-weight: 800; }
@@ -26,6 +28,8 @@
 <div class="wrap" id="app"></div>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
+<script src="../lib/ai.js"></script>
 <script>
 /* ➕ Quick add: type anything, it goes to the right app. Rules, not AI: instant, works offline, and every add can be undone.
    One thing per line. Workout lines are handed to the Workout coach (it already reads "bench 60x8 60x8", water, weight). */
@@ -77,7 +81,7 @@ function addLine(line) {
   if (m && (m[1] || /€|\beuro?s?\b|\beur\b/i.test(raw)) && K.num(m[2]) > 0) {
     const [dd, rest] = takeDate(m[3] || ''), inc = /got|received|earned|kreeg|gekregen/i.test(m[1] || '') || /pocket money|zakgeld|salary|salaris|loon/i.test(rest);
     const t = K.money.upsert({ id: K.uid(), type: inc ? 'in' : 'out', amount: Math.abs(K.num(m[2])), note: cap(rest) || (inc ? 'Money in' : 'Spent'), cat: 'Other', date: dd || K.ymd() });
-    return { app: 'money/', icon: inc ? '💰' : '💸', text: `${inc ? 'Money in' : 'Spent'} ${K.eur(t.amount)}${t.note ? ' · ' + t.note : ''}`, sub: 'Money' + (t.date !== K.ymd() ? ' · ' + K.fmtDay(t.date) : ''), undo: () => K.money.remove(t.id) };
+    return { app: 'money/', icon: inc ? '💰' : '💸', text: `${inc ? 'Money in' : 'Spent'} ${K.eur(t.amount)}${t.note ? ' · ' + t.note : ''}`, sub: 'Money' + (t.date !== K.ymd() ? ' · ' + K.fmtDay(t.date) : '') + (!inc && K.goalCost(t.amount) ? ' · ' + K.goalCost(t.amount) : ''), undo: () => K.money.remove(t.id) };
   }
   /* 😴 sleep: "slept 23:30-7:15", "slept 7h", "slept badly" */
   if (/\b(slept|sleep|sleeping|geslapen|slaap)\b/i.test(raw)) {
@@ -136,6 +140,32 @@ function addLine(line) {
   const t = K.tasks.upsert({ id: K.uid(), title: clean(time ? r2 : r1) || raw, due: date || (time ? K.ymd() : ''), time: time || '', remind: !!time, repeat: '', priority: /!|\burgent\b|\bbelangrijk\b/i.test(raw) ? 1 : 0, list: lists[0] || 'Inbox', sub: [] });
   return { app: 'todo/', icon: '✅', text: t.title, sub: 'To-do' + (t.due ? ' · ' + K.fmtDay(t.due) : '') + (t.time ? ' ' + t.time : ''), undo: () => K.tasks.remove(t.id) };
 }
+/* 🎤 brain dump: talk for a bit, it becomes one line per thing (AI if you have a key, else split on sentences), you check, then add */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, dumpNote = '';
+function mic() {
+  if (rec) { rec.stop(); return; }
+  if (!SR) return K.toast(window.LifeHubNative ? 'Use the 🎤 on your keyboard to talk, then tap ↑.' : 'Talking isn’t supported in this browser. Use the 🎤 on your keyboard.');
+  const box = K.$('#q'), before = box.value.trim();
+  rec = new SR(); rec.lang = /^nl/i.test(navigator.language) ? 'nl-NL' : 'en-US'; rec.interimResults = true; rec.continuous = true;
+  let txt = '';
+  rec.onresult = e => { txt = [...e.results].map(r => r[0].transcript).join(' '); const b2 = K.$('#q'); if (b2) b2.value = (before ? before + '\n' : '') + txt; };
+  rec.onend = () => { rec = null; dumpNote = ''; render(); if (txt.trim()) splitDump(txt.trim(), before); };
+  rec.onerror = e => { if (e.error === 'not-allowed') K.toast('Microphone blocked. Allow it in the browser’s site settings.'); };
+  rec.start(); dumpNote = '🎤 Listening… say everything on your mind, then tap 🎤 again.'; render();
+}
+const DUMP_PROMPT = 'Split this spoken brain dump from a 17-year-old into separate short items, one per line, nothing else. Keep their words, keep days and times (like "friday" or "15:30"), drop filler words. Write workout sets as "exercise 60x8 60x8". Good lines look like: "math test friday", "buy milk and eggs", "dentist tuesday 15:30", "call grandma tomorrow", "spent 5 euro on lunch", "slept badly".\n\nBrain dump: ';
+async function splitDump(txt, before) {
+  let lines = null;
+  if (K.aiReady && K.aiReady()) {
+    dumpNote = '✨ Sorting it into separate things…'; render(); K.$('#q').value = (before ? before + '\n' : '') + txt;
+    try { const out = await K.ai(DUMP_PROMPT + txt);
+      lines = String(out || '').split('\n').map(x => x.replace(/^\s*[-*•\d.)]+\s*/, '').replace(/^"|"$/g, '').trim()).filter(x => x && x.length < 140); } catch (e) { lines = null; }
+  }
+  if (!lines || !lines.length) lines = txt.split(/[.!?]+\s+|\s+(?:and then|and also|also|en dan|en ook|ook nog)\s+/i).map(x => x.trim()).filter(Boolean);
+  dumpNote = `✓ ${K.plural(lines.length, 'thing')} found. Check them, fix anything, then tap ↑.`; render();
+  const q = K.$('#q'); q.value = (before ? before + '\n' : '') + lines.join('\n'); q.style.height = Math.min(220, 30 + lines.length * 24) + 'px';
+}
 function run(text) {
   const lines = String(text || '').split(/\n+/).map(x => x.trim()).filter(Boolean), gym = [];
   for (const ln of lines) { let r = null; try { r = addLine(ln); } catch (e) { r = { icon: '⚠️', text: ln, sub: 'Could not add: ' + (e.message || e) }; } if (!r) continue; if (r.handoff) gym.push(ln); else done.unshift(r); }
@@ -144,16 +174,18 @@ function run(text) {
 }
 function render() {
   let h = K.header('Quick add', 'plus');
-  h += `<div class="qa"><textarea id="q" placeholder="Type anything…" aria-label="What do you want to add?" enterkeyhint="send"></textarea><button type="button" data-act="go" aria-label="Add">↑</button></div>`;
+  h += `<div class="qa"><textarea id="q" placeholder="Type anything… or tap 🎤 and just talk" aria-label="What do you want to add?" enterkeyhint="send"></textarea><button class="mic${rec ? ' on' : ''}" type="button" data-act="mic" aria-label="Brain dump: talk">🎤</button><button type="button" data-act="go" aria-label="Add">↑</button></div>${dumpNote ? `<p class="small muted" style="margin:-4px 2px 10px">${dumpNote}</p>` : ''}`;
   if (done.length) h += `<div class="card" style="padding:0">${done.map((r, i) => `<div class="res${r.undone ? ' undone' : ''}"><span style="font-size:20px">${r.icon}</span><div class="t"><b>${esc(r.text)}</b><small>${esc(r.sub || '')}</small></div>${r.undone ? '' : (r.undo ? `<button type="button" data-undo="${i}">Undo</button>` : '') + (r.app ? `<a href="../${r.app}">Open</a>` : '')}</div>`).join('')}</div>`;
   h += `<div class="k" style="margin:16px 2px 8px">Try</div><div class="ex">${['math test friday', 'buy milk, eggs and bread', 'dentist tuesday 15:30', 'call grandma tomorrow', 'spent €4.50 on lunch', 'slept 23:30-7:15 badly', 'bench 60x8 60x8 62.5x6', 'drank 500 ml water', 'feeling tired today'].map(x => `<button type="button" data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   h += `<p class="small muted" style="margin-top:14px">One thing per line. It goes to the right app: to-dos, school, calendar, money, shopping, sleep, your journal, or Workout for sets, cardio, water and weight. Everything can be undone.</p>`;
+  const keep = K.$('#q') ? K.$('#q').value : '';
   K.$('#app').innerHTML = h;
-  const q = K.$('#q'); q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = q.value; q.value = ''; run(v); } });
+  const q = K.$('#q'); q.value = keep; q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = q.value; q.value = ''; run(v); } });
   setTimeout(() => q.focus(), 50);
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act === 'mic') { mic(); return; }
   if (b.dataset.act === 'go') { const q = K.$('#q'), v = q.value; q.value = ''; run(v); }
   else if (b.dataset.ex) { const q = K.$('#q'); q.value = b.dataset.ex; q.focus(); }
   else if (b.dataset.undo != null) { const r = done[+b.dataset.undo]; if (r && r.undo && !r.undone) { r.undo(); r.undone = true; render(); K.toast('Undone'); } }

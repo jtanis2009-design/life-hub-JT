@@ -8188,9 +8188,103 @@ function blockBody(){
   return h;
 }
 
+/* 📉 plateau finder: a lift whose best (estimated 1-rep max) hasn't gone up in 3+ weeks, with a fix that fits how you train it */
+function plateaus(){
+  var now=Date.now(), by={};
+  finished().forEach(function(s){ if(now-s.finishedAt>70*864e5) return;
+    (s.ex||[]).forEach(function(e){ if(e.kind==='protocol'||isTimed(e)) return; var best=0, reps=[];
+      (e.sets||[]).forEach(function(x){ if(!x.done||x.warm) return; var v=e1rm(e,x); if(v>best) best=v; reps.push(num(x.reps)); });
+      if(!best) return; var k=exKey(e.name); (by[k]=by[k]||{name:e.name,pts:[]}).pts.push({at:s.finishedAt,v:best,reps:reps}); }); });
+  var out=[];
+  Object.keys(by).forEach(function(k){ var o=by[k], pts=o.pts.sort(function(a,b){ return a.at-b.at; });
+    if(pts.length<4||now-pts[0].at<28*864e5||now-pts[pts.length-1].at>21*864e5) return;   /* enough history, and still training it */
+    var cut=now-21*864e5, old=pts.filter(function(p){ return p.at<cut; }), rec=pts.filter(function(p){ return p.at>=cut; });
+    if(old.length<2||rec.length<2) return;
+    var bo=Math.max.apply(null,old.map(function(p){ return p.v; })), br=Math.max.apply(null,rec.map(function(p){ return p.v; }));
+    if(br>bo*1.01) return;
+    var since=pts.filter(function(p){ return p.v>=bo*0.999; })[0], weeks=Math.max(3,Math.round((now-since.at)/(7*864e5)));
+    var r=[]; rec.forEach(function(p){ r=r.concat(p.reps); }); var avgR=r.length?r.reduce(function(a,b){ return a+b; },0)/r.length:8;
+    var fix=avgR<=6?'You have been lifting heavy for a while. Do 3 weeks of 8–10 reps at about 80% of the weight, then go back to heavy.'
+      :avgR>=11?'You mostly do high reps. Try 3 weeks of 5–6 reps with heavier weight to build strength.'
+      :br<bo*0.97?'Your numbers dropped, which often means tiredness. Take one light week (−10%, stop 3 reps short), then build back up.'
+      :'Change something for 3 weeks: add 1 set, slow the lowering part to 3 seconds, or swap to a similar exercise.';
+    out.push({name:o.name,weeks:weeks,best:Math.round(bo*10)/10,fix:fix});
+  });
+  return out.sort(function(a,b){ return b.weeks-a.weeks; });
+}
+/* 📝 test week (2+ tests in 7 days, from School): shorter workouts */
+function testWeekCard(){
+  var hw=[]; try{ hw=JSON.parse(localStorage.getItem('hub.homework')||'[]')||[]; }catch(e){ return ''; }
+  var t=ymd(), end=ymd(new Date(Date.now()+7*864e5)), ts=hw.filter(function(h){ return !h.done&&h.type==='test'&&h.due>=t&&h.due<=end; });
+  if(ts.length<2) return '';
+  var quick=(S.profile.trainMode||'normal')==='quick';
+  return '<div class="card" style="border-color:#e8b04a"><div class="card-b" style="padding-top:13px"><b>📝 Test week</b> · '+ts.length+' tests in 7 days'
+    + '<div class="hint" style="margin:4px 0 0">Keep training (it helps you focus and sleep), but shorter: first 4 lifts, 60 s rest, done in about 35 minutes.</div>'
+    + (quick?'<div class="hint" style="margin:6px 0 0;color:#34d399">Quick mode is on ✓</div>':'<button class="btn g" style="margin-top:8px" data-act="mode-set" data-m="quick">Use Quick mode this week</button>')+'</div></div>';
+}
+function plateauCard(){
+  var pl=[]; try{ pl=plateaus(); }catch(e){ return ''; } if(!pl.length) return '';
+  return '<div class="card"><div class="card-h"><div style="flex:1;font-weight:800">📉 Stuck lifts</div></div><div class="card-b">'
+    + pl.slice(0,3).map(function(x){ return '<div class="hline" style="display:block"><b>'+esc(x.name)+'</b> <span style="color:var(--mut2);font-size:12px">no progress for '+x.weeks+' weeks (best ≈ '+fmt(x.best)+' kg 1RM)</span><div style="font-size:12.5px;margin-top:3px">'+esc(x.fix)+'</div></div>'; }).join('')
+    + '</div></div>';
+}
+
+/* 🔥 smart warm-up: about 5 minutes, made for the muscles in today's workout */
+var WU_MOVES={
+  chest:[['Arm circles','20 forward, 20 back'],['Push-ups (easy)','10 slow reps, knees down is fine'],['Band or towel pull-aparts','15 reps']],
+  shoulders:[['Arm circles','20 forward, 20 back'],['Wall slides','10 slow reps'],['Band or towel pull-aparts','15 reps']],
+  back:[['Cat-cow','8 slow reps'],['Scapula pull-ups or rows','10 reps, just squeeze the shoulder blades'],['Thoracic rotations','8 each side']],
+  quads:[['Bodyweight squats','15 slow reps'],['Walking lunges','8 each leg'],['Leg swings','10 each leg']],
+  hams:[['Good mornings (no weight)','12 reps'],['Leg swings','10 each leg'],['Glute bridges','15 reps']],
+  glutes:[['Glute bridges','15 reps'],['Lateral band walks','10 each way'],['Bodyweight squats','15 slow reps']],
+  biceps:[['Wrist and elbow circles','20 seconds each way']],triceps:[['Wrist and elbow circles','20 seconds each way']],
+  abs:[['Dead bugs','8 each side'],['Plank','30 seconds']],calves:[['Calf raises','20 reps']]
+};
+function warmupPlan(exs){
+  var load={}; (exs||[]).forEach(function(e){ if(e.kind==='protocol') return; var w=musclesFor(e.name)||{}; Object.keys(w).forEach(function(m){ load[m]=(load[m]||0)+w[m]; }); });
+  var ms=Object.keys(load).sort(function(a,b){ return load[b]-load[a]; }), steps=[['Easy cardio','Bike, rower or fast walk. Get a little warm.',120]], seen={};
+  ms.forEach(function(m){ (WU_MOVES[m]||WU_MOVES[m==='lats'||m==='traps'||m==='rear'?'back':m==='front'||m==='side'?'shoulders':m==='lower'?'hams':'']||[]).forEach(function(mv){ if(steps.length<6&&!seen[mv[0]]){ seen[mv[0]]=1; steps.push([mv[0],mv[1],40]); } }); });
+  if(steps.length<4) [['Arm circles','20 forward, 20 back',30],['Bodyweight squats','15 slow reps',40]].forEach(function(x){ if(!seen[x[0]]) steps.push(x); });
+  var first=(exs||[]).filter(function(e){ return e.kind!=='protocol'&&!isTimed(e); })[0];
+  if(first) steps.push(['Ramp-up sets: '+first.name,'Tap 🔥 warm-up on it to add 2 light sets before your working weight.',20]);
+  return steps;
+}
+var WU=null;
+function startWarmup(dayId){
+  var d=resolveDay(dayId)||plannedFor(ymd()); if(!d) return;
+  WU={steps:warmupPlan(d.exercises),i:0,until:0,paused:false}; WU.until=Date.now()+WU.steps[0][2]*1000; paintWarmup();
+}
+function paintWarmup(){
+  var el=document.getElementById('wuov'); if(!WU){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='wuov'; el.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(5,3,4,.92);display:flex;align-items:center;justify-content:center;padding:20px';
+    el.addEventListener('click',function(ev){ var b=ev.target.closest('[data-wu]'); if(!b) return; var a=b.dataset.wu;
+      if(a==='x'){ WU=null; } else if(a==='next'){ wuNext(); return; } else if(a==='prev'&&WU.i>0){ WU.i--; WU.until=Date.now()+WU.steps[WU.i][2]*1000; }
+      paintWarmup(); }); document.body.appendChild(el); }
+  var st=WU.steps[WU.i], left=Math.max(0,Math.ceil((WU.until-Date.now())/1000)), tot=WU.steps.reduce(function(a,x){ return a+x[2]; },0);
+  el.innerHTML='<div style="width:100%;max-width:420px;text-align:center"><div style="font-size:12px;color:var(--mut2);font-weight:700;letter-spacing:.1em">🔥 WARM-UP · '+(WU.i+1)+' OF '+WU.steps.length+' · ABOUT '+Math.round(tot/60)+' MIN</div>'
+    + '<div style="font-size:26px;font-weight:900;margin:18px 0 6px">'+esc(st[0])+'</div><div style="color:var(--mut);font-size:15px;min-height:42px">'+esc(st[1])+'</div>'
+    + '<div style="font-size:64px;font-weight:900;color:var(--acc);font-variant-numeric:tabular-nums;margin:14px 0">'+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+'</div>'
+    + '<div style="display:flex;gap:8px;justify-content:center"><button class="btn" style="width:auto" data-wu="prev"'+(WU.i?'':' disabled')+'>‹ Back</button><button class="btn p" style="width:auto;padding:12px 22px" data-wu="next">'+(WU.i===WU.steps.length-1?'Done ✓':'Next ›')+'</button><button class="btn" style="width:auto" data-wu="x">Close</button></div>'
+    + '<div style="margin-top:18px;font-size:12.5px;color:var(--mut2)">Next: '+(WU.steps[WU.i+1]?esc(WU.steps[WU.i+1][0]):'your workout')+'</div></div>';
+}
+function wuNext(){ if(!WU) return; if(WU.i>=WU.steps.length-1){ WU=null; paintWarmup(); toast('Warmed up. Have a good workout 💪'); return; } WU.i++; WU.until=Date.now()+WU.steps[WU.i][2]*1000; try{ beep(); }catch(e){} paintWarmup(); }
+setInterval(function(){ if(!WU) return; if(Date.now()>=WU.until) wuNext(); else paintWarmup(); },1000);
+
+/* 🥩 protein spread: 25-40 g at 3-4 meals builds more muscle than one big meal */
+function proteinSpread(d){
+  var ms=dayMeals(d).filter(function(m){ return num(m.protein)>0; }), slots=[['Morning',0,11],['Midday',11,15],['Afternoon',15,18],['Evening',18,24]];
+  var by=slots.map(function(sl){ var g=ms.filter(function(m){ var h=new Date(m.at||0).getHours(); return h>=sl[1]&&h<sl[2]; }).reduce(function(a,m){ return a+num(m.protein); },0); return {name:sl[0],g:Math.round(g)}; });
+  var tot=by.reduce(function(a,x){ return a+x.g; },0), top=by.slice().sort(function(a,b){ return b.g-a.g; })[0], good=by.filter(function(x){ return x.g>=25; }).length;
+  var hr=new Date().getHours(), goal=num(S.profile.proteinGoal), tip='';
+  if(tot&&top.g>tot*0.6&&tot>=40) tip=Math.round(top.g/tot*100)+'% of your protein came in the '+top.name.toLowerCase()+'. Spreading it (25–40 g a meal) helps your muscles more.';
+  else if(goal&&d===ymd()&&hr>=13&&tot<goal*0.35) tip='Only '+tot+' g so far. Add protein to your next meal (yogurt, eggs, chicken, a shake).';
+  else if(good>=3) tip='Nice: '+good+' meals with 25 g or more.';
+  return {by:by,tot:tot,good:good,tip:tip};
+}
+
 /* ================= TODAY LAYOUT ================= */
 var TODAY_CARDS=[['next','Today\'s workout or status',true],['week','This week',true],['stats','Week numbers',true],['tip','Coach tip',true],
-  ['watch','Garmin watch',true],['chal','Weekly challenge',true],['supp','Supplements',true],['recov','Recovery',true],['musc','Sets per muscle',true],['season','Season',true],['protein','Protein left today',false],['water','Water today',false],['caf','Caffeine today',false],['gym','Gym opening hours',true],['body','Body weight trend',true],['coming','Coming up',true]];
+  ['watch','Garmin watch',true],['chal','Weekly challenge',true],['supp','Supplements',true],['recov','Recovery',true],['plat','Stuck lifts',true],['tw','Test week',true],['musc','Sets per muscle',true],['season','Season',true],['protein','Protein left today',false],['water','Water today',false],['caf','Caffeine today',false],['gym','Gym opening hours',true],['body','Body weight trend',true],['coming','Coming up',true]];
 function todayLayout(){
   var saved=S.profile.todayLayout||[], out=[], seen={};
   saved.forEach(function(x){ var d=TODAY_CARDS.filter(function(c){ return c[0]===x.id; })[0]; if(d&&!seen[x.id]){ seen[x.id]=1; out.push({id:x.id,on:x.on!==false,label:d[1]}); } });
@@ -8221,7 +8315,10 @@ function proteinCard(){
   var t=dayTotals(ymd()).protein, left=Math.max(0,Math.round(g-t)), pct=Math.min(100,t/g*100);
   return '<div class="card"><div class="card-b" style="padding-top:13px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>Protein today</b><span>'+Math.round(t)+' / '+g+' g</span></div>'
     + '<div class="bar" style="margin:8px 0 0;height:6px"><i style="width:'+pct.toFixed(1)+'%"></i></div>'
-    + (left?'<div class="hint" style="margin-top:6px">'+left+' g to go. <button class="lnk" data-act="tab" data-tab="food">Open Food</button></div>':'<div class="hint" style="margin-top:6px">Goal reached.</div>')+'</div></div>';
+    + (left?'<div class="hint" style="margin-top:6px">'+left+' g to go. <button class="lnk" data-act="tab" data-tab="food">Open Food</button></div>':'<div class="hint" style="margin-top:6px">Goal reached.</div>')
+    + (function(){ var sp=proteinSpread(ymd()); if(!sp.tot) return '';
+        return '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:9px">'+sp.by.map(function(x){ return '<div style="text-align:center;font-size:11px;color:var(--mut2)"><div style="height:34px;display:flex;align-items:flex-end;justify-content:center"><i style="display:block;width:70%;border-radius:4px 4px 0 0;background:'+(x.g>=25?'var(--acc)':'#3a2a2e')+';height:'+Math.max(2,Math.min(100,x.g/45*100))+'%"></i></div>'+x.g+' g<br>'+x.name+'</div>'; }).join('')+'</div>'
+          + (sp.tip?'<div class="hint" style="margin-top:6px">'+esc(sp.tip)+'</div>':''); })()+'</div></div>';
 }
 
 /* ================= LIGHT AND AMOLED THEMES ================= */
@@ -8675,7 +8772,8 @@ function briefCard(d,isToday){
     h+='<div style="margin-top:14px;font-size:12.5px;font-weight:800">Coach mode</div>'+modeChips(false);
     if(nd) h+='<div class="lbar" style="margin-top:8px"><span>'+esc(nd.text)+'</span><button data-act="mode-set" data-m="'+nd.id+'">Switch</button></div>';
   }
-  h+='<button class="btn p" style="margin-top:16px" data-act="start" data-id="'+esc(d.id)+'">Start this workout'+(isToday&&curMode().id!=='normal'?' · '+esc(curMode().name):'')+'</button>';
+  if(isToday) h+='<button class="btn g" style="margin-top:14px" data-act="warmup" data-id="'+esc(d.id)+'">🔥 5-minute warm-up for this workout</button>';
+  h+='<button class="btn p" style="margin-top:'+(isToday?'8':'16')+'px" data-act="start" data-id="'+esc(d.id)+'">Start this workout'+(isToday&&curMode().id!=='normal'?' · '+esc(curMode().name):'')+'</button>';
   if(S.skipFor===d.date){
     h+='<div style="margin-top:12px"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Why not?</div><div class="chips">';
     REASONS.forEach(function(r){
@@ -8702,7 +8800,7 @@ function viewToday(){
   var today=ymd(), p=plannedFor(today), doneToday=sessionOn(today), sk=skipOn(today), h='';
   var bt=bodyState(), M={};
   M.gym=function(){ return gymCard(); };
-  M.watch=watchCard; M.chal=chalCard; M.supp=suppCard; M.recov=recoveryCard; M.musc=muscleWeekCard; M.season=seasonCard;
+  M.watch=watchCard; M.chal=chalCard; M.supp=suppCard; M.recov=recoveryCard; M.plat=plateauCard; M.tw=testWeekCard; M.musc=muscleWeekCard; M.season=seasonCard;
   M.body=function(){ return bt.ready&&bt.phase!=='steady'?'<div class="hint" style="margin:-4px 2px 12px">Body weight '+fmt(bt.kg)+' kg, '+(bt.rate>0?'+':'')+fmt(bt.rate)+' kg a week. '
     + (bt.phase==='cutting'?'Weights are held a session longer while you lose.':'Weights go up as soon as you hit your reps.')+'</div>':''; };
   M.week=function(){ return a?'':weekCardToday(); };
@@ -8944,7 +9042,9 @@ function recoveryMap(){
 }
 function recoveryCard(){
   var r=recoveryMap(), ks=Object.keys(r).filter(function(m){ return r[m]<90&&MNAME[m]; }).sort(function(a,b){ return r[a]-r[b]; }); if(!ks.length) return '';
-  return '<div class="card"><div class="card-h"><div style="flex:1;font-weight:800">🔋 Recovery</div></div><div class="card-b"><div class="chips" style="margin:0">'
+  var rcol=function(m){ var v=r[m]; return v==null||v>=90?'#2c4a3a':v>=70?'#34d399':v>=40?'#e5b73b':'#ff6b6b'; };
+  return '<div class="card"><div class="card-h"><div style="flex:1;font-weight:800">🔋 Recovery</div></div><div class="card-b"><div style="max-width:300px;margin:0 auto 6px">'+bodySVG(rcol)+'</div>'
+    + '<div class="mleg" style="margin-bottom:8px"><span><i style="background:#ff6b6b"></i>needs rest</span><span><i style="background:#e5b73b"></i>recovering</span><span><i style="background:#34d399"></i>almost ready</span><span><i style="background:#2c4a3a"></i>fresh</span></div><div class="chips" style="margin:0">'
     + ks.slice(0,8).map(function(m){ var v=r[m], c=v>=70?'#34d399':v>=40?'#e5b73b':'#ff6b6b'; return '<span class="chipi" style="border-color:'+c+'">'+esc(MNAME[m])+' <b style="color:'+c+'">'+v+'%</b></span>'; }).join('')
     + '</div><div class="hint" style="margin:6px 0 0">Under 40%: give it another day, or train something else. Everything not listed is fresh.</div></div></div>';
 }
@@ -9880,6 +9980,7 @@ document.addEventListener('click',function(ev){
   if(act==='log-past'){ logPast(t.dataset.id,t.dataset.d); return; }
   if(act==='rest-add'){ if(S.rest){ S.rest.until=Math.max(Date.now(),S.rest.until)+30000; S.rest.rung=false; saveRest(); paintRest(); } return; }
   if(act==='hr-connect'){ hrConnect(); return; }
+  if(act==='warmup'){ primeAudio&&primeAudio(); startWarmup(t.dataset.id); return; }
   if(act==='rest-skip'){ S.rest=null; saveRest(); paintRest(); return; }
   if(act==='fill-day'){
     var fd=resolveDay(t.dataset.id);
