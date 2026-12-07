@@ -135,6 +135,11 @@
   .boons button { border: 1px solid #6a4aa0; background: linear-gradient(135deg, #2a1a40, #14161f); color: var(--text); border-radius: 14px; padding: 12px; font: inherit; text-align: left; }
   .boons b { display: block; } .boons small { color: var(--muted); }
   .blog { background: #0c0d13; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; margin-bottom: 10px; }
+  .abil { font-size: 11.5px; color: #c9a0ff; margin-top: 2px; } .lead { font-size: 10px; font-weight: 800; background: #ffd34d; color: #1a1300; border-radius: 5px; padding: 1px 5px; margin-left: 4px; }
+  .file p { font-size: 13.5px; line-height: 1.55; margin: 0 0 8px; } .file .q { border-left: 3px solid var(--c); padding-left: 10px; color: #d8dbe6; }
+  .file h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 6px; }
+  .file .place { font-size: 11.5px; font-weight: 800; color: #7dff8a; text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
+  .hearts { color: #ff6b9a; letter-spacing: 1px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .strip { height: 150px; } .unit.sm img { width: 46px !important; height: 46px !important; } }
 </style>
@@ -187,7 +192,7 @@ function hud() {
   const pct = Math.round(st.xp / W.xpNeed(st.lvl) * 100);
   K.$('#hud').innerHTML = `<div class="topbar"><span class="loc">${esc(DATA.worlds[st.world])}</span>
     <span class="chip">🪙 ${st.coins.toLocaleString()}</span><span class="chip">✦ ${Object.keys(st.dex).length}/${DATA.roster.length}</span>
-    <span class="chip" title="Clearance Level">🛡 ${W.clearance(st)}</span><span class="chip">🧪 ${st.cells}</span><span class="chip">🫐 ${st.berries}</span>${st.total.breach ? `<span class="chip">⚠ ${st.total.breach}</span>` : ''}
+    <span class="chip" title="Clearance Level">🛡 ${W.clearance(st)}</span>${W.seals(st) ? `<span class="chip" title="Containment Seals">🔖 ${W.seals(st)}</span>` : ''}<span class="chip">🧪 ${st.cells}</span><span class="chip">🫐 ${st.berries}</span>${st.total.breach ? `<span class="chip">⚠ ${st.total.breach}</span>` : ''}
     <span class="chip">Lv ${st.lvl} <span class="xp"><i style="width:${pct}%"></i></span></span><span class="sp"></span>
     <span class="pill${resting() ? ' rest' : ''}">${resting() ? '💤 ' + dur(st.rest - Date.now()) : '🌿 Roaming'}</span>
     <a class="chip" href="${K.root}" style="text-decoration:none;color:inherit" aria-label="Back">✕</a></div>`;
@@ -210,6 +215,7 @@ function buildSquad() {
   S.units = [];
   team.forEach((c, i) => { const x = 36 - (team.length - i) * 8.5; const u = unitEl(c, 58, x, 'sm', look(st.dex[c.k])); s.appendChild(u); S.units.push(u); });
   const hero = unitEl({}, 82, 40, 'hero'); s.appendChild(hero); S.hero = hero; S.units.push(hero);
+  const bd = st.bud && W.byKey(st.bud.k); if (bd && !st.team.includes(bd.k)) { const u = unitEl(bd, 44, 48.5, 'sm', look(st.dex[bd.k])); u.title = 'Buddy: ' + bd.n; s.appendChild(u); }
   S.heroPlate = plateEl('Uquna', st.lvl, 40 + 4, 112); s.appendChild(S.heroPlate);
   s.classList.toggle('stop', resting());
   s.classList.toggle('fest', !!(festNow() && festNow().id === 'frost')); if (festNow() && !s.querySelector('.snow')) { const sn = document.createElement('div'); sn.className = 'snow'; s.appendChild(sn); }
@@ -272,6 +278,7 @@ function awayReport() {
     ${rep.wardens.length ? `<p class="small">🛡 Warden${rep.wardens.length > 1 ? 's' : ''} contained: ${rep.wardens.map(k => esc(W.byKey(k).n)).join(', ')}. Clearance Level ${W.clearance(st)}.</p>` : ''}
     ${rep.sweeps.length ? `<p class="small">🔭 ${rep.sweeps.length} Recon Sweep${rep.sweeps.length > 1 ? 's' : ''} came back: +${rep.sweeps.reduce((a, x) => a + x.got.coins, 0)} coins${rep.sweeps.some(x => x.got.catches.length) ? ', brought back ' + rep.sweeps.flatMap(x => x.got.catches).map(k => esc(W.byKey(k).n)).join(', ') : ''}.</p>` : ''}
     ${rep.shards || rep.frost ? `<p class="small">❄️ ${rep.shards ? '+' + rep.shards + ' frost shards' : ''}${rep.frost ? `${rep.shards ? ', ' : ''}${rep.frost} Frostbitten catch${rep.frost > 1 ? 'es' : ''}` : ''}.</p>` : ''}
+    ${rep.buddy && st.bud ? `<p class="small">🎒 ${esc(W.byKey(st.bud.k).n)} found ${rep.buddy} thing${rep.buddy > 1 ? 's' : ''} for you.</p>` : ''}
     ${rep.found ? `<p class="small">🌾 Foraging found ${rep.found} item${rep.found > 1 ? 's' : ''}.</p>` : ''}
     ${st.daily && st.daily.tasks.some(x => x.have >= x.need && !x.claimed) ? `<p class="small">📬 Incident Reports are ready to claim in Reports.</p>` : ''}
     ${rep.worlds.length ? `<p class="small">🗺️ New world: ${rep.worlds.map(i => esc(DATA.worlds[i])).join(', ')}</p>` : ''}
@@ -305,7 +312,7 @@ function act(a) {
     let d = hit(DATA.hero.s[1], st.lvl, f.w.c.s[2] * (1 + f.w.lvl * 0.1)) * 1.5 * m, extra = m > 1 ? ' Super effective!' : m < 1 ? ' Resisted.' : '';
     anim(S.hero, 'lunge');
     const ally = team[Math.floor(Math.random() * team.length)];
-    if (ally) { const am = W.typeMult(ally.t, f.w.c.t), ad = Math.round(hit(ally.s[1], st.dex[ally.k].lvl, f.w.c.s[2]) * 0.5 * am * (1 + 0.06 * W.stars(st.dex[ally.k].n))); d += ad; extra += ` ${ally.n} joins in${am > 1 ? ' (super effective)' : ''}.`; const u = S.units[st.team.indexOf(ally.k)]; if (u) anim(u, 'lunge'); }
+    if (ally) { const am = W.typeMult(ally.t, f.w.c.t), ad = Math.round(hit(ally.s[1], st.dex[ally.k].lvl, f.w.c.s[2]) * 0.5 * am * (1 + 0.06 * W.stars(st.dex[ally.k].n))); d += ad; extra += ` ${ally.n} uses ${ally.a || 'an attack'}${am > 1 ? ' (super effective)' : ''}.`; const u = S.units[st.team.indexOf(ally.k)]; if (u) anim(u, 'lunge'); }
     d = Math.round(d); f.whp = Math.max(0, f.whp - d); f.msg = `Uquna hits ${f.w.c.n} for ${d}.${extra}`; anim(S.wild.el, 'hurt'); floatAt('-' + d, 78, 90, m > 1 ? 'super' : '');
     if (f.whp <= 0 && f.w.warden) { f.over = true; S.wild.el.classList.add('ko'); W.wardenWin(st, Date.now(), null); W.gainXp(st, 20 + f.w.lvl * 5, Date.now());
       f.msg += ` Warden ${f.w.c.n} is contained! Clearance Level ${W.clearance(st)}.`; banner('🛡 Warden contained!'); save(); }
@@ -342,7 +349,9 @@ function vHunt() {
       ${f.over ? `<button class="btn block" type="button" data-act="done">Back to the grass</button>` : `<div class="acts">
         <button class="btn" type="button" data-fight="atk">⚔️ Attack</button><button class="btn" type="button" data-fight="cell">🧪 Cell (${st.cells})</button>
         <button class="btn" type="button" data-fight="berry">🫐 Berry (${st.berries})</button><button class="btn" type="button" data-fight="run">🏃 Run</button></div>`}</div>`;
-  } else h += `<button class="btn block" type="button" data-act="explore" style="margin-bottom:12px">🌿 Search the grass yourself</button>`;
+  } else { const rc = W.rushCharges(st, Date.now()), next = st.rush && rc < W.RUSH_MAX ? W.RUSH_EVERY - (Date.now() - st.rush.t) : 0, lock = W.clearance(st) < 1;
+    h += `<div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-bottom:12px"><button class="btn" type="button" data-act="explore">🌿 Search the grass yourself</button>
+      <button class="btn" type="button" data-act="rush" ${lock || !rc || resting() ? 'disabled' : ''} title="Fight ${W.RUSH_SIZE} encounters right now">${lock ? '🔒 Rush: Clearance 1' : `⚡ Rush ${rc}/${W.RUSH_MAX}${next ? ' · ' + dur(next) : ''}`}</button></div>`; }
   const ev = W.eventFor(W.ymd(Date.now()));
   h += `<div class="evt"><span class="i">${ev.i}</span><div><span class="small muted">Today's Containment Breach</span><b>${esc(ev.n)}</b><span class="small">${esc(ev.d)}</span></div></div>`;
   const wc = W.wardenOf(st.world), cleared = (st.clear || {})[st.world], meter = (st.wmeter || {})[st.world] || 0;
@@ -363,14 +372,20 @@ function memberCard(k, i) {
   const c = k && W.byKey(k), m = k && st.dex[k];
   if (!c || !m) return `<button class="slot" type="button" data-pick="${i}"><div class="grow muted">➕ Empty slot ${i + 1}: tap to pick a creature</div></button>`;
   return `<button class="slot" type="button" data-pick="${i}"><img src="${img(c)}" alt="" class="${look(m)}"><div class="grow"><b>${esc(c.n)}</b> <small style="color:#ffd34d">${starStr(m.n)}</small>
-    <div class="small muted">${tIcon(c.t)} ${esc(c.t)} · <span class="r${c.r}">${W.RARITY[c.r]}</span> · Lv ${m.lvl} · power ${Math.round(W.memberPow(st, k))}</div>
+    ${i === 0 ? '<span class="lead">LEADER ×2</span>' : ''}<div class="small muted">${tIcon(c.t)} ${esc(c.t)} · <span class="r${c.r}">${W.RARITY[c.r]}</span> · Lv ${m.lvl} · power ${Math.round(W.memberPow(st, k))}</div>
+    <div class="abil">✦ ${esc(c.a)} (${esc(c.b)}): ${W.traitText(c, i === 0)}</div>
     <div class="bar" style="margin-top:4px"><i style="width:${Math.round((m.xp || 0) / W.xpNeed(m.lvl) * 100)}%"></i></div></div></button>`;
 }
 function vSquad() {
   const pool = DATA.roster.filter(c => c.w === st.world), types = [...new Set(pool.map(c => c.t))];
   let h = `<p class="muted small">Your squad: Uquna plus up to ${W.SQUAD} creatures. They walk with Uquna and fight next to it, even while you're away. Tap a slot to change it.</p>
-    <div class="slot"><img src="sprites/uquna.webp" alt=""><div class="grow"><b>Uquna</b> <small class="muted">player · always in front</small><div class="small muted">${tIcon(W.HERO_TYPE)} ${W.HERO_TYPE} · ${esc(DATA.hero.ti)} · Lv ${st.lvl}</div><div class="bar" style="margin-top:4px"><i style="width:${Math.round(st.xp / W.xpNeed(st.lvl) * 100)}%"></i></div></div></div>
+    <div class="slot" data-ufile style="cursor:pointer"><img src="sprites/uquna.webp" alt=""><div class="grow"><b>Uquna</b> <small class="muted">player · always in front</small><div class="small muted">${tIcon(W.HERO_TYPE)} ${W.HERO_TYPE} · ${esc(DATA.hero.ti)} · Lv ${st.lvl}</div><div class="abil">✦ ${esc(DATA.hero.a)} (${esc(DATA.hero.b)}): ${W.traitText(DATA.hero)}</div><div class="bar" style="margin-top:4px"><i style="width:${Math.round(st.xp / W.xpNeed(st.lvl) * 100)}%"></i></div></div></div>
     <div class="sq">${[0, 1, 2, 3].map(i => memberCard(st.team[i], i)).join('')}</div>
+    <p class="small" style="margin:2px 0 8px">Squad abilities: ${(() => { const t = W.squadTraits(st); const out = Object.entries(t).filter(([, v]) => v).map(([k, v]) => W.TRAITS[k].d(v)); return out.length ? out.join(' · ') : 'none'; })()}. <span class="muted">Slot 1 leads and doubles its own ability.</span></p>
+    ${(() => { const bd = st.bud && W.byKey(st.bud.k); if (!bd) return `<div class="slot"><div class="grow muted">💞 No Buddy yet. Open a creature in the Collection and tap "Make Buddy". A Buddy walks next to Uquna, finds coins, cells and berries, and gains hearts when you check in and finish Incident Reports.</div></div>`;
+      const ti = W.buddyTier(st), next = W.BUDDY_TIERS[ti + 1], h = st.bud.hearts || 0;
+      return `<div class="slot"><img src="${img(bd)}" alt="" class="${look(st.dex[bd.k])}"><div class="grow"><b>💞 ${esc(bd.n)}</b> <small class="muted">${W.BUDDY_TIERS[ti][1]}</small><div class="small"><span class="hearts">♥ ${h}</span> <span class="muted">${next ? `· ${next[0] - h} more to ${next[1]}` : '· max'} · found ${st.bud.found || 0} things</span></div>
+        <div class="bar" style="margin-top:4px"><i style="width:${next ? Math.round((h - W.BUDDY_TIERS[ti][0]) / (next[0] - W.BUDDY_TIERS[ti][0]) * 100) : 100}%;background:#ff6b9a"></i></div></div></div>`; })()}
     <div class="row-btns" style="display:flex;gap:8px;margin:6px 0 12px"><button class="btn" type="button" data-act="autopick">⚡ Best squad for ${esc(DATA.worlds[st.world])}</button></div>
     <div class="sec">Against ${esc(DATA.worlds[st.world])}</div><div class="ring" style="margin-bottom:8px">${types.map(t => { const p = Math.round(W.teamPow(st, t)); return `<span>${tIcon(t)} ${t}: <b>${p}</b></span>`; }).join('')}</div>
     <p class="small muted">Squad speed ${W.squadSpd(st).toFixed(1)}: faster than a wild creature means you strike first (+8%). ${W.HERO_TYPE} Uquna is strong against ${tIcon(W.beats(W.HERO_TYPE))} ${W.beats(W.HERO_TYPE)} and weak to ${tIcon(W.weakTo(W.HERO_TYPE))} ${W.weakTo(W.HERO_TYPE)}.</p>
@@ -419,6 +434,8 @@ function monSheet(k) {
       return `<div class="sec" style="margin-top:10px">✨ Ascension ${a ? '· ' + W.ASC_NAME[a] : ''}</div><p class="small muted">Every duplicate leaves 1 essence (you have ${W.essence(m)}). Each tier is +${Math.round(W.ASC_POW * 100)}% power.</p>
         ${cost ? `<button class="btn block" type="button" data-ascend ${cost.ok ? '' : 'disabled'} style="margin-bottom:8px">Ascend to ${W.ASC_NAME[a + 1]}: ${cost.ess} essence · Lv ${cost.lvl} · 🪙 ${cost.coins.toLocaleString()}</button>` : '<p class="small">Fully ascended.</p>'}`; })()}
     ${m.frost ? '<p class="small" style="color:#9fe8ff">❄️ Frostbitten (+3% power)</p>' : festNow() && st.fest && st.fest.shards >= 40 ? `<button class="btn block" type="button" data-frostbite style="margin-bottom:8px">❄️ Frostbite it: 40 shards</button>` : ''}
+    <p class="small abil" style="font-size:13px">✦ ${esc(c.a)} (${esc(c.b)}): ${W.traitText(c)} in the squad, ${W.traitText(c, true)} as leader.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><button class="btn" type="button" data-file>📖 Containment file</button><button class="btn" type="button" data-buddy ${st.bud && st.bud.k === k ? 'disabled' : ''}>${st.bud && st.bud.k === k ? '💞 Your Buddy' : '💞 Make Buddy'}</button></div>
     <button class="btn block" type="button" data-squad>${inT ? 'Take out of squad' : 'Put in squad'}</button></div>`;
   document.body.appendChild(bg);
   bg.addEventListener('click', e => {
@@ -427,10 +444,34 @@ function monSheet(k) {
       save(); bg.remove(); buildSquad(); render(); }
   });
   bg.addEventListener('click', e => {
-    if (e.target.closest('[data-ascend]')) { fresh(); if (W.ascend(st, k, Date.now())) { save(); bg.remove(); buildSquad(); render(); K.toast(`${c.n} is now ${W.ASC_NAME[st.dex[k].asc]}!`); monSheet(k); } }
+    if (e.target.closest('[data-file]')) { bg.remove(); fileSheet(k); }
+    else if (e.target.closest('[data-buddy]')) { if (st.bud && st.bud.k !== k && (st.bud.hearts || 0) > 0 && !confirm(`Swap Buddy? ${W.byKey(st.bud.k).n}'s ${st.bud.hearts} hearts stay with it only while it's your Buddy.`)) return;
+      fresh(); W.setBuddy(st, k); save(); bg.remove(); buildSquad(); render(); K.toast(c.n + ' is your Buddy now'); }
+    else if (e.target.closest('[data-ascend]')) { fresh(); if (W.ascend(st, k, Date.now())) { save(); bg.remove(); buildSquad(); render(); K.toast(`${c.n} is now ${W.ASC_NAME[st.dex[k].asc]}!`); monSheet(k); } }
     else if (e.target.closest('[data-frostbite]')) { fresh(); if (W.shardBuy(st, 'frost', Date.now(), k)) { save(); bg.remove(); buildSquad(); render(); K.toast(c.n + ' is Frostbitten!'); monSheet(k); } }
   });
   bg.addEventListener('change', e => { if (e.target.matches('[data-brlook]')) { fresh(); st.dex[k].showBr = e.target.checked; save(); buildSquad(); render(); } });
+}
+function lore() { return window.WILDS_LORE ? Promise.resolve(window.WILDS_LORE) : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'lore.js'; sc.onload = () => ok(window.WILDS_LORE); sc.onerror = no; document.head.appendChild(sc); }); }
+function sheet(html) { const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.innerHTML = `<div class="sheet file">${html}<button class="btn block" type="button" data-close style="margin-top:12px">Close</button></div>`;
+  document.body.appendChild(bg); bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); }); return bg; }
+async function fileSheet(k) {
+  const c = W.byKey(k) || (k === 'uquna' ? Object.assign({ k: 'uquna', img: 'uquna.webp', t: W.HERO_TYPE, r: 3, w: 0 }, DATA.hero) : null); if (!c) return;
+  let L; try { L = (await lore()).chars[k]; } catch (e) { K.toast('Could not load the files.'); return; } if (!L) return;
+  const P = t => `<p>${esc(t)}</p>`, b = L.book || {};
+  sheet(`<div style="display:flex;gap:12px;align-items:center"><img src="${img(c)}" alt="" style="width:86px;height:86px;object-fit:contain"><div><div class="small muted">FAL-${esc(L.id || '????')}</div><h2 style="margin:0">${esc(c.n)}</h2><div class="small muted">${esc(c.ti || '')}</div></div></div>
+    ${L.ident ? `<p class="q" style="margin-top:12px">${esc(L.ident)}</p>` : ''}
+    ${Object.keys(b).length ? `<p class="small muted">${b.containment ? 'Containment: <b>' + esc(b.containment) + '</b> · ' : ''}${b.threat ? 'Threat: <b>' + esc(b.threat) + '</b> · ' : ''}${b.scent ? 'Scent: ' + esc(b.scent) : ''}${b.ability ? '<br>Ability: <b>' + esc(b.ability) + '</b>' + (b.abilityPlus ? ' (' + esc(b.abilityPlus) + ')' : '') : ''}</p>` : ''}
+    ${L.skills.length ? `<h3>Skills</h3>${L.skills.map(([n, d]) => `<p><b>${esc(n)}</b>: ${esc(d)}</p>`).join('')}` : ''}
+    ${L.passive ? `<h3>Passive</h3>${P(L.passive)}` : ''}
+    ${L.archive.length ? `<h3>Containment notes</h3>${L.archive.map(P).join('')}` : ''}
+    ${L.recruit.length ? `<h3>First sightings</h3>${L.recruit.map(t => `<p class="q">${esc(t)}</p>`).join('')}` : ''}`);
+}
+async function storySheet(i) {
+  let Wd; try { Wd = (await lore()).worlds[i]; } catch (e) { K.toast('Could not load the story.'); return; }
+  const parts = Wd && Wd.story ? ['start', 'mid', 'end'].flatMap(k => Wd.story[k] || []) : [];
+  sheet(`<h2 style="margin:0 0 4px">📜 ${esc(DATA.worlds[i])}</h2>${Wd && Wd.note ? `<p class="small muted">${esc(Wd.note)}</p>` : ''}
+    ${parts.length ? parts.map(p => `<div class="place">${esc(p.place || '')}</div>${(p.lines || []).map(l => `<p>${esc(l)}</p>`).join('')}`).join('') : '<p class="muted">The records for this world are still sealed.</p>'}`);
 }
 function vRegistry() {
   const B = W.badges(st), b = W.bonus(st), done = B.filter(x => x.done).length;
@@ -444,6 +485,11 @@ function vRegistry() {
     <div><div class="sec">Type affinity</div><p class="small muted">Each type hits the next one 25% harder and the one before it 20% softer.</p>
     <div class="ring">${W.TYPES.map((t, i) => `<span>${tIcon(t)} ${t}</span>${i < 8 ? '→' : '→ 🪽'}`).join('')}</div>
     <div class="sec" style="margin-top:14px">Breach variants</div><p class="small muted">About 1 in ${Math.round(1 / W.breachChance(st))} encounters is a Breach: a mutated, glowing version. Stronger (+30%), easier to catch (+50%), and worth +10% power in your squad. Uquna always tries to catch one, even if it already has that creature.</p>
+    <div class="sec" style="margin-top:14px">📜 World stories</div><p class="small muted">Beat a world's Warden to unseal its story.</p>
+    <div class="ring">${DATA.worlds.map((n, i) => (st.clear || {})[i] || W.seals(st) ? `<button class="btn" type="button" data-story="${i}" style="padding:6px 10px;font-size:12.5px">📜 ${esc(n)}</button>` : `<span style="opacity:.5">🔒 ${esc(n)}</span>`).join('')}</div>
+    <div class="sec" style="margin-top:14px">♻️ Re-containment</div><p class="small muted">Once all ${DATA.worlds.length} worlds are open and Uquna is Lv ${W.worldLvl(DATA.worlds.length - 1)}, you can send Uquna back to the start. Level, worlds and Wardens reset and you keep 10% of your coins. Your Registry, creatures, upgrades and everything else stay, and you earn a Containment Seal: +25% XP, +10% coins and +5% power each, for good.</p>
+    <p class="small">You have <b>${W.seals(st)}</b> Seal${W.seals(st) === 1 ? '' : 's'}${W.seals(st) ? ` (+${W.seals(st) * 25}% XP, +${W.seals(st) * 10}% coins, +${W.seals(st) * 5}% power)` : ''}.</p>
+    <button class="btn block" type="button" data-act="recontain" ${W.canRecontain(st) ? '' : 'disabled'}>${W.canRecontain(st) ? '♻️ Re-contain now' : `🔒 Needs all worlds open and Lv ${W.worldLvl(DATA.worlds.length - 1)}`}</button>
     <div class="sec" style="margin-top:14px">Bond stars</div><p class="small muted">Every duplicate you catch bonds with the one you have: ★ at 2, ★★ at 4, ★★★ at 8, ★★★★ at 16, ★★★★★ at 32. Each star is +6% power.</p></div></div>`;
 }
 function vReports() {
@@ -553,12 +599,17 @@ function render() {
   K.$('#panel').innerHTML = tab === 'ring' ? vRinger() : tab === 'fest' ? vFest() : tab === 'recon' ? vRecon() : tab === 'reports' ? vReports() : tab === 'squad' ? vSquad() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt();
 }
 
+document.addEventListener('click', e => { if (e.target.closest('[data-ufile]') && !e.target.closest('.sheet')) fileSheet('uquna'); });
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.closest('.sheet')) return; const d = b.dataset;
   if (d.tab) { tab = d.tab; K.put('wilds.tab', tab); render(); }
   else if (d.fight) act(d.fight);
   else if (d.act === 'explore') startFight();
   else if (d.act === 'warden') startFight(true);
+  else if (d.act === 'rush') { fresh(); const r = W.rush(st, Date.now()); if (r) { save(); buildSquad(); render(); const c = r.caught.map(W.byKey).filter(Boolean);
+      banner(`⚡ Rush: ${r.wins}/${r.fights} won${c.length ? ' · caught ' + c.map(x => x.n).join(', ') : ''}`, r.breaches.length > 0); K.toast(`+${r.coins} coins${r.caught.length ? `, ${r.caught.length} new` : ''}${r.dupes ? `, ${r.dupes} duplicates` : ''}`); } }
+  else if (d.story != null) storySheet(+d.story);
+  else if (d.act === 'recontain') { if (confirm('Re-contain? Uquna goes back to Lv 1 in the Containment Facility, and you earn a Containment Seal. Your Registry and creatures stay.')) { fresh(); if (W.recontain(st, Date.now())) { save(); applyLook(); buildSquad(); render(); banner('♻️ Re-contained! Seal ' + st.seals); } } }
   else if (d.ringk) { ringPickKey = d.ringk; render(); }
   else if (d.act === 'ringstart' || d.act === 'ringdaily') { fresh(); if (W.ringStart(st, ringPickKey, d.act === 'ringdaily', Date.now())) save(); render(); }
   else if (d.act === 'ringfight') { fresh(); const r = W.ringFight(st); save(); render(); if (r) K.toast(r.win ? `Floor ${st.ring.run.floor} cleared!` : 'Knocked out.'); }
