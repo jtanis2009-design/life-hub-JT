@@ -45,6 +45,9 @@ function render() {
   const tiles = [
     tile('🏋️ Workouts', r.workouts, `${r.water}/${r.days} days water goal`, delta(r.workouts, p.workouts, n => n)),
     tile('😴 Sleep', r.sleepAvg ? hm(r.sleepAvg) : '–', r.sleepNights ? `average of ${K.plural(r.sleepNights, 'night')}` : 'no nights logged', r.sleepAvg && p.sleepAvg ? delta(r.sleepAvg, p.sleepAvg, n => n + ' min') : ''),
+    (() => { const W = K.get('watch', null); if (!W || !W.days) return ''; const ds = [...Array(7)].map((_, i) => K.addDays(start, i)).filter(d => W.days[d]); if (!ds.length) return '';
+      const sum = k => ds.reduce((a, d) => a + (+W.days[d][k] || 0), 0), cnt = k => ds.filter(d => W.days[d][k]).length, st = Math.round(sum('steps') / ds.length), rh = cnt('rhr') ? Math.round(sum('rhr') / cnt('rhr')) : 0;
+      return tile('⌚ Watch', st.toLocaleString() + '<small> steps/day</small>', `${sum('km').toFixed(1)} km${rh ? ' · resting ' + rh + ' bpm' : ''} · ${ds.filter(d => W.days[d].steps >= 10000).length} days 10k+`); })(),
     tile('🔥 Habits', r.habitsDue ? Math.round(r.habitsKept / r.habitsDue * 100) + '<small>%</small>' : '–', r.habitsDue ? `${r.habitsKept} of ${r.habitsDue} kept` : 'no habits yet'),
     tile('✅ Done', r.homework + r.tasks, `${K.plural(r.homework, 'homework task')} · ${K.plural(r.tasks, 'to-do')}`, delta(r.homework + r.tasks, p.homework + p.tasks, n => n)),
     tile('💸 Spent', K.eur(r.spent), r.earned ? `${K.eur(r.earned)} came in` : '', delta(Math.round(r.spent * 100) / 100, Math.round(p.spent * 100) / 100, n => K.eur(n), true)),

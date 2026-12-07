@@ -1404,6 +1404,7 @@ function drop(coll,id){
 function goLocal(){
   if(S.local) return;
   S.local=true; S.ready=true;
+  setTimeout(function(){ try{ watchWeight(); }catch(e){} },1500);
   try{ if(/[?&]view=food\b/.test(location.search)){ S.view='food'; history.replaceState(null,'',location.pathname); } }catch(e){}
   if(!S.days.length&&!S.sessions.length&&!S.routines.length) loadLocal();
   render();
@@ -2991,6 +2992,7 @@ function viewFood(){
   if(S.food.pending) return mealEditor(S.food.pending);
   var d=foodDate(), t=dayTotals(d), goal=num(S.profile.calGoal), pg=num(S.profile.proteinGoal);
   var meals=dayMeals(d), h='';
+  h+=watchFoodLine(d);
 
   h+='<div class="daynav"><button class="cal-nav" data-act="fday" data-d="-1">‹</button>'
     + '<b>'+esc(dateLabel(d))+'</b>'
@@ -5556,7 +5558,10 @@ var THEMES=[
  {id:'aurora',name:'Aurora',acc:'#6ef3c5',ink:'#04201a',need:{k:'level',n:20}},
  {id:'void',name:'Void',acc:'#b9a6ff',ink:'#0b0620',need:{k:'level',n:30}},
  {id:'chrome',name:'Chrome',acc:'#d7dde6',ink:'#0c0e12',need:{k:'sets',n:5000}},
- {id:'solar',name:'Solar',acc:'#ffe14d',ink:'#231d00',need:{k:'level',n:50}}
+ {id:'solar',name:'Solar',acc:'#ffe14d',ink:'#231d00',need:{k:'level',n:50}},
+ {id:'stride',name:'Stride',acc:'#00d1ff',ink:'#02161d',need:{k:'steps10k',n:10}},
+ {id:'dream',name:'Dream',acc:'#9b8cff',ink:'#0d0a26',need:{k:'goodSleep',n:14}},
+ {id:'trail',name:'Trail',acc:'#7ed957',ink:'#0b1a05',need:{k:'watchKm',n:100}}
 ];
 var TITLES=[
  {id:'',name:'No title',need:null},
@@ -5619,10 +5624,18 @@ var TITLES=[
  {id:'t57',name:'Level 15',need:{k:'level',n:15}},
  {id:'t58',name:'Level 25',need:{k:'level',n:25}},
  {id:'t59',name:'Level 40',need:{k:'level',n:40}},
- {id:'t60',name:'Max level',need:{k:'level',n:60}}
+ {id:'t60',name:'Max level',need:{k:'level',n:60}},
+ {id:'t61',name:'Ten K club',need:{k:'steps10k',n:1}},
+ {id:'t62',name:'Walker',need:{k:'steps10k',n:30}},
+ {id:'t63',name:'Step streak',need:{k:'stepStreak',n:7}},
+ {id:'t64',name:'Unstoppable feet',need:{k:'stepStreak',n:30}},
+ {id:'t65',name:'Hundred K',need:{k:'watchKm',n:100}},
+ {id:'t66',name:'Road warrior',need:{k:'watchKm',n:500}},
+ {id:'t67',name:'Well rested',need:{k:'goodSleep',n:7}},
+ {id:'t68',name:'Sleep master',need:{k:'goodSleep',n:30}}
 ];
 /* XP and levels: everything you log gives XP */
-function xpOf(m){ return (m.sessions||0)*100+(m.prs||0)*40+(m.waterDays||0)*15+(m.foodDays||0)*15+(m.checkins||0)*50+(m.weighIns||0)*10+(m.measures||0)*20+Math.round((m.cardioMin||0)/2)+(m.rankUps||0)*30+(m.onTarget||0)*75; }
+function xpOf(m){ return (m.steps10k||0)*20+(m.goodSleep||0)*15+(m.sessions||0)*100+(m.prs||0)*40+(m.waterDays||0)*15+(m.foodDays||0)*15+(m.checkins||0)*50+(m.weighIns||0)*10+(m.measures||0)*20+Math.round((m.cardioMin||0)/2)+(m.rankUps||0)*30+(m.onTarget||0)*75; }
 function levelOf(xp){ var lv=1, need=300, left=xp; while(left>=need&&lv<99){ left-=need; lv++; need=Math.round(300+lv*60); } return {lv:lv,into:left,need:need,xp:xp}; }
 /* 🎉 tells you when something new unlocks (remembers what you've seen in wl_seenu) */
 var UNL_T=0;
@@ -5827,7 +5840,10 @@ function milestonesRaw(){
     (s.ex||[]).forEach(function(e){ (e.sets||[]).forEach(function(x){ if(x.done) sets++; }); }); });
   var run=0, wrun=0; Object.keys(wdays).sort().forEach(function(d,i,a){ wrun=(i&&daysBetween(a[i-1],d)===1)?wrun+1:1; if(wrun>wstreak) wstreak=wrun; });
   var dd=Object.keys(days).sort(); dd.forEach(function(d,i){ run=(i&&daysBetween(dd[i-1],d)===1)?run+1:1; if(run>dstreak) dstreak=run; });
-  return {weekend:wkend,sets:sets,bigSession:Math.round(bigS),longSession:Math.round(longS),dayStreak:dstreak,waterStreak:wstreak,earlyBird:early,nightOwl:late,hours:Math.round(hrs),cardioMin:Math.round(cmin),months:Object.keys(mon).length,waterDays:wd,
+  /* ⌚ watch stats (hub.watch keeps up to 400 days) */
+  var WD=(watchData()||{}).days||{}, k10=0, wkm=0, gsl=0, sst=0, srun=0;
+  Object.keys(WD).sort().forEach(function(d,i,a){ var x=WD[d]; if(num(x.steps)>=10000){ k10++; srun=(i&&daysBetween(a[i-1],d)===1&&num(WD[a[i-1]].steps)>=10000)?srun+1:1; if(srun>sst) sst=srun; } wkm+=num(x.km); if(x.sleep&&x.sleep.mins>=450) gsl++; });
+  return {steps10k:k10,stepStreak:sst,watchKm:Math.round(wkm),goodSleep:gsl,weekend:wkend,sets:sets,bigSession:Math.round(bigS),longSession:Math.round(longS),dayStreak:dstreak,waterStreak:wstreak,earlyBird:early,nightOwl:late,hours:Math.round(hrs),cardioMin:Math.round(cmin),months:Object.keys(mon).length,waterDays:wd,
     measures:(S.measures||[]).length,meals:(S.meals||[]).length,
     sessions:fin.length,streak:streak,onTarget:weeksOnTarget().weeks,bestWeek:Math.round(bestWeek),
     topSet:top,foodDays:Object.keys(fd).length,weighIns:(S.weights||[]).length,checkins:(S.checkins||[]).length,prs:totalPRs(),
@@ -5841,7 +5857,7 @@ function setSkip(d,reason){
   if(!reason){ var ex=skipOn(d); if(ex) drop('skips',ex.id); return; }
   put('skips',{id:'sk-'+d,date:d,reason:reason,at:Date.now()},true);
 }
-var NEED_LABEL={weekend:'weekend workouts',sets:'sets done',bigSession:'kg lifted in one workout',longSession:'minutes in one workout',dayStreak:'workout days in a row',waterStreak:'water-goal days in a row',level:'level',sessions:'workouts logged',streak:'weeks in a row',onTarget:'weeks on target',
+var NEED_LABEL={steps10k:'10,000-step days (watch)',stepStreak:'10k-step days in a row',watchKm:'km on your watch',goodSleep:'nights of 7.5h+ sleep (watch)',weekend:'weekend workouts',sets:'sets done',bigSession:'kg lifted in one workout',longSession:'minutes in one workout',dayStreak:'workout days in a row',waterStreak:'water-goal days in a row',level:'level',sessions:'workouts logged',streak:'weeks in a row',onTarget:'weeks on target',
   bestWeek:'kg in a single week',topSet:'kg on a single set',foodDays:'days of food logged',
   weighIns:'weigh-ins',checkins:'weekly check-ins',prs:'PRs set',earlyBird:'workouts started before 9:00',
   nightOwl:'workouts started after 20:00',hours:'hours trained',cardioMin:'minutes of cardio',months:'months with a workout',
@@ -8023,7 +8039,7 @@ function blockBody(){
 
 /* ================= TODAY LAYOUT ================= */
 var TODAY_CARDS=[['next','Today\'s workout or status',true],['week','This week',true],['stats','Week numbers',true],['tip','Coach tip',true],
-  ['chal','Weekly challenge',true],['supp','Supplements',true],['recov','Recovery',true],['musc','Sets per muscle',true],['season','Season',true],['protein','Protein left today',false],['water','Water today',false],['caf','Caffeine today',false],['gym','Gym opening hours',true],['body','Body weight trend',true],['coming','Coming up',true]];
+  ['watch','Garmin watch',true],['chal','Weekly challenge',true],['supp','Supplements',true],['recov','Recovery',true],['musc','Sets per muscle',true],['season','Season',true],['protein','Protein left today',false],['water','Water today',false],['caf','Caffeine today',false],['gym','Gym opening hours',true],['body','Body weight trend',true],['coming','Coming up',true]];
 function todayLayout(){
   var saved=S.profile.todayLayout||[], out=[], seen={};
   saved.forEach(function(x){ var d=TODAY_CARDS.filter(function(c){ return c[0]===x.id; })[0]; if(d&&!seen[x.id]){ seen[x.id]=1; out.push({id:x.id,on:x.on!==false,label:d[1]}); } });
@@ -8535,7 +8551,7 @@ function viewToday(){
   var today=ymd(), p=plannedFor(today), doneToday=sessionOn(today), sk=skipOn(today), h='';
   var bt=bodyState(), M={};
   M.gym=function(){ return gymCard(); };
-  M.chal=chalCard; M.supp=suppCard; M.recov=recoveryCard; M.musc=muscleWeekCard; M.season=seasonCard;
+  M.watch=watchCard; M.chal=chalCard; M.supp=suppCard; M.recov=recoveryCard; M.musc=muscleWeekCard; M.season=seasonCard;
   M.body=function(){ return bt.ready&&bt.phase!=='steady'?'<div class="hint" style="margin:-4px 2px 12px">Body weight '+fmt(bt.kg)+' kg, '+(bt.rate>0?'+':'')+fmt(bt.rate)+' kg a week. '
     + (bt.phase==='cutting'?'Weights are held a session longer while you lose.':'Weights go up as soon as you hit your reps.')+'</div>':''; };
   M.week=function(){ return a?'':weekCardToday(); };
@@ -8615,6 +8631,61 @@ function viewToday(){
   return h;
 }
 
+
+/* ================= ⌚ GARMIN WATCH (data comes from lib/watch.js on Today, kept in hub.watch) ================= */
+function watchData(){ try{ return JSON.parse(localStorage.getItem('hub.watch')||'null'); }catch(e){ return null; } }
+function watchHr(){ try{ return JSON.parse(localStorage.getItem('hub.watchhr')||'[]'); }catch(e){ return []; } }
+function wxImported(){ try{ return JSON.parse(localStorage.getItem('wl_wximp')||'[]'); }catch(e){ return []; } }
+/* heart rate during a session, from the watch's 5-minute buckets */
+function sessionHr(ses){
+  if(!ses||!ses.finishedAt) return null; var a=ses.startedAt||ses.finishedAt-36e5, b=ses.finishedAt;
+  var hs=watchHr().filter(function(x){ return x[0]>=a-150000&&x[0]<=b; }); if(hs.length<2) return null;
+  return {avg:Math.round(hs.reduce(function(t,x){ return t+x[1]; },0)/hs.length), max:Math.max.apply(null,hs.map(function(x){ return x[2]; })), pts:hs};
+}
+function hrHtml(ses){
+  var h=sessionHr(ses); if(!h) return '';
+  var mx=Math.max.apply(null,h.pts.map(function(x){ return x[2]; })), mn=Math.min.apply(null,h.pts.map(function(x){ return x[1]; }))-5, W=280, H=46;
+  var pl=h.pts.map(function(x,i){ return (i/(h.pts.length-1)*W).toFixed(1)+','+(H-(x[1]-mn)/(mx-mn||1)*H).toFixed(1); }).join(' ');
+  return '<div style="margin:10px 0 4px;font-size:13px">❤️ Heart rate · avg <b>'+h.avg+'</b> · max <b>'+h.max+'</b> bpm <span style="color:var(--mut2);font-size:11.5px">(watch)</span></div>'
+    + '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:46px;display:block"><polyline points="'+pl+'" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/></svg>';
+}
+function watchCard(){
+  var W=watchData(); if(!W) return '';
+  var r=W.ready&&W.ready.date===ymd()?W.ready:null, imp=wxImported();
+  var wx=(W.workouts||[]).filter(function(w){ return w.s&&w.date>=ymd(new Date(Date.now()-2*864e5))&&imp.indexOf(w.id)<0&&!/strength|weight/i.test(w.name); });
+  if(!r&&!wx.length) return '';
+  var h='<div class="card"><div class="card-b">';
+  if(r){
+    h+='<div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:22px;color:var(--acc)">'+r.score+'</b><span style="font-size:13px;font-weight:700">⌚ '+esc(r.label)+'</span></div>';
+    if(r.why&&r.why.length) h+='<div class="hint" style="margin:2px 0 0">'+esc(r.why.join(', '))+'</div>';
+    if(r.score<55&&(S.profile.trainMode||'normal')!=='recovery') h+='<button class="btn g" style="margin-top:8px" data-act="mode-set" data-m="recovery">Switch to Recovery mode today</button>';
+  }
+  wx.forEach(function(w){
+    h+='<div style="display:flex;gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><div style="flex:1;font-size:13px"><b>'+esc(w.name)+'</b> · '+esc(w.start)+'<br><span style="color:var(--mut2)">'+w.min+' min'+(w.km?' · '+w.km+' km':'')+(w.hrAvg?' · avg '+w.hrAvg+' bpm':'')+(w.kcal?' · '+w.kcal+' kcal':'')+'</span></div>'
+      + '<button class="btn p" style="width:auto;padding:8px 12px" data-act="wx-add" data-id="'+esc(w.id)+'">Add to log</button></div>';
+  });
+  return h+'</div></div>';
+}
+function wxAdd(id){
+  var W=watchData(), w=W&&(W.workouts||[]).filter(function(x){ return x.id===id; })[0]; if(!w) return;
+  var kmh=w.km&&w.min?Math.round(w.km/(w.min/60)*10)/10:0;
+  var ses={id:uid(),dayName:w.name+' ⌚',startedAt:w.s,finishedAt:w.e,source:'watch',ex:[{id:uid(),kind:'protocol',name:w.name,spec:w.min+' minutes'+(kmh?' '+kmh+' km/h':''),note:'From your Garmin'+(w.hrAvg?' · avg '+w.hrAvg+' / max '+w.hrMax+' bpm':'')+(w.kcal?' · '+w.kcal+' kcal':''),
+    segs:[{label:'0:00-'+w.min+':00',detail:[w.km?w.km+' km':'',kmh?kmh+' km/h':''].filter(Boolean).join(', '),done:true,act:{min:w.min,kmh:kmh}}]}],watch:{km:w.km,kcal:w.kcal,hrAvg:w.hrAvg,hrMax:w.hrMax}};
+  put('sessions',ses,true);
+  var imp=wxImported(); imp.push(id); localStorage.setItem('wl_wximp',JSON.stringify(imp.slice(-300)));
+  toast(w.name+' added to your log'); render();
+}
+/* weight from a Garmin scale */
+function watchWeight(){
+  var W=watchData(); if(!W||!W.weight) return; var d=W.weight.date;
+  if((S.weights||[]).some(function(x){ return x.date===d; })) return;
+  put('weights',{id:'w-'+d,date:d,kg:W.weight.kg,src:'watch'},true); if(d>=ymd(new Date(Date.now()-864e5))) saveProfile({weightKg:W.weight.kg});
+}
+function watchFoodLine(d){
+  var W=watchData(), x=W&&W.days&&W.days[d]; if(!x||!x.kcal) return '';
+  var eat=Math.round(dayTotals(d).kcal||0);
+  return '<div class="hint" style="margin:0 2px 10px">⌚ Burned today: <b>'+x.kcal.toLocaleString()+' kcal</b> (watch, incl. resting) · eaten '+eat.toLocaleString()+' · '+(x.kcal-eat>=0?'still '+(x.kcal-eat).toLocaleString()+' to break even':(eat-x.kcal).toLocaleString()+' over what you burned')+'</div>';
+}
 /* ===================== V-LH3: quality of life ===================== */
 /* 1 · weight up from last time */
 function bumpAll(ses,ei,dir){ var e=ses.ex[ei]; if(!e) return; var st=(machStep(e.name)||2.5)*dir, n=0;
@@ -8977,7 +9048,7 @@ function reviewView(ses){
   var h='<div class="card"><div class="card-h" style="padding-bottom:4px">'
     + '<div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:800">'+esc(ses.dayName||'Workout')+'</div>'
     + '<div style="font-size:12px;color:var(--mut2)">'+esc(stampLabel(ses.finishedAt||Date.now()))+', logged</div></div>'
-    + '<span class="chip a">review</span></div><div class="card-b">'+scoreHtml(ses)+statsBlock(ses)+'<div style="margin:8px 0"><button class="btn g" data-act="again" data-id="'+esc(ses.id)+'">↻ Do this workout again today</button></div>';
+    + '<span class="chip a">review</span></div><div class="card-b">'+scoreHtml(ses)+statsBlock(ses)+hrHtml(ses)+'<div style="margin:8px 0"><button class="btn g" data-act="again" data-id="'+esc(ses.id)+'">↻ Do this workout again today</button></div>';
   if(ses.notes) h+='<p class="quote">'+esc(ses.notes)+'</p>';
   if(!S.reviewing&&S.reviewNote) h+='<div class="banner" style="margin-bottom:12px">'+esc(S.reviewNote)+'</div>';
   h+='<div class="rv" id="rvbody">'
@@ -9403,6 +9474,7 @@ document.addEventListener('click',function(ev){
     if(!any){ toast('Type at least one measurement'); return; }
     rec.at=Date.now(); put('measures',rec,true); S.measEdit={}; toast('Measurements saved'); return;
   }
+  if(act==='wx-add'){ wxAdd(t.dataset.id); return; }
   if(act==='mode-set'){ setMode(t.dataset.m); S.modePick=false; return; }
   if(act==='mode-pick'){ S.modePick=!S.modePick; render(); return; }
   if(act==='qa-meal'){

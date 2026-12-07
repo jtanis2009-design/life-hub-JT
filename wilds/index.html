@@ -156,6 +156,17 @@ const W = Wilds, DATA = W.data();
 let tab = K.get('wilds.tab', 'hunt'); if (tab === 'field') tab = 'hunt'; if (tab === 'team') tab = 'squad';
 let fight = null, dexFilter = 'all';
 let { st, rep } = W.run();
+/* 👟 Step bounty: yesterday's steps (Garmin watch or phone) pay out coins and cells, once a day */
+(function stepBounty() {
+  try {
+    const y = K.addDays(K.ymd(), -1), wa = K.get('watch', null), steps = (wa && wa.days && wa.days[y] && wa.days[y].steps) || +(((K.get('steps', {}) || {}).hist || {})[y]) || 0;
+    if (!steps || st.stepDay === y) return;
+    const coins = Math.round(steps / 50), cells = Math.floor(steps / 2500) + (steps >= 10000 ? 2 : 0);
+    st.stepDay = y; st.coins = (st.coins || 0) + coins; st.cells = (st.cells || 0) + cells;
+    W.addLog(st, Date.now(), `👟 Step bounty: ${steps.toLocaleString()} steps yesterday gave ${coins} coins and ${cells} cells.`, 'win');
+    W.save(st); setTimeout(() => K.toast(`👟 ${steps.toLocaleString()} steps yesterday: +${coins} coins, +${cells} cells`), 1200);
+  } catch (e) {}
+})();
 let ciReward = W.checkIn(st, Date.now()); if (ciReward) W.save(st);
 let recon = { keys: [], world: null, h: 2 }, ringPickKey = null;
 

@@ -49,6 +49,28 @@ function cafCard(bed) {
   return `<div class="card"><div class="k">☕ Caffeine today</div><div class="big num" style="color:${total > limit ? 'var(--bad)' : 'var(--ink)'}">${total} <span style="font-size:15px;font-weight:600;color:var(--muted)">/ ${limit} mg</span></div>
     <div class="muted small">${age && age < 18 ? `Your limit is about 3 mg per kg body weight (you’re under 18). One energy drink (~80–160 mg) is already a big part. ` : ''}${past ? `<b style="color:var(--warn)">No more caffeine today</b>: it’s past ${K.hm(cut)} (8 hours before bed).` : `Last caffeine by <b>${K.hm(cut)}</b>, so it’s out of your system by bedtime.`} Log drinks on Today (caffeine tile) or in Workout.</div></div>`;
 }
+/* ⌚ sleep from the Garmin watch: last 7 nights, stages and a pattern or two */
+function watchSleep() {
+  const W = K.get('watch', null); if (!W || !W.days) return '';
+  const ds = Object.keys(W.days).filter(d => W.days[d].sleep).sort().slice(-14); if (!ds.length) return '';
+  const last7 = ds.slice(-7), n = last7.map(d => W.days[d].sleep), avg = k => Math.round(n.reduce((a, x) => a + (x[k] || 0), 0) / n.length);
+  const g = K.sleepCfg().goal * 60, mx = Math.max(g, ...n.map(x => x.mins)), f = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+  const score = x => Math.round(Math.min(100, x.mins / g * 70 + Math.min(30, (x.deep + x.rem) / Math.max(1, x.mins) * 75)));
+  const bars = last7.map((d, i) => { const x = n[i], h = x.mins / mx * 70;
+    return `<div style="flex:1;text-align:center"><div style="height:70px;display:flex;flex-direction:column;justify-content:flex-end"><div style="height:${(x.deep / x.mins * h).toFixed(1)}px;background:#7a1020"></div><div style="height:${(x.rem / x.mins * h).toFixed(1)}px;background:#ff3b4e"></div><div style="height:${((x.mins - x.deep - x.rem) / x.mins * h).toFixed(1)}px;background:#ff9aa6;border-radius:4px 4px 0 0"></div></div><div class="small muted">${K.DAYS_SHORT[K.fromYmd(d).getDay()]}</div><div class="small"><b>${score(x)}</b></div></div>`; }).join('');
+  /* pattern: nights after a late workout (ends after 20:00) vs other nights */
+  let tip = '';
+  const late = new Set((W.workouts || []).filter(w => w.end >= '20:00').map(w => K.addDays(w.date, 1)));
+  const a = ds.filter(d => late.has(d)).map(d => W.days[d].sleep), b = ds.filter(d => !late.has(d)).map(d => W.days[d].sleep);
+  if (a.length >= 2 && b.length >= 3) { const sa = a.reduce((t, x) => t + score(x), 0) / a.length, sb = b.reduce((t, x) => t + score(x), 0) / b.length;
+    if (Math.abs(sa - sb) >= 5) tip = `After a late workout your sleep score is ${sa < sb ? 'lower' : 'higher'} (${Math.round(sa)} vs ${Math.round(sb)}).`; }
+  if (!tip) { const beds = n.map(x => { const [h, m] = x.bed.slice(11).split(':').map(Number); return (h < 12 ? h + 24 : h) * 60 + m; }), sp = Math.max(...beds) - Math.min(...beds);
+    if (sp > 90) tip = `Your bedtime moved ${f(sp)} this week. A steadier bedtime usually means better sleep.`; }
+  return `<div class="card"><div class="k">⌚ Watch sleep · last ${n.length} nights</div>
+    <div style="display:flex;gap:4px;margin:10px 0 6px">${bars}</div>
+    <div class="small muted"><span style="color:#ff9aa6">■</span> light <span style="color:#ff3b4e">■</span> REM <span style="color:#7a1020">■</span> deep · number = sleep score</div>
+    <p class="small" style="margin:8px 0 0">Average <b>${f(avg('mins'))}</b> · deep ${f(avg('deep'))} · REM ${f(avg('rem'))}</p>${tip ? `<p class="small muted" style="margin:6px 0 0">💡 ${esc(tip)}</p>` : ''}</div>`;
+}
 function render() {
   const c = K.sleepCfg(), pending = K.get('sleep.pending', null);
   const log = S.all().filter(e => e.bed && e.wake && K.sleepMins(e)).sort((a, b) => a.wake < b.wake ? 1 : -1);
@@ -60,6 +82,7 @@ function render() {
   } else {
     html += `<button class="bigbtn" type="button" data-act="bed">🌙 Going to sleep</button>`;
   }
+  html += watchSleep();
   /* tonight's plan */
   const tm = K.addDays(K.ymd(), new Date().getHours() < 5 ? 0 : 1);
   const plan = K.bedtimeFor(tm), caf = caffeineAtBed(plan.bed.getTime());
