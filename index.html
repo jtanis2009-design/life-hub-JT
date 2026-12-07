@@ -16,6 +16,7 @@
 <script src="lib/kit.js"></script>
 <script src="lib/agenda.js"></script>
 <script src="lib/extras.js"></script>
+<script src="lib/ride.js"></script>
 <script src="lib/watch.js"></script>
 <script src="lib/files.js"></script>
 <script src="lib/ow.js"></script>
@@ -427,6 +428,13 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <div class="row" id="brTimeRow"><div class="t"><b>At</b></div><input type="time" id="brTime" value="07:00" aria-label="Morning brief time"></div>
       <div class="row"><div class="t"><b>On</b></div><select id="brDays" aria-label="Morning brief days"><option value="all">Every day</option><option value="weekdays">Weekdays</option><option value="school">School days only</option></select></div>
       <div class="row"><div class="t"><b>See what it looks like</b><small id="br-sub">Comes even when Uquna is closed if “Reminders when closed” is on.</small></div><button class="btn" id="brPrev" type="button">Preview</button></div>
+    </div>
+
+    <div class="sec" id="s-travel">Bus &amp; travel</div>
+    <div class="panel">
+      <div class="row"><div class="t"><b>Notice when I'm on a bus</b><small>Around your school trips, while Uquna is open, your location is compared with the live buses. Moving along with the same bus for 2 minutes = you're on it. Location stays on your phone.</small></div><input type="checkbox" id="rideOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Bus detection on"></div>
+      <div class="row"><div class="t"><b>Start place from my location</b><small>In the evening Uquna checks whether you're in Middelharnis or Oude-Tonge (or another trip's start) and plans the bus and school alarm from there.</small></div><input type="checkbox" id="orgOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Start place from location"></div>
+      <div class="row"><div class="t"><b>Check now</b><small id="org-sub">Where am I tonight?</small></div><button class="btn" id="orgNow" type="button">Check</button></div>
     </div>
 
     <div class="sec" id="s-remind">Reminders</div>
@@ -1041,7 +1049,7 @@ function drawSettings() {
   $('#wResetRow').hidden = !p;
   $('#theme').value = get('hub.theme', '');
   const last = get('hub.lastBackup', 0);
-  drawNotify(); drawSync(); drawPush(); drawBrief(); drawAccount(); drawAI(); drawHealth();
+  drawNotify(); drawSync(); drawPush(); drawBrief(); drawAccount(); drawAI(); drawHealth(); drawTravelCfg();
   $('#bk-last').textContent = last ? `Last backup: ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(last)}` : 'Everything from every app in one file. No backup made yet.';
 }
 async function askPin(why) {
@@ -1412,7 +1420,11 @@ function drawNow() {
   try { const ln = K.leaveNow(); if (ln && ln.mins >= -5 && ln.mins <= 90) {
       const getReady = ln.wake && now < ln.leave && now >= ln.wake;
       line('🚌', `<b>${ln.mins <= 0 ? 'Leave now' : `Leave in ${ln.mins} min`}</b> (${K.hm(ln.leave)})${ln.line ? ' · ' + esc(ln.line) : ''}${ln.stop ? ' from ' + esc(ln.stop) : ''}${(() => { try { const g = K.busGuess(t); return g ? `<br><small>${esc(K.busText(g))}${g.tip ? '<br>💡 ' + esc(g.tip) : ''}</small>` : ''; } catch { return ''; } })()}${ln.tip ? `<br><small>${esc(ln.tip)}</small>` : ''}${getReady && ln.mins > 15 ? '<br><small>Get dressed and pack your bag now.</small>' : ''}`, 'travel/'); } } catch (e) {}
-  try { const q = K.busAsk && K.busAsk(); if (q) L.push(`<div class="nowi" id="busq"><span>🚌</span><span><b>How full was the ${esc(q.t)} bus?</b><br><small>Makes the bus guess better.</small><span class="busbtns"><button type="button" data-bus="0">🟢 Seats</button><button type="button" data-bus="1">🟡 Standing</button><button type="button" data-bus="2">🔴 Packed</button><button type="button" data-bus="x" class="skip">Didn't take it</button></span></span></div>`); } catch (e) {}
+  try { const ri = K.rideInfo && K.rideInfo(); if (ri) { const o = ri.off, mp = K.morningPlan(t), first = !ri.home && K.lessonsOn(t)[0];
+      const lateTxt = o && o.late >= 2 ? ` · <b style="color:var(--warn)">${o.late} min late</b>` : o && o.late <= -2 ? ` · ${-o.late} min early` : o ? ' · on time' : '';
+      line('🚌', `<b>On ${esc(ri.r.name ? (/^\d/.test(ri.r.name) ? 'bus ' : '') + ri.r.name : 'the bus')}</b>${ri.r.head ? ' → ' + esc(ri.r.head) : ''} · ${ri.min} min so far${o ? `<br><small>Get off at <b>${esc(o.name)}</b> ${K.hm(o.at)} (in ${o.mins} min)${lateTxt}${first && o.late >= 3 && mp && mp.arrive ? ` · first lesson ${esc(first.start)}` : ''}</small>` : '<br><small>Loading stops…</small>'}`, 'travel/#map'); } } catch (e) {}
+  try { const n = K.originNote && K.originNote(); if (n && !(K.rideNow && K.rideNow())) line('📍', `<b>You’re in ${esc(n.place)}</b>: bus from ${esc(n.place)}${n.leave ? ' at ' + esc(n.leave) : ''}${n.wake ? `<br><small>School alarm ${esc(n.wake)}${n.wakeWas && n.wakeWas !== n.wake ? ` (was ${esc(n.wakeWas)})` : ''}</small>` : ''}`, 'alarm/'); } catch (e) {}
+  try { const q = K.busAsk && K.busAsk(); if (q) L.push(`<div class="nowi" id="busq"><span>🚌</span><span><b>${q.live ? 'How full is this bus?' : `How full was the ${esc(q.t)} bus?`}</b><br><small>Makes the bus guess better.</small><span class="busbtns"><button type="button" data-bus="0">🟢 Seats</button><button type="button" data-bus="1">🟡 Standing</button><button type="button" data-bus="2">🔴 Packed</button><button type="button" data-bus="x" data-trip="${esc(q.trip || '')}" class="skip">${q.live ? 'Not on a bus' : "Didn't take it"}</button></span></span></div>`); } catch (e) {}
   try { const tw = K.testWeek(); if (tw) line('📝', `<b>Test week</b>: ${tw.tests.map(x => esc(x.subject || x.title) + ' ' + esc(K.fmtDay(x.due))).join(', ')}<br><small>Study today: ${tw.study.filter(x => x.date === t).map(x => esc(x.test.subject || x.test.title) + ' ' + x.min + ' min').join(', ') || 'nothing planned'} · workouts on Quick mode</small>`, 'school/'); } catch (e) {}
   try { const cc = K.cafCutoff(); if (hr >= 9 && K.cafLog().some(x => x.t > Date.now() - 14 * 864e5)) {
       if (now < cc.cut) { if (cc.cut - now < 4 * 36e5) line('☕', `Caffeine is fine until <b>${K.hm(cc.cut)}</b>${cc.mg ? ` · ${cc.mg} mg today` : ''}`, 'sleep/'); }
@@ -1425,8 +1437,18 @@ function drawNow() {
   if (L.length) { delete el.dataset.off; if (!layout().hidden.includes('now')) el.hidden = false; } else { el.dataset.off = '1'; el.hidden = true; }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-bus]'); if (!b) return;
-  if (b.dataset.bus === 'x') { set('hub.busskip', K.ymd()); drawNow(); return; }
+  if (b.dataset.bus === 'x') { set('hub.busskip', K.ymd() + (b.dataset.trip || '')); if (b.dataset.trip && window.UQRide) UQRide.end(); drawNow(); return; }
   const r = K.busReport(+b.dataset.bus); drawNow(); if (r) toast(['🟢 Noted: seats free', '🟡 Noted: standing', '🔴 Noted: packed'][r.level] + ` · ${K.busLog.all().length} rides logged`); });
+/* 🚌📍 bus detection + start place */
+function drawTravelCfg() { $('#rideOn').checked = (get('hub.ridecfg', {}) || {}).on !== false; $('#orgOn').checked = K.originCfg().on; const tr = K.schoolTrip(); $('#org-sub').textContent = tr ? `Now planning from ${tr.a.short || tr.a.name}` : 'No school trip saved'; }
+$('#rideOn').onchange = () => { set('hub.ridecfg', { on: $('#rideOn').checked }); window.UQRide && UQRide.tick(); };
+$('#orgOn').onchange = () => { K.put('origincfg', Object.assign(K.originCfg(), { on: $('#orgOn').checked })); };
+$('#orgNow').onclick = async () => { $('#org-sub').textContent = 'Checking your location…'; const n = await K.autoOrigin(true); drawTravelCfg(); drawNow();
+  if (n) toast(`📍 ${n.place}: ${n.wake ? 'alarm ' + n.wake : 'bus plan updated'}`); else { const p = await K.here(60000); toast(!p ? 'Location is off for Uquna' : K.originFor(p) ? 'Already planning from here ✓' : 'You’re not near a saved start place'); } };
+window.UQRideWindow = () => { try { return K.commuteNow(); } catch (e) { return false; } };
+window.addEventListener('uq-ride', () => drawNow());
+async function checkOrigin() { try { const n = await K.autoOrigin(); if (n) { drawNow(); toast(`📍 You’re in ${n.place}: ${n.wake ? `school alarm ${n.wake}${n.wakeWas && n.wakeWas !== n.wake ? ' (was ' + n.wakeWas + ')' : ''}` : 'bus plan updated'}`); } } catch (e) {} }
+setTimeout(checkOrigin, 2500); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkOrigin(); });
 /* ⭐ one level for everything you do */
 function drawLevel() {
   const el = $('#c-level'); if (!el || !K.xp) return; const x = K.xp();

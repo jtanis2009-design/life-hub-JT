@@ -77,7 +77,7 @@ document.addEventListener('click', e => {
 });
 render();
 /* bus times for tomorrow (needs the network); redraw when they arrive */
-try { K.planMorning(T).then(r => { if (r) render(); }).catch(() => {}); } catch (e) {}
+try { (K.autoOrigin ? K.autoOrigin() : Promise.resolve(null)).catch(() => null).then(n => { if (n) { render(); K.toast(`📍 You’re in ${n.place}: bus plan${n.wake ? ' and alarm (' + n.wake + ')' : ''} updated`); } return K.planMorning(T); }).then(r => { if (r) render(); }).catch(() => {}); } catch (e) {}
 </script>
 </body>
 </html>
