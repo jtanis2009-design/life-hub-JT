@@ -663,13 +663,13 @@ const drawAllWatch = () => { drawWatch(); drawSteps(); };
 function drawSteps() {
   const el = $('#c-steps'); if (!el || !window.K || !K.stepsOn) return;
   const N = window.LifeHubNative;
-  if (N && N.hasStepSensor && N.hasStepSensor() && !N.stepsAllowed()) { delete el.dataset.off; if (!layout().hidden.includes('steps')) el.hidden = false; $('#st-main').textContent = 'Tap to start counting'; $('#st-sub').textContent = 'Uquna needs permission to read your step counter.'; el.onclick = e => { e.preventDefault(); N.askSteps(); setTimeout(drawSteps, 4000); }; return; }
+  if (N && N.hasStepSensor && N.hasStepSensor() && !N.stepsAllowed() && !K.stepsFromWatch()) { delete el.dataset.off; if (!layout().hidden.includes('steps')) el.hidden = false; $('#st-main').textContent = 'Tap to start counting'; $('#st-sub').textContent = 'Uquna needs permission to read your step counter.'; el.onclick = e => { e.preventDefault(); N.askSteps(); setTimeout(drawSteps, 4000); }; return; }
   if (N && N.steps) K.readSteps();
   if (!(K.get('steps', {}) || {}).hist) { el.dataset.off = '1'; el.hidden = true; return; }
   const st = K.stepsOn(), g = K.stepGoal(), wk = [...Array(7)].map((_, i) => K.stepsOn(K.addDays(K.ymd(), -i))), avg = Math.round(wk.reduce((a, b) => a + b, 0) / 7);
   $('#st-main').innerHTML = `${st.toLocaleString()} <span style="font-weight:600;font-size:16px;color:var(--muted)">/ ${g.toLocaleString()}</span>`;
   $('#st-bar').style.width = Math.min(100, st / g * 100) + '%';
-  $('#st-sub').textContent = `${st >= g ? '🎉 Goal reached · ' : ''}about ${(st * 0.75 / 1000).toFixed(1)} km · 7-day average ${avg.toLocaleString()}`;
+  $('#st-sub').textContent = `${st >= g ? '🎉 Goal reached · ' : ''}${K.stepsKm() != null ? K.stepsKm() + ' km' : 'about ' + (st * 0.75 / 1000).toFixed(1) + ' km'} · 7-day average ${avg.toLocaleString()}${K.stepsFromWatch() ? ' · ⌚ Garmin' : ''}`;
   el.onclick = e => { e.preventDefault(); K.form({ title: 'Steps', fields: [{ type: 'html', k: 'x', html: `<div class="list">${wk.map((n, i) => `<div class="item" style="min-height:0;padding:8px 12px"><span class="body">${i ? K.fmtDay(K.addDays(K.ymd(), -i)) : 'Today'}</span><span class="right">${n.toLocaleString()}</span></div>`).join('')}</div>` }, { k: 'goal', label: 'Daily goal', type: 'number', value: g }],
     save(v) { K.put('stepcfg', { goal: Math.max(1000, Math.round(v.goal || 8000)) }); drawSteps(); } }); };
   delete el.dataset.off; if (!layout().hidden.includes('steps')) el.hidden = false;
