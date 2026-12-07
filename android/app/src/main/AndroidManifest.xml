@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
@@ -70,6 +72,9 @@
         <receiver android:name=".NotifyReceiver" android:exported="false" />
         <receiver android:name=".StepReceiver" android:exported="false" />
         <receiver android:name=".RestReceiver" android:exported="false" />
+        <!-- 🚌 bus detection in the background, during your school-trip windows -->
+        <service android:name=".RideService" android:exported="false" android:foregroundServiceType="location" />
+        <receiver android:name=".RideReceiver" android:exported="false" />
         <receiver android:name=".HubWidget" android:exported="false" android:label="Life Hub">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />

@@ -433,6 +433,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
     <div class="sec" id="s-travel">Bus &amp; travel</div>
     <div class="panel">
       <div class="row"><div class="t"><b>Notice when I'm on a bus</b><small>Around your school trips, while Uquna is open, your location is compared with the live buses. Moving along with the same bus for 2 minutes = you're on it. Location stays on your phone.</small></div><input type="checkbox" id="rideOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Bus detection on"></div>
+      <div class="row" id="rideBgRow" hidden><div class="t"><b>Also when Uquna is closed</b><small id="rideBgSub"></small></div><button class="btn" id="rideBgBtn" type="button">Allow</button></div>
       <div class="row"><div class="t"><b>Start place from my location</b><small>In the evening Uquna checks whether you're in Middelharnis or Oude-Tonge (or another trip's start) and plans the bus and school alarm from there.</small></div><input type="checkbox" id="orgOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Start place from location"></div>
       <div class="row"><div class="t"><b>Check now</b><small id="org-sub">Where am I tonight?</small></div><button class="btn" id="orgNow" type="button">Check</button></div>
     </div>
@@ -1440,8 +1441,18 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-bus]
   if (b.dataset.bus === 'x') { set('hub.busskip', K.ymd() + (b.dataset.trip || '')); if (b.dataset.trip && window.UQRide) UQRide.end(); drawNow(); return; }
   const r = K.busReport(+b.dataset.bus); drawNow(); if (r) toast(['🟢 Noted: seats free', '🟡 Noted: standing', '🔴 Noted: packed'][r.level] + ` · ${K.busLog.all().length} rides logged`); });
 /* 🚌📍 bus detection + start place */
-function drawTravelCfg() { $('#rideOn').checked = (get('hub.ridecfg', {}) || {}).on !== false; $('#orgOn').checked = K.originCfg().on; const tr = K.schoolTrip(); $('#org-sub').textContent = tr ? `Now planning from ${tr.a.short || tr.a.name}` : 'No school trip saved'; }
-$('#rideOn').onchange = () => { set('hub.ridecfg', { on: $('#rideOn').checked }); window.UQRide && UQRide.tick(); };
+function drawRideBg() {
+  const N = window.LifeHubNative, row = $('#rideBgRow'), v = N && N.version ? N.version() : 0; if (!N) { row.hidden = true; return; } row.hidden = false;
+  const btn = $('#rideBgBtn'), sub = $('#rideBgSub');
+  if (v < 10 || !N.rideBgOk) { sub.innerHTML = 'Needs the new Android app. Download it, open it and tap Install (your data stays).'; btn.textContent = 'Download'; btn.onclick = () => { location.href = 'https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk'; }; return; }
+  if (!N.rideBgOk()) { sub.innerHTML = 'Set Uquna’s location to <b>Allow all the time</b>. Android only gives location to an app in the background with that. Uquna only uses it around your school trips.'; btn.textContent = 'Allow'; btn.onclick = () => { N.rideAsk(); setTimeout(drawRideBg, 4000); }; return; }
+  const w = K.rideWindows(), nx = w[0];
+  sub.innerHTML = `✓ On. A quiet notification shows while it looks for your bus.${nx ? `<br>Next: ${esc(K.fmtDay(K.ymd(new Date(nx.s))))} ${K.hm(new Date(nx.s))}–${K.hm(new Date(nx.e))}` : ''}`;
+  btn.textContent = 'Test now'; btn.onclick = () => toast(N.rideNow() ? '🚌 Looking for your bus for 30 min (see the notification)' : 'Location “all the time” is still off');
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#v-settings').hidden) drawRideBg(); });
+function drawTravelCfg() { drawRideBg(); $('#rideOn').checked = (get('hub.ridecfg', {}) || {}).on !== false; $('#orgOn').checked = K.originCfg().on; const tr = K.schoolTrip(); $('#org-sub').textContent = tr ? `Now planning from ${tr.a.short || tr.a.name}` : 'No school trip saved'; }
+$('#rideOn').onchange = () => { set('hub.ridecfg', { on: $('#rideOn').checked }); window.UQRide && UQRide.tick(); K.syncNativeSoon && K.syncNativeSoon(); };
 $('#orgOn').onchange = () => { K.put('origincfg', Object.assign(K.originCfg(), { on: $('#orgOn').checked })); };
 $('#orgNow').onclick = async () => { $('#org-sub').textContent = 'Checking your location…'; const n = await K.autoOrigin(true); drawTravelCfg(); drawNow();
   if (n) toast(`📍 ${n.place}: ${n.wake ? 'alarm ' + n.wake : 'bus plan updated'}`); else { const p = await K.here(60000); toast(!p ? 'Location is off for Uquna' : K.originFor(p) ? 'Already planning from here ✓' : 'You’re not near a saved start place'); } };

@@ -16,7 +16,32 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 9; }
+    @JavascriptInterface public int version() { return 10; }
+
+    /** 🚌 bus detection in the background: windows [{s,e}] (ms), where school and home are, on/off */
+    @JavascriptInterface public void setRideWindows(String json, String dest, boolean on) {
+        Store.prefs(a).edit().putString("ridedest", dest == null ? "{}" : dest).putBoolean("rideon", on).apply();
+        if (on) RideService.setWindows(a, json); else { RideService.cancel(a); a.stopService(new Intent(a, RideService.class)); }
+    }
+    @JavascriptInterface public String rideState() { return RideService.state(a); }
+    @JavascriptInterface public void rideClear() { Store.prefs(a).edit().putString("rides", "[]").apply(); }
+    @JavascriptInterface public boolean rideBgOk() { return RideService.allowed(a); }
+    /** ask for location "Allow all the time" (first "while using", then Android's settings page for "all the time") */
+    @JavascriptInterface public void rideAsk() {
+        a.runOnUiThread(() -> {
+            if (a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                a.requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 4);
+            else if (Build.VERSION.SDK_INT >= 29) {
+                try { a.requestPermissions(new String[]{android.Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 5); }
+                catch (Exception e) { try { a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) {} }
+            }
+        });
+    }
+    /** start looking right now (test button) for 30 minutes */
+    @JavascriptInterface public boolean rideNow() {
+        if (!RideService.allowed(a)) return false;
+        try { a.startForegroundService(new Intent(a, RideService.class).putExtra("until", System.currentTimeMillis() + 30 * 60000L)); return true; } catch (Exception e) { return false; }
+    }
 
     /** ⌚ Health Connect (Garmin Connect writes the watch data there) */
     @JavascriptInterface public boolean hcAvailable() { return Health.available(a); }
