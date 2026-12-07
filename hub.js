@@ -155,6 +155,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     ['coach', 'Money Coach', 'adviser/', '#f06a6a', '<path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"/><path d="M3 21h19"/>'],
     ['clothes', 'Clothes', 'clothes/', '#e0115f', '<path d="M8 3l4 2.5L16 3l5 3.5-2.5 4L16 9v12H8V9l-2.5 1.5L3 6.5z"/>'],
     ['shave', 'Shaving', 'shaving/', '#ff6f6f', '<path d="M7 3h10v5H7z"/><path d="M12 8v13M9 21h6"/><path d="M7 5.5h10"/>'],
+    ['add', 'Quick add', 'add/', '#ff3b4e', '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'],
     ['monster', 'Monster', 'monster/', '#ff3d00', '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>'],
   ];
   var GRID = '<path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/>';
@@ -194,6 +195,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     '.hub-apps .q{width:100%;margin:0 0 4px;padding:11px 14px;border-radius:14px;background:var(--hn-line);border:1px solid transparent;color:var(--hn-ink);font:inherit;font-size:15px;outline:none}' +
     '.hub-apps .q:focus{border-color:#ff3b4e;box-shadow:0 0 12px rgba(255,59,78,.3)}' +
     '.hub-apps .hd{font:700 11px Orbitron,Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#b39a9e;margin:14px 4px 4px}' +
+    '.hub-apps a.qadd{flex-direction:row;justify-content:center;margin:12px 0 4px;padding:13px;background:color-mix(in srgb,var(--hn-acc) 15%,transparent);border:1px solid var(--hn-acc);color:var(--hn-ink);font-size:14px;font-weight:700}' +
     '.hub-apps .none{text-align:center;color:#b39a9e;font-size:13px;margin:18px 0}' +
     '.hub-apps .ed{display:block;text-align:center;margin-top:10px;font-size:13px;font-weight:700;font-family:inherit;color:var(--hn-acc);text-decoration:none}';
   /* page-specific room for the bar */
@@ -214,7 +216,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     document.body.appendChild(nav);
     nav.querySelector('[data-hub-apps]').addEventListener('click', openApps);
   }
-  var GROUPS = [['Daily', ['ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
+  var GROUPS = [['Daily', ['add', 'ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
     ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
   function openApps() {
     var bg = document.createElement('div'); bg.className = 'hub-apps';
@@ -223,15 +225,20 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     var sec = function (t, list) { return list.length ? '<div class="hd">' + escH(t) + '</div><div class="g">' + list.map(tile).join('') + '</div>' : ''; };
     var ok = function (a) { return a && a[0] !== 'home' && hidden.indexOf(a[0]) < 0; };
     function body(q) {
-      if (q) { var hit = APPS.filter(function (a) { return a[0] !== 'home' && a[1].toLowerCase().indexOf(q) >= 0; }); return hit.length ? sec('Results', hit) : '<p class="none">No app found.</p>'; }
+      if (q) { var hit = APPS.filter(function (a) { return a[0] !== 'home' && a[1].toLowerCase().indexOf(q) >= 0; });
+        /* not an app name? offer to add it (➕ Quick add sends it to the right app) */
+        var qa = q.length > 2 ? '<a class="qadd" href="' + ROOT + 'add/?q=' + encodeURIComponent(qRaw) + '">➕ Add “' + escH(qRaw) + '”</a>' : '';
+        return (hit.length ? sec('Results', hit) : '') + qa + (hit.length || qa ? '' : '<p class="none">No app found.</p>'); }
       var top = Object.keys(use).filter(function (id) { return ok(app(id)) && use[id] >= 3; }).sort(function (x, y) { return use[y] - use[x]; }).slice(0, 8).map(app);
       var h = sec('Most used', top), seen = {};
       GROUPS.forEach(function (g) { g[1].forEach(function (id) { seen[id] = 1; }); h += sec(g[0], g[1].map(app).filter(ok)); });
       return h + sec('More', APPS.filter(function (a) { return ok(a) && !seen[a[0]]; }));
     }
-    bg.innerHTML = '<div class="sh" role="dialog" aria-label="All apps"><div class="grab"></div><input class="q" type="search" placeholder="Search apps…" aria-label="Search apps" autocomplete="off"><div class="b">' + body('') + '</div>' +
+    var qRaw = '';
+    bg.innerHTML = '<div class="sh" role="dialog" aria-label="All apps"><div class="grab"></div><input class="q" type="search" placeholder="Search apps, or type something to add…" aria-label="Search apps or quick add" autocomplete="off"><div class="b">' + body('') + '</div>' +
       '<a class="ed" href="' + ROOT + '#apps">Hide apps · see all</a> <a class="ed" href="' + ROOT + '#settings">Change the bottom bar</a></div>';
-    bg.querySelector('.q').addEventListener('input', function (e) { bg.querySelector('.b').innerHTML = body(e.target.value.trim().toLowerCase()); });
+    bg.querySelector('.q').addEventListener('input', function (e) { qRaw = e.target.value.trim(); bg.querySelector('.b').innerHTML = body(qRaw.toLowerCase()); });
+    bg.querySelector('.q').addEventListener('keydown', function (e) { if (e.key === 'Enter' && qRaw.length > 2) { var a = bg.querySelector('.qadd'), hit = bg.querySelector('.g a'); if (hit && !a) location.href = hit.href; else if (a && !hit) location.href = a.href; } });
     bg.addEventListener('click', function (e) { if (e.target === bg) bg.remove(); });
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { bg.remove(); document.removeEventListener('keydown', esc); } });
     document.body.appendChild(bg);

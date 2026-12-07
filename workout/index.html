@@ -7,6 +7,7 @@
 <link rel="manifest" href="../manifest.webmanifest">
 <script src="../hub.js" data-nav="workout"></script>
 <script src="../lib/monster.js"></script>
+<script src="../lib/hrlive.js"></script>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1659,9 +1660,29 @@ function beep(){
 function startRest(exName){
   var n=(exName&&exRest(exName))||modeRest();
   if(n<=0){ S.rest=null; paintRest(); nativeRestStop(); return; }
-  S.rest={until:Date.now()+n*1000,rung:false};
+  S.rest={until:Date.now()+n*1000,rung:false,from:Date.now(),hrT:hrTarget()};
   saveRest(); paintRest(); nativeRest(n,exName);
 }
+/* ❤️ live heart rate during rest (Bluetooth, see lib/hrlive.js): "ready" once you are back down */
+function hrTarget(){
+  var W=watchData()||{}, days=W.days||{}, rhr=(days[ymd()]||{}).rhr;
+  if(!rhr){ var v=Object.keys(days).sort().slice(-14).map(function(k){ return days[k].rhr; }).filter(Boolean); rhr=v.length?Math.round(v.reduce(function(a,b){ return a+b; },0)/v.length):0; }
+  var age=17; try{ var b=(JSON.parse(localStorage.getItem('hub.workcfg')||'{}')||{}).birth; if(b) age=Math.floor((Date.now()-new Date(b).getTime())/(365.25*864e5)); }catch(e){}
+  return window.KHR?KHR.target(rhr||60,age):115;
+}
+function restHr(){
+  if(!window.KHR) return '';
+  if(!KHR.bpm){ if(!KHR.ok()&&!window.LifeHubNative) return '';
+    return '<button data-act="hr-connect" title="Live heart rate from your watch" style="white-space:nowrap">'+(KHR.state==='connecting'||KHR.state==='retry'?'❤️ …':'❤️ live')+'</button>'; }
+  var t=S.rest&&S.rest.hrT||hrTarget(), ok=KHR.bpm<=t;
+  return '<div style="text-align:center;line-height:1.1;min-width:54px"><b style="font-size:18px;color:'+(ok?'#34d399':'#ff6b6b')+'">❤️ '+KHR.bpm+'</b><br><small>'+(ok?'ready':'→ '+t)+'</small></div>';
+}
+function hrConnect(){
+  if(!window.KHR) return;
+  KHR.connect().then(function(){ toast('❤️ Live heart rate: '+KHR.name); paintRest(); })
+    .catch(function(e){ if(e&&e.name==='NotFoundError') return; toast((e&&e.message)||'Could not connect'); paintRest(); });
+}
+if(window.KHR) KHR.on(function(){ try{ if(S.rest) paintRest(); }catch(e){} });
 function paintRest(){
   var el=document.getElementById('restbar'); if(!el) return;
   if(!S.rest){ el.innerHTML=''; return; }
@@ -1670,9 +1691,15 @@ function paintRest(){
   el.innerHTML='<div class="rest"><div class="rest-in">'
     + '<div><b class="'+(left?'':'done')+'">'+mm+':'+(ss<10?'0':'')+ss+'</b> '
     + '<small>'+(left?'rest':'go')+'</small></div>'
+    + restHr()
     + '<button data-act="rest-add">+30s</button>'
     + '<button class="p" data-act="rest-skip">'+(left?'Skip':'Done')+'</button></div></div>';
 }
+/* ➕ quick add (add/) hands workout lines over as ?say=...: the coach logs them like a typed message */
+(function(){ var q=''; try{ q=new URLSearchParams(location.search).get('say')||''; }catch(e){} if(!q) return;
+  try{ history.replaceState(null,'',location.pathname); }catch(e){}
+  var n=0, go=function(){ if(!S.ready){ if(++n<60) setTimeout(go,250); return; } S.view='coach'; S.showReview=null; render(); coachSend(q); };
+  setTimeout(go,300); })();
 try{ S.lastNudge=num(localStorage.getItem('wl_nudge'))||0; }catch(e){}
 setInterval(function(){ try{ checkNudge(); }catch(e){} },60000);
 setTimeout(function(){ try{ S.notif=notifyState(); }catch(e){} },500);
@@ -1681,6 +1708,8 @@ setInterval(function(){
   if(!S.rest) return;
   var left=S.rest.until-Date.now();
   if(left<=0&&!S.rest.rung){ S.rest.rung=true; beep(); restDone(); saveRest(); }
+  /* heart rate back down before the timer ends: say so once (only after 30 s, so the set's own peak has passed) */
+  if(window.KHR&&KHR.bpm&&!S.rest.hrReady&&left>5000&&Date.now()-(S.rest.from||0)>30000&&KHR.bpm<=(S.rest.hrT||hrTarget())){ S.rest.hrReady=true; beep(); toast('❤️ Heart rate is down to '+KHR.bpm+': ready for your next set'); }
   if(left<-20000){ S.rest=null; saveRest(); }
   paintRest();
 },1000);
@@ -1921,8 +1950,16 @@ function sessionScore(ses){
   parts.push(['Progress',pr,2,ptxt]);
   var nPR=Object.keys(sessionPRs(ses)).length; parts.push(['Records',Math.min(1.5,nPR*0.75),1.5,nPR?nPR+' new PR'+(nPR>1?'s':''):'no PR this time']);
   var hard=0, work=0; (ses.ex||[]).forEach(function(e){ (e.sets||[]).forEach(function(x){ if(!x.done||x.warm) return; work++; var r=String(x.rir==null?'':x.rir).trim(), top=topRep((e.target&&e.target.reps)||''); if(x.fail||x.drop||(r!==''?num(x.rir)<=2:(top>0&&num(x.reps)>=top))) hard++; }); });
-  var eff=work?Math.min(1,hard/work/0.6):0; parts.push(['Effort',Math.round(eff*1.5*10)/10,1.5,hard+' of '+work+' sets close to failure']);
-  var mins=((ses.finishedAt||Date.now())-ses.startedAt)/60000, pace=mins<20&&c.done>3?0.5:mins>120?0.5:1; parts.push(['Pace',pace,1,Math.round(mins)+' min'+(mins>120?' (long; rest less between sets)':mins<20&&c.done>3?' (very fast; rest enough to lift heavy)':'')]);
+  var hi=null; try{ hi=hrIntensity(ses); }catch(e){ hi=null; }
+  var eMax=hi?1:1.5, pMax=hi?0.5:1;   /* with the watch, heart rate takes 1 point from Effort and Pace */
+  var eff=work?Math.min(1,hard/work/0.6):0; parts.push(['Effort',Math.round(eff*eMax*10)/10,eMax,hard+' of '+work+' sets close to failure']);
+  var mins=((ses.finishedAt||Date.now())-ses.startedAt)/60000, pace=mins<20&&c.done>3?0.5:mins>120?0.5:1; parts.push(['Pace',pace*pMax,pMax,Math.round(mins)+' min'+(mins>120?' (long; rest less between sets)':mins<20&&c.done>3?' (very fast; rest enough to lift heavy)':'')]);
+  if(hi){ var ap=hi.avgPct, cardio=(ses.ex||[]).length&&(ses.ex||[]).every(function(e){ return e.kind==='protocol'; }), hv, ht;
+    if(cardio){ hv=ap>=50?1:ap>=35?0.7:0.4; ht='average '+hi.avg+' bpm ('+ap+'% of your range)'+(ap<35?': easy, push the pace a bit next time':ap>=50?': good cardio work':''); }
+    else { hv=ap>=30&&ap<=70?1:ap>=22?0.7:ap>70?0.8:0.4;
+      ht='average '+hi.avg+' bpm, peak '+hi.max+' ('+ap+'% of your range)'+(ap<22?': very low, rests were probably long':ap<30?': a bit low, rest a little less':ap>70?': very high for lifting, rest enough to lift heavy':': good working range');
+      if(hi.lowMin>=15&&hi.lowMin>hi.mins*0.35){ hv=Math.max(0.3,hv-0.3); ht+='; '+hi.lowMin+' min near resting, so some rests ran long'; } }
+    parts.push(['Heart rate',Math.round(hv*10)/10,1,ht]); }
   var tot=Math.round(parts.reduce(function(a,p){ return a+p[1]; },0)*10)/10;
   return {score:Math.max(1,Math.min(10,tot)),parts:parts};
 }
@@ -1972,6 +2009,9 @@ function buildPrompt(ses){
     var tm=exMins(e);
     if(tm!=null) L.push('   time on this exercise: '+tm+' min ('+e.t0+' to '+e.t1+')');
   });
+  try{ var hi2=hrIntensity(ses); if(hi2){ L.push(''); L.push('HEART RATE FROM THE WATCH: average '+hi2.avg+' bpm, peak '+hi2.max+' bpm, resting '+hi2.rhr+', estimated max '+hi2.hrmax+'. Average = '+hi2.avgPct+'% of their heart-rate reserve, peak = '+hi2.peakPct+'%. '+hi2.lowMin+' of '+hi2.mins+' min were near resting (long rests).');
+    hi2.per.forEach(function(x){ L.push('- '+x.name+': avg '+x.avg+', peak '+x.max+' bpm'); });
+    L.push('Use this briefly: were rests too long or short, which exercise pushed their heart rate most, was the cardio hard enough.'); } }catch(e){}
   try{ L.push(''); L.push(bodyBrief()); L.push('Judge the numbers in that light: a held lift during a cut is a good result.'); }catch(e){}
   var rprs=sessionPRs(ses), rk=Object.keys(rprs);
   if(rk.length){ L.push(''); L.push('PERSONAL RECORDS THIS SESSION (call these out):');
@@ -2030,7 +2070,7 @@ function askReview(sesId){
   var finish=function(text,note){
     S.reviewing=false; S.reviewText=text; S.reviewNote=note||'';
     var s=byId('sessions',sesId);
-    if(s){ var c=JSON.parse(JSON.stringify(s)); c.review={text:text,at:Date.now()}; c.reviewStale=false; put('sessions',c,true); }
+    if(s){ var c=JSON.parse(JSON.stringify(s)); c.review={text:text,at:Date.now()}; c.reviewStale=false; try{ c.score=sessionScore(c).score; }catch(e){} put('sessions',c,true); }
     else render();
   };
   if(!S.sample){
@@ -8753,6 +8793,19 @@ function sessionHr(ses){
   var hs=watchHr().filter(function(x){ return x[0]>=a-150000&&x[0]<=b; }); if(hs.length<2) return null;
   return {avg:Math.round(hs.reduce(function(t,x){ return t+x[1]; },0)/hs.length), max:Math.max.apply(null,hs.map(function(x){ return x[2]; })), pts:hs};
 }
+/* ❤️ how hard the session was by heart rate: % of your heart-rate reserve (between resting and max) */
+function hrIntensity(ses){
+  var h=sessionHr(ses); if(!h) return null;
+  var W=watchData()||{}, d=ymd(new Date(ses.finishedAt)), days=W.days||{}, rhr=(days[d]||{}).rhr;
+  if(!rhr){ var v=Object.keys(days).sort().slice(-14).map(function(k){ return days[k].rhr; }).filter(Boolean); rhr=v.length?Math.round(v.reduce(function(a,b){ return a+b; },0)/v.length):60; }
+  var age=17; try{ var b=(JSON.parse(localStorage.getItem('hub.workcfg')||'{}')||{}).birth; if(b){ var bd=new Date(b), nd=new Date(ses.finishedAt); age=nd.getFullYear()-bd.getFullYear()-((nd.getMonth()<bd.getMonth()||(nd.getMonth()===bd.getMonth()&&nd.getDate()<bd.getDate()))?1:0); } }catch(e){}
+  var mx=220-age, res=Math.max(40,mx-rhr), pct=function(x){ return Math.round((x-rhr)/res*100); };
+  var low=h.pts.filter(function(x){ return pct(x[1])<20; }).length*5;
+  var per=[]; (ses.ex||[]).forEach(function(e){ var a=hm(e.t0), z=hm(e.t1); if(a==null||z==null) return; var d0=new Date(ses.finishedAt); d0.setHours(0,0,0,0);
+    var t0=d0.getTime()+a*60000, t1=d0.getTime()+z*60000; if(t1<t0) t1+=864e5;
+    var q=h.pts.filter(function(x){ return x[0]>=t0-150000&&x[0]<=t1; }); if(q.length) per.push({name:e.name,avg:Math.round(q.reduce(function(t,x){ return t+x[1]; },0)/q.length),max:Math.max.apply(null,q.map(function(x){ return x[2]; }))}); });
+  return {avg:h.avg,max:h.max,rhr:rhr,hrmax:mx,avgPct:pct(h.avg),peakPct:pct(h.max),lowMin:low,mins:h.pts.length*5,per:per};
+}
 function hrHtml(ses){
   var h=sessionHr(ses); if(!h) return '';
   var mx=Math.max.apply(null,h.pts.map(function(x){ return x[2]; })), mn=Math.min.apply(null,h.pts.map(function(x){ return x[1]; }))-5, W=280, H=46;
@@ -8764,12 +8817,15 @@ function watchCard(){
   var W=watchData(); if(!W) return '';
   var r=W.ready&&W.ready.date===ymd()?W.ready:null, imp=wxImported();
   var wx=(W.workouts||[]).filter(function(w){ return w.s&&w.date>=ymd(new Date(Date.now()-2*864e5))&&imp.indexOf(w.id)<0&&!/strength|weight/i.test(w.name); });
-  if(!r&&!wx.length) return '';
+  var sk=W.sick&&W.sick.date===ymd()?W.sick:null;
+  if(!r&&!wx.length&&!sk) return '';
   var h='<div class="card"><div class="card-b">';
+  if(sk){ h+='<div style="border:1px solid '+(sk.level==='high'?'#ff6b6b':'#e8b04a')+';border-radius:12px;padding:10px 12px;margin-bottom:'+(r||wx.length?'10px':'0')+'"><b>🤒 '+(sk.level==='high'?'Your watch says: rest today':'Your body seems stressed today')+'</b><div class="hint" style="margin:4px 0 0">'+esc(sk.why.join(' · '))+'. '+esc(sk.text)+'</div>'
+    + ((S.profile.trainMode||'normal')!=='recovery'?'<button class="btn g" style="margin-top:8px" data-act="mode-set" data-m="recovery">Switch to Recovery mode today</button>':'')+'</div>'; }
   if(r){
     h+='<div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:22px;color:var(--acc)">'+r.score+'</b><span style="font-size:13px;font-weight:700">⌚ '+esc(r.label)+'</span></div>';
     if(r.why&&r.why.length) h+='<div class="hint" style="margin:2px 0 0">'+esc(r.why.join(', '))+'</div>';
-    if(r.score<55&&(S.profile.trainMode||'normal')!=='recovery') h+='<button class="btn g" style="margin-top:8px" data-act="mode-set" data-m="recovery">Switch to Recovery mode today</button>';
+    if(r.score<55&&!sk&&(S.profile.trainMode||'normal')!=='recovery') h+='<button class="btn g" style="margin-top:8px" data-act="mode-set" data-m="recovery">Switch to Recovery mode today</button>';
   }
   wx.forEach(function(w){
     h+='<div style="display:flex;gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><div style="flex:1;font-size:13px"><b>'+esc(w.name)+'</b> · '+esc(w.start)+'<br><span style="color:var(--mut2)">'+w.min+' min'+(w.km?' · '+w.km+' km':'')+(w.hrAvg?' · avg '+w.hrAvg+' bpm':'')+(w.kcal?' · '+w.kcal+' kcal':'')+'</span></div>'
@@ -9823,6 +9879,7 @@ document.addEventListener('click',function(ev){
   if(act==='prog-ex'){ S.progEx=t.dataset.n; render(); return; }
   if(act==='log-past'){ logPast(t.dataset.id,t.dataset.d); return; }
   if(act==='rest-add'){ if(S.rest){ S.rest.until=Math.max(Date.now(),S.rest.until)+30000; S.rest.rung=false; saveRest(); paintRest(); } return; }
+  if(act==='hr-connect'){ hrConnect(); return; }
   if(act==='rest-skip'){ S.rest=null; saveRest(); paintRest(); return; }
   if(act==='fill-day'){
     var fd=resolveDay(t.dataset.id);

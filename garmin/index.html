@@ -42,6 +42,7 @@
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
 <script src="../lib/watch.js"></script>
+<script src="../lib/hrlive.js"></script>
 <script>
 /* ⌚ Garmin: everything from your watch in one place (data: hub.watch, filled by lib/watch.js through Health Connect) */
 const { esc } = K;
@@ -60,6 +61,11 @@ function bars(vals, labels, goal, fmt) {
 const ZONES = [['Resting', 0, '#6c8cff'], ['Light', 90, '#3ecf8e'], ['Moderate', 120, '#ffb020'], ['Hard', 150, '#ff4d6d']];
 const zone = b => ZONES.filter(z => b >= z[1]).pop();
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm ago' : K.fmtDay(K.ymd(new Date(t))) + ' ' + K.hm(new Date(t)); };
+function liveCard() {
+  if (KHR.bpm) { const z = zone(KHR.bpm); return `<div class="card" id="live"><div class="k">❤️ Live · ${esc(KHR.name)} <button type="button" data-act="hr-off" style="float:right;color:var(--muted);font-size:12px">disconnect</button></div><div class="beat" style="--bt:${(60 / Math.max(40, KHR.bpm)).toFixed(2)}s"><span class="h">❤️</span><div><b>${KHR.bpm}</b> <span class="u">bpm</span><div class="small muted">right now · <span style="color:${z[2]}">${z[0]}</span></div></div></div></div>`; }
+  if (!KHR.ok() && !window.LifeHubNative) return '';
+  return `<div class="card" id="live"><div class="k">❤️ Live heart rate</div><p class="small muted" style="margin:6px 0 10px">${window.LifeHubNative ? 'Live (second by second) needs Chrome: open Uquna in Chrome on this phone. ' : ''}On your watch turn on <b>Broadcast Heart Rate</b> (if your watch has it), then connect. Also works with a Bluetooth chest strap.</p><button class="btn block" type="button" data-act="hr-on">${KHR.state === 'connecting' || KHR.state === 'retry' ? 'Connecting…' : 'Connect live heart rate'}</button></div>`;
+}
 function beatCard(rhr) {
   const n = KW.hrNow ? KW.hrNow() : null;
   if (!n) return `<div class="card"><div class="k">❤️ Heart rate</div><p class="small muted" style="margin:6px 0 0">No heart rate from today yet. Wear your watch and let Garmin Connect sync.</p></div>`;
@@ -80,7 +86,7 @@ function hrGraph(a) {
 function heartTab(D) {
   const t = K.ymd(), d = hrDay || t, a = KW.hrDay(d), x = D.days[d] || {};
   let h = `<div class="dnav"><button class="iconbtn" type="button" data-hd="-1" aria-label="Previous day">‹</button><b>${d === t ? 'Today' : esc(K.fmtDay(d))}</b><button class="iconbtn" type="button" data-hd="1" aria-label="Next day" ${d >= t ? 'disabled' : ''}>›</button></div>`;
-  if (d === t) h += beatCard(x.rhr);
+  if (d === t) h += liveCard() + beatCard(x.rhr);
   if (!a.length) return h + `<div class="empty"><b>No heart rate for this day</b>${KW.can() ? 'Heart rate is kept on this phone for 7 days.' : 'Your phone shares the last 2 days of heart rate.'}</div>`;
   const avgs = a.map(y => y[1]), avg = Math.round(avgs.reduce((p, q) => p + q, 0) / avgs.length);
   h += `<div class="card"><div class="k">📈 Heart rate over the day</div>${hrGraph(a)}<p class="small muted" style="margin:2px 0 0">Line = 5-minute average · shading = highest beat in those 5 minutes</p></div>`;
@@ -99,6 +105,8 @@ function render() {
 function body() {
   const D = W(), t = K.ymd(), x = D.days[t] || {}, g = K.stepGoal ? K.stepGoal() : 8000, r = KW.readiness ? KW.readiness() : null;
   let h = `<div class="seg tabs">${[['today', 'Today'], ['heart', 'Heart'], ['trends', 'Trends'], ['workouts', 'Workouts']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>`;
+  const sk = KW.sick ? KW.sick() : null;
+  if (sk && (tab === 'today' || tab === 'heart')) h += `<div class="card" style="border-color:${sk.level === 'high' ? '#ff4d6d' : '#ffb020'}"><div class="k">🤒 ${sk.level === 'high' ? 'Take a rest day' : 'Take it easier today'}</div><p class="small" style="margin:6px 0 4px">${esc(sk.text)}</p><p class="small muted" style="margin:0">${esc(sk.why.join(' · '))}</p></div>`;
   if (tab === 'today') {
     h += `<div class="card">${ring((x.steps || 0) / g, (x.steps || 0).toLocaleString(), 'of ' + g.toLocaleString() + ' steps')}
       <p class="small muted" style="text-align:center;margin:0">${x.km ? x.km + ' km · ' : ''}${x.kcal ? x.kcal.toLocaleString() + ' kcal' : ''}</p></div>`;
@@ -106,7 +114,7 @@ function body() {
       <div class="mini"><div class="v" style="color:var(--ct)">${r ? r.score : '–'}</div><div class="l">${r ? esc(r.label) : 'readiness'}</div></div>
       <div class="mini"><div class="v">${x.sleep ? f(x.sleep.mins) : '–'}</div><div class="l">sleep</div></div>
       <div class="mini"><div class="v">${x.rhr || '–'}</div><div class="l">resting bpm</div></div></div>`;
-    h += beatCard(x.rhr);
+    h += liveCard() + beatCard(x.rhr);
     if (x.sleep) h += `<div class="card"><div class="k">Last night</div><p class="small" style="margin:6px 0 0">${x.sleep.bed.slice(11)} – ${x.sleep.wake.slice(11)} · deep ${f(x.sleep.deep)} · REM ${f(x.sleep.rem)} · light ${f(x.sleep.light)}${x.sleep.awake ? ' · awake ' + f(x.sleep.awake) : ''}</p>${r && r.why.length ? `<p class="small muted" style="margin:6px 0 0">${esc(r.why.join(', '))}</p>` : ''}</div>`;
     if (x.hrv) h += `<div class="card"><div class="k">HRV</div><div class="big num">${x.hrv} <span class="small muted">ms</span></div></div>`;
   }
@@ -136,9 +144,12 @@ document.addEventListener('click', e => {
   else if (b.dataset.range) { range = +b.dataset.range; render(); }
   else if (b.dataset.act === 'connect') { KW.connect(); setTimeout(() => KW.sync().then(render), 4000); }
   else if (b.dataset.act === 'perm') KW.settings();
+  else if (b.dataset.act === 'hr-on') KHR.connect().catch(e => { if (e && e.name !== 'NotFoundError') K.toast(e.message || 'Could not connect'); });
+  else if (b.dataset.act === 'hr-off') KHR.disconnect();
   else if (b.dataset.act === 'sync') { K.toast('Syncing your watch…'); KW.sync(30).then(x => { render(); K.toast(x ? 'Synced' : 'Nothing new'); }); }
 });
 render(); try { KW.auto(render); } catch (e) {}
+KHR.on(() => { const el = document.getElementById('live'); if (el) el.outerHTML = liveCard(); else if (tab === 'today' || tab === 'heart') render(); });
 setInterval(() => { if (document.visibilityState === 'visible' && (tab === 'today' || tab === 'heart')) render(); }, 60000);
 </script>
 </body>

@@ -19,12 +19,17 @@
   .up { color: var(--good); } .down { color: var(--bad); } .same { color: var(--muted); }
   .hl { display: flex; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
   .hl:first-child { border-top: 0; }
+  .pt { padding: 12px 14px; border-top: 1px solid var(--line); } .pt:first-child { border-top: 0; }
+  .pt .bar2 { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .pt .bar2 i { display: block; height: 8px; border-radius: 4px; background: var(--c); }
+  .ai { padding: 12px 14px; font-size: 14px; line-height: 1.5; } .ai ul { margin: 4px 0; padding-left: 18px; } .ai li { margin-bottom: 5px; }
 </style>
 </head>
 <body style="--c:#ff5c7a">
 <div class="wrap" id="app"></div>
 <script src="../lib/kit.js"></script>
 <script src="../lib/agenda.js"></script>
+<script src="../lib/ai.js"></script>
 <script>
 const monday = s => { const d = K.fromYmd(s), n = (d.getDay() + 6) % 7; return K.addDays(s, -n); };
 let off = 0;   /* 0 = this week, -1 = last week … */
@@ -66,12 +71,74 @@ function render() {
   const tests = K.homework.all().filter(x => !x.done && x.type === 'test' && x.due > r.end && x.due <= K.addDays(r.end, 7));
   if (off === 0 && tests.length) H.push(['📝', `Coming up next week: ${tests.map(x => x.subject || x.title).join(', ')}.`]);
   if (H.length) h += `<div class="sec">Highlights</div><div class="list">${H.map(([i, t]) => `<div class="hl"><span>${i}</span><span>${K.esc(t)}</span></div>`).join('')}</div>`;
+  if (off === 0) h += patternsHtml();
   const c = K.reviewCfg();
   h += `<div class="list" style="margin-top:16px"><div class="item"><span class="body"><span class="title">Sunday notification</span><span class="meta"><span>${c.on ? 'Every Sunday at ' + c.time : 'Off'}</span></span></span><button class="sw" type="button" role="switch" aria-checked="${c.on}" data-act="tog" aria-label="Sunday review notification" style="width:50px;height:30px;border-radius:99px;background:${c.on ? 'var(--c)' : 'var(--surface-3)'}"></button></div></div>`;
   K.$('#app').innerHTML = h;
 }
+
+/* 🔍 patterns across apps: the last 8 weeks, day by day, compared in plain words */
+function dayRows(n = 56) {
+  const w = K.raw('wl_ses', []) || [], wat = K.get('watch', null) || {}, wd = wat.days || {}, water = K.raw('wl_water', []) || [], mon = K.get('monster', []) || [];
+  const goal = K.sleepCfg().goal * 60, sg = K.stepGoal ? K.stepGoal() : 8000, sl = K.sleepLog.all().filter(e => e.wake && K.sleepMins(e));
+  return [...Array(n)].map((_, i) => K.addDays(K.ymd(), i - n + 1)).map(d => {
+    const night = sl.filter(e => e.wake.slice(0, 10) === d).sort((a, b) => K.sleepMins(b) - K.sleepMins(a))[0];
+    const ses = w.find(x => x.finishedAt && K.ymd(new Date(x.finishedAt)) === d);
+    const caf = ((water.find(x => x.date === d) || {}).caf || []), late = caf.filter(c => new Date(c[0]).getHours() >= 15).reduce((a, c) => a + (+c[1] || 0), 0);
+    let hd = 0, hk = 0; for (const h of K.habits.all()) if (!h.archived && K.habitDueOn(h, d)) { hd++; if (K.habitDone(h, d)) hk++; }
+    return { d, sleep: night ? K.sleepMins(night) : 0, goal, workout: !!ses, score: ses && ses.score || 0, steps: K.stepsOn(d) || 0, sg,
+      caf: caf.reduce((a, c) => a + (+c[1] || 0), 0), lateCaf: late, cans: mon.filter(m => m.date === d).length, rhr: (wd[d] || {}).rhr || 0, hrv: (wd[d] || {}).hrv || 0,
+      habits: hd ? hk / hd : null, spent: K.money.all().filter(t => t.date === d && t.type !== 'in').reduce((a, t) => a + Math.abs(K.num(t.amount)), 0) };
+  });
+}
+function patterns() {
+  const R = dayRows(), by = d => R.find(r => r.d === d) || {}, next = r => by(K.addDays(r.d, 1)), P = [];
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+  const cmp = (icon, a, b, fmt, text, min = 3) => { if (a.length < min || b.length < min) return; const A = avg(a), B = avg(b); if (!A && !B) return; const t = text(A, B); if (t) P.push({ icon, t, A, B, fmt, n: a.length + b.length, size: Math.abs(A - B) / Math.max(1, Math.abs(B)) }); };
+  const hm = m => `${Math.floor(m / 60)}h${K.pad(Math.round(m % 60))}`;
+  /* sleep → the next day's workout */
+  const good = R.filter(r => r.sleep && r.sleep >= r.goal - 30), bad = R.filter(r => r.sleep && r.sleep < r.goal - 60);
+  const sc = g => g.map(r => r.score).filter(Boolean);
+  cmp('💪', sc(good), sc(bad), x => x.toFixed(1) + '/10', (A, B) => A - B >= 0.5 ? `Your workouts score ${(A - B).toFixed(1)} points higher after a good night's sleep (${A.toFixed(1)} vs ${B.toFixed(1)}).` : B - A >= 0.5 ? `Oddly, your workouts score higher after short nights (${B.toFixed(1)} vs ${A.toFixed(1)}).` : '');
+  cmp('🏋️', good.map(r => +r.workout), bad.map(r => +r.workout), x => Math.round(x * 100) + '%', (A, B) => A - B >= .15 ? `After a good night you train ${Math.round(A * 100)}% of days, after a short night only ${Math.round(B * 100)}%.` : '');
+  /* caffeine → that night's sleep (the night ends the next morning) */
+  const sleepAfter = rs => rs.map(r => next(r).sleep).filter(Boolean);
+  cmp('🥤', sleepAfter(R.filter(r => r.lateCaf >= 80 || r.cans)), sleepAfter(R.filter(r => !r.lateCaf && !r.cans)), hm, (A, B) => B - A >= 20 ? `On days with an energy drink or caffeine after 15:00 you sleep ${hm(B - A)} less (${hm(A)} vs ${hm(B)}).` : A - B >= 20 ? `Caffeine doesn't seem to cost you sleep: ${hm(A)} after caffeine days vs ${hm(B)}.` : '');
+  /* training and steps → sleep that night */
+  cmp('😴', sleepAfter(R.filter(r => r.workout)), sleepAfter(R.filter(r => !r.workout)), hm, (A, B) => A - B >= 15 ? `You sleep ${hm(A - B)} longer after a workout day (${hm(A)} vs ${hm(B)}).` : B - A >= 15 ? `You sleep ${hm(B - A)} less after workout days. Training late? Try to finish 3 hours before bed.` : '');
+  cmp('👟', sleepAfter(R.filter(r => r.steps >= r.sg)), sleepAfter(R.filter(r => r.steps && r.steps < r.sg * .6)), hm, (A, B) => A - B >= 15 ? `Days you hit your step goal, you sleep ${hm(A - B)} longer.` : '');
+  /* short sleep → resting heart rate next morning */
+  cmp('❤️', R.filter(r => r.sleep && r.sleep < r.goal - 60 && r.rhr).map(r => r.rhr), R.filter(r => r.sleep >= r.goal - 30 && r.rhr).map(r => r.rhr), x => Math.round(x) + ' bpm', (A, B) => A - B >= 2 ? `After a short night your resting heart rate is ${Math.round(A - B)} bpm higher: your body is less recovered.` : '');
+  /* sleep → habits */
+  cmp('🔥', good.filter(r => r.habits != null).map(r => r.habits), bad.filter(r => r.habits != null).map(r => r.habits), x => Math.round(x * 100) + '%', (A, B) => A - B >= .12 ? `You keep ${Math.round(A * 100)}% of your habits after a good night, ${Math.round(B * 100)}% after a short one.` : '');
+  /* workout days → spending */
+  cmp('💸', R.filter(r => !r.workout).map(r => r.spent), R.filter(r => r.workout).map(r => r.spent), K.eur, (A, B) => A - B >= 3 && A > B * 1.4 ? `You spend more on days you don't train (${K.eur(A)} vs ${K.eur(B)} a day).` : '', 5);
+  return P.sort((a, b) => b.size - a.size).slice(0, 5);
+}
+let aiText = '', aiBusy = false;
+function patternsHtml() {
+  const P = patterns();
+  let h = `<div class="sec">Patterns · last 8 weeks</div>`;
+  h += P.length ? `<div class="list">${P.map(p => `<div class="pt"><div class="hl" style="padding:0;border:0"><span>${p.icon}</span><span>${K.esc(p.t)}</span></div></div>`).join('')}</div>`
+    : `<p class="hint">Not enough data yet. Patterns show up after a few weeks of logging sleep, workouts and steps (the watch fills most of it in).</p>`;
+  if (K.aiReady && K.aiReady()) h += `<div class="list" style="margin-top:10px">${aiText ? `<div class="ai">${aiText}</div>` : ''}<div class="pt"><button class="btn block" type="button" data-act="ai" ${aiBusy ? 'disabled' : ''}>${aiBusy ? 'Looking through your weeks…' : aiText ? '🔍 Look again' : '🔍 What does the AI notice?'}</button></div></div>`;
+  return h;
+}
+async function askAi() {
+  aiBusy = true; render();
+  const R = dayRows(28), rows = R.map(r => [r.d.slice(5), r.sleep ? Math.round(r.sleep / 6) / 10 + 'h' : '-', r.workout ? 'gym' + (r.score ? ' ' + r.score : '') : '-', r.steps || '-', r.caf ? r.caf + 'mg' + (r.lateCaf ? ' (late ' + r.lateCaf + ')' : '') : '-', r.rhr || '-', r.hrv || '-', r.habits == null ? '-' : Math.round(r.habits * 100) + '%', r.spent ? Math.round(r.spent) : '-'].join(' | '));
+  const prompt = `Here are the last 4 weeks of a 17-year-old's life, one row per day:\ndate | sleep the night before | workout (score /10) | steps | caffeine (after 15:00) | resting HR | HRV ms | habits kept | € spent\n${rows.join('\n')}\nSleep goal: ${K.sleepCfg().goal} h. Step goal: ${K.stepGoal ? K.stepGoal() : 8000}.\n\nFind the 3 most useful patterns or links between these (for example what comes before their best workouts or worst nights). Only claim what the numbers really show, mention the numbers, and if there is too little data say so. Then give 1 concrete thing to try next week. Markdown bullets, plain easy words, under 140 words, address them as "you".`;
+  try { const t = await K.ai(prompt); aiText = mdLite(t); } catch (e) { aiText = `<p class="small muted">${K.esc((e && e.message) || 'The AI did not answer')}</p>`; }
+  aiBusy = false; render();
+}
+function mdLite(md) {
+  let out = '', ul = false; const inl = x => K.esc(x).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  for (const ln of String(md || '').split('\n')) { const t = ln.trim(); if (/^[-*•]\s/.test(t)) { if (!ul) { out += '<ul>'; ul = true; } out += '<li>' + inl(t.replace(/^[-*•]\s*/, '')) + '</li>'; } else { if (ul) { out += '</ul>'; ul = false; } if (t) out += '<p style="margin:0 0 6px">' + inl(t.replace(/^#+\s*/, '')) + '</p>'; } }
+  return out + (ul ? '</ul>' : '');
+}
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act === 'ai') { askAi(); return; }
   if (b.dataset.w) { off = Math.min(0, off + +b.dataset.w); render(); }
   else if (b.dataset.act === 'tog') { const c = K.reviewCfg(); c.on = !c.on; K.put('review', c); render(); K.toast(c.on ? 'You get your review every Sunday at ' + c.time : 'Sunday review off'); }
 });
