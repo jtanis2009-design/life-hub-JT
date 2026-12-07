@@ -906,7 +906,7 @@ var NLD={
 "Add an extra session this week":"Voeg deze week een extra training toe","Bump my weights":"Verhoog mijn gewichten","What should I train next":"Wat moet ik hierna trainen","When does the gym close":"Hoe laat gaat de sportschool dicht",
 "Log a workout I already did":"Log een training die ik al deed","Tap again to clear":"Tik nog eens om te wissen","Clear conversation":"Gesprek wissen",
 "Finished workouts land here with every set you hit, your notes and the review.":"Afgeronde trainingen komen hier met elke set, je notities en de review.",
-"REVIEW":"REVIEW","km/h ×":"km/u ×","blocks":"blokken","View review":"Review bekijken","Get a review":"Review krijgen","Edit numbers":"Getallen aanpassen",
+"REVIEW":"REVIEW","km/h ×":"km/u ×","blocks":"blokken","View review":"Review bekijken","Get a review":"Review krijgen","Edit numbers":"Getallen aanpassen","💬 Ask about this workout":"💬 Vraag over deze training","🔄 Update review":"🔄 Review bijwerken","You changed this workout since the review.":"Je hebt deze training aangepast sinds de review.","Why this score?":"Waarom deze score?","What should I eat now?":"Wat moet ik nu eten?","How do I beat this next time?":"Hoe doe ik het volgende keer beter?","I forgot to log something":"Ik ben iets vergeten te loggen","Added to your notes for this workout.":"Toegevoegd aan je notities voor deze training.",
 "Tap again to delete":"Tik nog eens om te verwijderen","Delete session":"Training verwijderen","Loading your workouts…":"Je trainingen laden…",
 "Water:":"Water:","Type at least one measurement":"Vul minstens één maat in","Measurements saved":"Maten opgeslagen","Look set to":"Uiterlijk ingesteld op","Back to its own look":"Terug naar het eigen uiterlijk",
 "Next week is a deload:":"Volgende week is een deload:","set to half the sets":"op de helft van de sets gezet","Nothing is planned next week to lighten":"Er staat volgende week niets gepland om lichter te maken",
@@ -2030,7 +2030,7 @@ function askReview(sesId){
   var finish=function(text,note){
     S.reviewing=false; S.reviewText=text; S.reviewNote=note||'';
     var s=byId('sessions',sesId);
-    if(s){ var c=JSON.parse(JSON.stringify(s)); c.review={text:text,at:Date.now()}; put('sessions',c,true); }
+    if(s){ var c=JSON.parse(JSON.stringify(s)); c.review={text:text,at:Date.now()}; c.reviewStale=false; put('sessions',c,true); }
     else render();
   };
   if(!S.sample){
@@ -2051,6 +2051,117 @@ function askReview(sesId){
         : 'Could not reach the AI reviewer — summary instead.');
     });
   }catch(e){ done=true; clearTimeout(timer); finish(localReview(ses),'Could not start the AI review.'); }
+}
+
+/* 💬 after the review: ask about this workout, or add things you forgot to log */
+function rvAddSets(ses,entries){
+  var out=[];
+  (entries||[]).forEach(function(en){
+    if(en.cardio){ var c=logCardio(ses,en); out.push(c.name+(c.detail?': '+c.detail:'')); return; }
+    var sets=(en.sets||[]).map(function(x){ return {kg:fmt(x.kg),reps:String(x.reps),rir:x.fail?'0':'',done:true}; });
+    if(!sets.length) return;
+    var name=canonExName(nameForToday(en.name||'',[ses.ex])), key=exKey(name);
+    var e=ses.ex.filter(function(x){ return x.kind!=='protocol'&&exKey(x.name)===key; })[0];
+    if(e){ /* fill sets you forgot to tick first, then add the extra ones */
+      sets.forEach(function(ns){ var open=(e.sets||[]).filter(function(x){ return !x.done; })[0]; if(open){ open.kg=ns.kg; open.reps=ns.reps; open.rir=ns.rir; open.done=true; } else (e.sets=e.sets||[]).push(ns); }); }
+    else { var l=exLib(name); e={id:uid(),kind:'strength',name:name,note:l&&l.how?l.how.split('. ')[0]+'.':'',hint:'',base:0,perSide:false,
+      target:{sets:sets.length,reps:'',kg:num(sets[0].kg)},sets:sets,comment:''}; ses.ex.push(e); }
+    out.push(e.name+': '+setsLine(en.sets));
+  });
+  return out;
+}
+/* apply what was added: sets/cardio and a note. Returns the line shown in the chat, or '' if nothing changed */
+function rvApply(sesId,entries,note){
+  var s0=byId('sessions',sesId); if(!s0) return '';
+  var ses=JSON.parse(JSON.stringify(s0)), before={ex:s0.ex,notes:s0.notes||''}, got=[];
+  try{ got=rvAddSets(ses,entries); }catch(e){ got=[]; }
+  note=String(note||'').trim();
+  if(note){ ses.notes=(ses.notes?ses.notes.replace(/\s+$/,'')+'\n':'')+note; got.push('note: “'+note+'”'); }
+  if(!got.length) return '';
+  ses.reviewStale=true;
+  ses.talk=(ses.talk||[]).concat([{role:'sys',text:'Added '+got.join(' · '),before:before,at:Date.now()}]);
+  put('sessions',ses,true);
+  return got.join(' · ');
+}
+function rvTalkPush(sesId,m){ var s0=byId('sessions',sesId); if(!s0) return; var c=JSON.parse(JSON.stringify(s0)); c.talk=(c.talk||[]).concat([Object.assign({at:Date.now()},m)]).slice(-40); put('sessions',c,true); }
+function rvContext(ses){
+  var base=buildPrompt(ses).split('\nWrite the review in markdown')[0].replace(/^You are an experienced strength coach\.[^\n]*\n/,'');
+  var rv=(ses.review&&ses.review.text)||'';
+  return 'You are an experienced strength coach. You already reviewed this finished workout. Now the lifter asks follow-up questions about it, or tells you things they forgot to log.\n\n'+base
+    +(rv?'\n\nYOUR REVIEW (what they just read):\n'+rv:'')
+    +'\n\nHOW TO REPLY:\n- Answer short and plain (under 150 words, the reader is 17), using only the data above. Address them as "you". No medical advice; for pain that is sharp or lasts, tell them to see a doctor or physio.'
+    +'\n- If they say they did sets or cardio that are not logged above, end your reply with a block exactly like this, one exercise per line, weights in kg as weight x reps:\n[LOG]\nLeg Press 100x10 100x10 110x8\nTreadmill 15 min 6 km/h 12% incline\n[/LOG]\nOnly put things they said they did. Use the exercise names from the workout when it is the same exercise.'
+    +'\n- If they tell you something worth keeping in their workout notes (how it felt, pain, sleep, a busy gym, why they skipped something), end with [NOTE]one short line in their words[/NOTE].'
+    +'\n- Never write [LOG] or [NOTE] for advice or plans, only for what already happened. Do not say it is saved; the app does that and shows it.';
+}
+function rvAi(msgs){
+  if(S.sample) return S.sample(msgs,{modelTier:'default'}).then(function(r){ return (r&&r.text)||''; });
+  if(aiKey()) return geminiCall(msgs).then(function(r){ return r.text||''; });
+  return Promise.reject(Object.assign(new Error('No Gemini key'),{nokey:true}));
+}
+function rvSend(sesId,text){
+  text=String(text||'').trim(); if(!text||S.rvBusy) return;
+  var ses=byId('sessions',sesId); if(!ses) return;
+  S.rvDraft=''; rvTalkPush(sesId,{role:'user',text:text});
+  var isQ=/\?\s*$|^(why|how|what|when|should|can|could|is|was|did|do|does|are|which|waarom|hoe|wat|moet|kan|is)\b/i.test(text);
+  var noAi=!S.sample&&!aiKey();
+  /* sets you forgot ("leg press 100x10 100x10") are read by the app itself: exact, and works without AI */
+  var clean=text.replace(/^\s*(?:(?:and|oh|also|plus|btw|i|i've|i have|forgot(?: to (?:log|add|mention))?(?: that)?|i forgot(?: to (?:log|add|mention))?(?: that)?|vergeten|ook)[\s:,]+)*(?:(?:also|still|then|ook)\s+)?(?:did|do|had|done|deed|gedaan)?[\s:]*/i,'');
+  var sm=null; if(!isQ){ try{ sm=parseSetMessage(clean||text); }catch(e){ sm=null; } }
+  if(sm&&sm.length&&!sm.some(function(e){ return isMuscleWord(e.name); })){
+    var did=rvApply(sesId,sm,'');
+    if(did){ rvTalkPush(sesId,{role:'assistant',text:'Got it, added to this workout. Tap **Update review** when you are done adding.'}); render(); return; }
+  }
+  if(noAi){
+    if(isQ) rvTalkPush(sesId,{role:'assistant',text:'Questions need the AI coach: add a free Gemini key in **You → Settings**. Without one I can still add things you forgot. Type sets like "leg press 100x10 100x10", or a note like "left knee felt sore".'});
+    else { rvApply(sesId,[],text); rvTalkPush(sesId,{role:'assistant',text:'Added to your notes for this workout.'}); }
+    render(); return;
+  }
+  S.rvBusy=true; render(); setTimeout(rvScroll,30);
+  var cur=byId('sessions',sesId)||ses;
+  var msgs=[{role:'user',content:rvContext(cur)+'\n\nReply to this setup message with exactly: Ready.'},{role:'assistant',content:'Ready.'}];
+  (cur.talk||[]).filter(function(m){ return m.role==='user'||m.role==='assistant'; }).slice(-12).forEach(function(m){ msgs.push({role:m.role,content:m.text||' '}); });
+  if(msgs[msgs.length-1].role!=='user') msgs.push({role:'user',content:text});
+  var settle=function(t){
+    S.rvBusy=false; t=String(t||'');
+    var lg=(t.match(/\[LOG\]([\s\S]*?)\[\/LOG\]/i)||[])[1]||'', nt=(t.match(/\[NOTE\]([\s\S]*?)\[\/NOTE\]/i)||[])[1]||'';
+    t=t.replace(/\[LOG\][\s\S]*?\[\/LOG\]/ig,'').replace(/\[NOTE\][\s\S]*?\[\/NOTE\]/ig,'').trim();
+    var ent=[]; if(lg.trim()){ try{ ent=parseSetMessage(lg.trim())||[]; }catch(e){ ent=[]; } }
+    rvTalkPush(sesId,{role:'assistant',text:t||'Done.'});
+    if(ent.length||nt.trim()) rvApply(sesId,ent,nt);
+    render(); setTimeout(rvScroll,30);
+  };
+  var timer=setTimeout(function(){ if(S.rvBusy) settle('That took too long. Try asking again.'); },60000);
+  rvAi(msgs).then(function(t){ clearTimeout(timer); if(S.rvBusy) settle(t); })
+    .catch(function(e){ clearTimeout(timer); if(!S.rvBusy) return; var c=e&&e.code;
+      settle(e&&e.nokey?'No AI key yet. Add one in You → Settings.':c==='rate_limited'?'Rate limited. Give it a minute and ask again.':c==='not_granted'?'I can\'t reach the AI from this page.':aiErr(e)); });
+}
+function rvUndo(sesId,i){
+  var s0=byId('sessions',sesId); if(!s0) return; var c=JSON.parse(JSON.stringify(s0)), m=(c.talk||[])[i]; if(!m||!m.before||m.undone) return;
+  c.ex=m.before.ex; c.notes=m.before.notes; m.undone=true; delete m.before; c.reviewStale=true;
+  /* anything added after this one is gone too */
+  (c.talk||[]).slice(i+1).forEach(function(x){ if(x.before){ x.undone=true; delete x.before; } });
+  put('sessions',c,true); toast('Undone');
+}
+function rvScroll(){ var el=document.getElementById('rvend'); if(el&&el.scrollIntoView) try{ el.scrollIntoView({block:'end'}); }catch(e){} }
+function rvChatHtml(ses){
+  var talk=ses.talk||[], h='<div class="card" id="rvchat"><div class="card-b" style="padding-top:14px"><div style="font-size:15px;font-weight:800;margin-bottom:2px">💬 Ask about this workout</div>'
+    + '<div class="hint" style="margin:0 0 10px">Ask anything about it, or add what you forgot: "I also did leg press 100x10 100x10", "15 min treadmill at 6 km/h", "my left knee felt sore".</div>';
+  if(ses.reviewStale&&ses.review) h+='<div class="banner" style="margin-bottom:10px;display:flex;align-items:center;gap:10px;justify-content:space-between"><span>You changed this workout since the review.</span><button class="btn p" style="width:auto;padding:8px 12px" data-act="again" data-id="'+esc(ses.id)+'">🔄 Update review</button></div>';
+  if(talk.length||S.rvBusy){
+    h+='<div class="msgs">';
+    talk.forEach(function(m,i){
+      if(m.role==='sys') h+='<div class="msg s">'+(m.undone?'<s>':'')+'✓ '+esc(m.text)+(m.undone?'</s> (undone)':'')+(m.before&&!m.undone?' <button data-act="rv-undo" data-id="'+esc(ses.id)+'" data-i="'+i+'" style="color:inherit;text-decoration:underline;margin-left:6px">undo</button>':'')+'</div>';
+      else if(m.role==='user') h+='<div class="msg u nt">'+esc(m.text)+'</div>';
+      else h+='<div class="msg a">'+mdToHtml(m.text)+'</div>';
+    });
+    if(S.rvBusy) h+='<div class="msg a"><p style="color:var(--mut)"><span class="spin"></span>Thinking…</p></div>';
+    h+='<div id="rvend"></div></div>';
+  }
+  if(!talk.length&&!S.rvBusy) h+='<div class="sugg">'+['Why this score?','What should I eat now?','How do I beat this next time?','I forgot to log something'].map(function(q){ return '<button data-act="rv-sugg" data-id="'+esc(ses.id)+'" data-q="'+esc(q)+'">'+esc(q)+'</button>'; }).join('')+'</div>';
+  h+='<div class="ask"><textarea data-fkey="rvdraft" data-in="rv-draft" data-id="'+esc(ses.id)+'" placeholder="Ask, or add something you forgot"'+(S.rvBusy?' disabled':'')+'>'+esc(S.rvDraft||'')+'</textarea>'
+    + '<button class="send rvsend" data-act="rv-send" data-id="'+esc(ses.id)+'"'+(S.rvBusy||!String(S.rvDraft||'').trim()?' disabled':'')+'>↑</button></div>';
+  return h+'</div></div>';
 }
 
 /* ================= COACH ================= */
@@ -9061,6 +9172,7 @@ function reviewView(ses){
       + '<div style="font-size:12px;margin-top:2px"><span style="color:var(--acc)">'+esc(rvp[e.id].text)+'</span> <span style="color:var(--mut2)">· '+esc(rvp[e.id].was)+'</span>'+prShareBtn(ses.id,e.id)+'</div></div>'; });
     h+='</div></div>';
   }
+  if(!S.reviewing) h+=rvChatHtml(ses);
   h+=muscleCard(ses);
   h+='<div class="fin"><button class="btn p" data-act="close-review">Done</button>'
     + '<button class="btn" style="width:auto" data-act="again" data-id="'+ses.id+'"'+(S.reviewing?' disabled':'')+'>Redo</button></div>';
@@ -9430,7 +9542,7 @@ document.addEventListener('click',function(ev){
   if(act==='start'){ startSession(t.dataset.id); return; }
   if(act==='toggle-day'){ var i2=t.dataset.id; S.openDay[i2]=!S.openDay[i2]; render(); return; }
   if(act==='toggle-ses'){ var j2=t.dataset.id; S.openSes[j2]=!S.openSes[j2]; render(); return; }
-  if(act==='close-review'){ S.showReview=null; S.reviewText=''; S.view='history'; render(); return; }
+  if(act==='close-review'){ S.showReview=null; S.reviewText=''; S.rvDraft=''; S.view='history'; render(); return; }
   if(act==='open-review'){
     var sv=byId('sessions',t.dataset.id);
     if(sv&&sv.review){ S.showReview=sv.id; S.reviewText=sv.review.text; S.reviewNote=''; S.view='today'; render(); }
@@ -9438,6 +9550,11 @@ document.addEventListener('click',function(ev){
     return;
   }
   if(act==='again'){ askReview(t.dataset.id); return; }
+  if(act==='rv-send'){ rvSend(t.dataset.id,S.rvDraft); return; }
+  if(act==='rv-undo'){ rvUndo(t.dataset.id,parseInt(t.dataset.i,10)); return; }
+  if(act==='rv-sugg'){ var rq=t.dataset.q;
+    if(/forgot/i.test(rq)){ S.rvDraft='I forgot: '; render(); setTimeout(function(){ var ta=document.querySelector('[data-in="rv-draft"]'); if(ta){ ta.focus(); try{ ta.setSelectionRange(ta.value.length,ta.value.length); }catch(e){} } },30); return; }
+    rvSend(t.dataset.id,rq); return; }
   if(act==='htab'){ S.histTab=t.dataset.t; render(); return; }
   if(act==='wk'){ S.weekOff=Math.min(0,(S.weekOff||0)+parseInt(t.dataset.d,10)); render(); return; }
 
@@ -9818,6 +9935,7 @@ document.addEventListener('keydown',function(ev){
   if(ev.key==='Enter'&&!ev.shiftKey){
     var el=ev.target;
     if(el&&el.dataset&&el.dataset['in']==='draft'){ ev.preventDefault(); coachSend(S.draft); }
+    if(el&&el.dataset&&el.dataset['in']==='rv-draft'){ ev.preventDefault(); rvSend(el.dataset.id,S.rvDraft); }
     if(el&&el.dataset&&el.dataset['in']==='food-w'){ ev.preventDefault(); var wb=document.querySelector('[data-act="w-log"]'); if(wb) wb.click(); }
     if(el&&(el.id==='au-pw'||el.id==='au-email')){ ev.preventDefault(); authSubmit(S.auth&&S.auth.mode==='signup'?'signup':'login'); }
     if(el&&el.id==='au-newpw'){ ev.preventDefault(); changePassword(); }
@@ -9917,6 +10035,11 @@ function inputMain(ev){
     saveSettings(); return;
   }
 
+  if(kind==='rv-draft'){
+    S.rvDraft=v;
+    var rb=document.querySelector('.rvsend'); if(rb) rb.disabled=!v.trim()||S.rvBusy;
+    return;
+  }
   if(kind==='draft'){
     S.draft=v;
     var b=document.querySelector('.send'); if(b) b.disabled=!v.trim()||S.busy;
