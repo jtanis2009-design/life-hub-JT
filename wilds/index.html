@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wilds · Uquna</title>
+<script src="../hub.js"></script>
+<meta name="theme-color" content="#0b0607">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .wrap { max-width: 1100px; }
+  /* ---------- top bar ---------- */
+  .topbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: #14161f; border: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 7px 9px; }
+  .topbar .loc { font-weight: 800; color: #7dff8a; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; background: #0c0d13; border: 1px solid #2a2d3a; border-radius: 9px; padding: 3px 9px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+  .chip .xp { width: 46px; height: 5px; background: #2a2d3a; border-radius: 4px; overflow: hidden; } .chip .xp i { display: block; height: 100%; background: #4aa8ff; }
+  .topbar .sp { flex: 1; }
+  .pill { font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 9px; background: #ffc83d; color: #1a1300; white-space: nowrap; }
+  .pill.rest { background: #6b6f80; color: #fff; }
+  /* ---------- the strip ---------- */
+  .strip { position: relative; height: 178px; overflow: hidden; border: 1px solid var(--line); border-top: 0; background: linear-gradient(var(--sky1), var(--sky2)); }
+  .strip .hills { position: absolute; left: 0; right: 0; bottom: 46px; height: 70px; opacity: .55; background-repeat: repeat-x; background-size: 300px 70px; animation: scroll 30s linear infinite;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 70'%3E%3Cpath d='M0 70 L0 40 Q40 5 80 35 T160 30 T240 20 T300 40 L300 70Z' fill='%23000' fill-opacity='.45'/%3E%3C/svg%3E"); }
+  .strip .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; background: var(--ground); }
+  .strip .grass { position: absolute; left: 0; right: 0; bottom: 30px; height: 40px; background-repeat: repeat-x; background-size: 48px 40px; animation: scroll 2.6s linear infinite; -webkit-mask: linear-gradient(#000, #000); }
+  .strip .grass.front { bottom: -4px; height: 34px; background-size: 40px 34px; animation-duration: 1.7s; z-index: 4; opacity: .95; }
+  .strip.stop .grass, .strip.stop .hills, .strip.fight .grass, .strip.fight .hills { animation-play-state: paused; }
+  @keyframes scroll { to { background-position: -300px 0; } }
+  .strip .grass.front { animation-name: scroll2; } @keyframes scroll2 { to { background-position: -240px 0; } }
+  .unit { position: absolute; bottom: 20px; z-index: 3; transition: left .4s, opacity .4s; }
+  .unit img { display: block; object-fit: contain; filter: drop-shadow(0 3px 3px #000b); }
+  .unit.walk img { animation: bob .42s ease-in-out infinite alternate; }
+  .strip.stop .unit.walk img { animation: none; }
+  @keyframes bob { to { transform: translateY(-4px); } }
+  .unit.lunge img { animation: lunge .25s ease-out; } @keyframes lunge { 50% { transform: translateX(16px) scale(1.06); } }
+  .unit.hurt img { animation: hurt .3s; } @keyframes hurt { 30% { transform: translateX(6px); filter: brightness(3) drop-shadow(0 0 4px #fff); } }
+  .unit.ko img { transform: rotate(80deg) translateY(10px); opacity: 0; transition: transform .5s, opacity .6s .2s; }
+  .wildu { left: 100%; } .wildu.in { left: 76%; }
+  .plate { position: absolute; z-index: 6; background: #0d0f16e6; border: 1px solid #2a2d3a; border-radius: 7px; padding: 3px 7px; min-width: 112px; font-size: 11.5px; font-weight: 800; white-space: nowrap; transform: translateX(-50%); transition: opacity .3s; }
+  .plate small { float: right; margin-left: 8px; background: #2a2d3a; border-radius: 4px; padding: 0 4px; font-weight: 700; }
+  .plate .hp { height: 5px; background: #2a2d3a; border-radius: 4px; margin-top: 3px; overflow: hidden; } .plate .hp i { display: block; height: 100%; background: #4cd964; transition: width .25s; }
+  .plate .hp.low i { background: #ff4d4d; }
+  .float { position: absolute; z-index: 7; font-weight: 900; font-size: 15px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 6px #000; animation: up 1s ease-out forwards; pointer-events: none; }
+  .float.super { color: #ffd34d; } .float.weak { color: #9aa0a8; font-size: 12px; }
+  @keyframes up { to { transform: translateY(-34px); opacity: 0; } }
+  .banner { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 8; background: #000c; border: 1px solid #ffd34d; color: #ffd34d; border-radius: 10px; padding: 5px 12px; font-size: 13px; font-weight: 800; animation: pop .3s ease-out; white-space: nowrap; }
+  .banner.breach { border-color: #ff3df0; color: #ff9cf6; }
+  @keyframes pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } }
+  .zz { position: absolute; z-index: 6; font-size: 20px; animation: up 2s ease-out infinite; }
+  .progressline { height: 3px; background: #2a2d3a; border: 1px solid var(--line); border-top: 0; } .progressline i { display: block; height: 100%; background: #7dff8a; transition: width .5s; }
+  /* ---------- tab bar ---------- */
+  .tabbar { display: flex; gap: 4px; background: #14161f; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 14px 14px; padding: 6px; overflow-x: auto; margin-bottom: 12px; }
+  .tabbar button { flex: none; border: 0; background: none; color: #c6c9d6; font: inherit; font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; padding: 8px 12px; border-radius: 9px; }
+  .tabbar button[aria-pressed=true] { background: #232636; color: #fff; box-shadow: inset 0 -3px 0 var(--c); }
+  /* ---------- panels ---------- */
+  .stats4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stats4 div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; text-align: center; }
+  .stats4 b { display: block; font-size: 19px; font-weight: 800; } .stats4 small { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .bar { height: 8px; border-radius: 9px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--c); border-radius: 9px; transition: width .3s; }
+  .bar.hp i { background: #4cd964; } .bar.hp.low i { background: #ff3b30; }
+  .dex { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .mon { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 6px; text-align: center; font: inherit; color: var(--text); }
+  .mon img { width: 64px; height: 64px; object-fit: contain; }
+  .mon.no img { filter: brightness(0) opacity(.45); }
+  .mon b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mon small { font-size: 10.5px; color: var(--muted); }
+  .mon.team { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+  .mon .ty { position: absolute; left: 6px; top: 5px; font-size: 13px; } .mon .st { position: absolute; right: 6px; top: 5px; font-size: 10px; color: #ffd34d; letter-spacing: -1px; }
+  .brimg { filter: hue-rotate(160deg) saturate(1.8) drop-shadow(0 0 6px #ff3df0) !important; }
+  .mon.br { border-color: #ff3df0; }
+  .r0 { color: #9aa0a8 } .r1 { color: #4cd964 } .r2 { color: #2fa8ff } .r3 { color: #ffb300 }
+  .slot { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; margin-bottom: 8px; width: 100%; font: inherit; color: var(--text); text-align: left; }
+  .slot img { width: 54px; height: 54px; object-fit: contain; flex: none; }
+  .slot .grow { flex: 1; min-width: 0; }
+  .sq { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+  .logl { list-style: none; margin: 0; padding: 0; }
+  .logl li { padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; display: flex; gap: 10px; }
+  .logl time { color: var(--muted); font-size: 12px; min-width: 76px; }
+  .logl .catch { color: #ffd34d; } .logl .lose { color: #ff7a7a; } .logl .world { color: #7ac8ff; } .logl .breach { color: #ff9cf6; font-weight: 700; }
+  .battle { background: var(--surface); border: 1px solid var(--c); border-radius: 16px; padding: 12px; margin-bottom: 12px; }
+  .battle .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+  .battle .msg { font-size: 13.5px; min-height: 2.6em; margin-bottom: 10px; }
+  .acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .acts .btn { padding: 10px 4px; font-size: 13px; }
+  .shopi { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); } .shopi .grow { flex: 1; }
+  .worlds { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; }
+  .worlds button { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 99px; padding: 7px 12px; font: inherit; font-size: 12.5px; font-weight: 600; }
+  .worlds button[aria-pressed=true] { background: var(--c); color: #000; border-color: var(--c); }
+  .worlds button:disabled { opacity: .4; }
+  .badge { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .badge .ic { font-size: 22px; width: 30px; text-align: center; } .badge.no .ic { filter: grayscale(1); opacity: .5; }
+  .badge .grow { flex: 1; min-width: 0; }
+  .ring { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+  .ring span { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+  .best { display: flex; gap: 12px; align-items: center; background: linear-gradient(135deg, #2a2412, #14161f); border: 1px solid #ffd34d; border-radius: 16px; padding: 12px; margin-bottom: 12px; }
+  .best.breach { background: linear-gradient(135deg, #3a1236, #14161f); border-color: #ff3df0; }
+  .best img { width: 84px; height: 84px; object-fit: contain; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 14px; } .opt input { width: 18px; height: 18px; flex: none; accent-color: var(--c); }
+  .evt { display: flex; gap: 10px; align-items: center; background: linear-gradient(135deg, #1d2a3a, #14161f); border: 1px solid #3a5a7a; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .evt .i { font-size: 24px; } .evt b { display: block; }
+  .focus { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .focus button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 12px; padding: 8px 4px; font: inherit; font-size: 12px; font-weight: 700; text-align: center; }
+  .focus button[aria-pressed=true] { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); background: #1a2a33; }
+  .focus button:disabled { opacity: .4; } .focus small { display: block; font-weight: 500; color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+  .warden { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid #c0392b; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .warden img { width: 56px; height: 56px; object-fit: contain; } .warden .grow { flex: 1; min-width: 0; }
+  .warden.ok { border-color: #2e7d32; }
+  .task { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); } .task .grow { flex: 1; min-width: 0; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0; }
+  .cal span { text-align: center; padding: 6px 0; border-radius: 8px; font-size: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+  .cal span.on { background: #1f3a26; border-color: #4cd964; color: #fff; font-weight: 800; } .cal span.today { box-shadow: inset 0 0 0 1px var(--c); } .cal span.x { visibility: hidden; }
+  .sweep { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+  .sweep .imgs img { width: 40px; height: 40px; object-fit: contain; }
+  .pickrow { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+  .pickrow button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 700; }
+  .pickrow button[aria-pressed=true] { background: var(--c); color: #000; border-color: var(--c); }
+  .frimg { filter: hue-rotate(185deg) saturate(.55) brightness(1.3) drop-shadow(0 0 5px #9fe8ff) !important; }
+  .mon.fr { border-color: #9fe8ff; } .mon .as { position: absolute; left: 6px; bottom: 5px; font-size: 10px; color: #c9a0ff; font-weight: 800; }
+  .snow { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: .8;
+    background-image: radial-gradient(2px 2px at 20px 30px, #fff, transparent), radial-gradient(1.5px 1.5px at 80px 70px, #fff, transparent), radial-gradient(2.5px 2.5px at 140px 20px, #fff, transparent), radial-gradient(1.5px 1.5px at 190px 110px, #fff, transparent), radial-gradient(2px 2px at 60px 140px, #fff, transparent);
+    background-size: 220px 170px; animation: snow 6s linear infinite; }
+  @keyframes snow { to { background-position: -60px 170px; } }
+  .strip.fest .ground { background: linear-gradient(#dfe9f3, #b8c8d8) !important; } .strip.fest .grass { filter: saturate(.35) brightness(1.5); }
+  .doors { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin: 8px 0 14px; }
+  .doors button { aspect-ratio: 1; border-radius: 12px; border: 1px solid #3a5a7a; background: linear-gradient(135deg, #1d3a5a, #12202e); color: #dff3ff; font: inherit; font-weight: 900; font-size: 17px; }
+  .doors button.open { background: #14161f; color: var(--muted); border-color: var(--line); font-size: 12px; } .doors button:disabled:not(.open) { opacity: .35; }
+  .doors button.today { box-shadow: 0 0 0 2px #9fe8ff; }
+  .ringv { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .ringv .side { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; }
+  .ringv .side img { width: 84px; height: 84px; object-fit: contain; } .ringv .vs { font-weight: 900; color: var(--muted); }
+  .ringv .side.boss { border-color: #c0392b; }
+  .boons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; } @media (max-width: 560px) { .boons { grid-template-columns: 1fr; } }
+  .boons button { border: 1px solid #6a4aa0; background: linear-gradient(135deg, #2a1a40, #14161f); color: var(--text); border-radius: 14px; padding: 12px; font: inherit; text-align: left; }
+  .boons b { display: block; } .boons small { color: var(--muted); }
+  .blog { background: #0c0d13; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; margin-bottom: 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .strip { height: 150px; } .unit.sm img { width: 46px !important; height: 46px !important; } }
+</style>
+</head>
+<body style="--c:#7fd6ff">
+<div class="wrap" id="app">
+  <div id="hud"></div>
+  <div class="strip" id="strip"><div class="hills"></div><div class="ground"></div><div class="grass"></div><div class="grass front"></div></div>
+  <div class="progressline"><i id="pline"></i></div>
+  <div class="tabbar" id="tabs"></div>
+  <div id="panel"></div>
+</div>
+<script src="../lib/kit.js"></script>
+<script src="data.js"></script>
+<script src="../lib/wilds.js"></script>
+<script>
+const { esc } = K;
+const W = Wilds, DATA = W.data();
+let tab = K.get('wilds.tab', 'hunt'); if (tab === 'field') tab = 'hunt'; if (tab === 'team') tab = 'squad';
+let fight = null, dexFilter = 'all';
+let { st, rep } = W.run();
+let ciReward = W.checkIn(st, Date.now()); if (ciReward) W.save(st);
+let recon = { keys: [], world: null, h: 2 }, ringPickKey = null;
+
+const img = c => 'sprites/' + c.img;
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
+const dur = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h`; };
+const save = () => W.save(st);
+const fresh = () => { st = W.run().st; return st; };
+const starStr = n => '★'.repeat(W.stars(n));
+const tIcon = t => W.TYPE_ICON[t] || '•';
+const look = m => !m ? '' : m.breach && m.showBr !== false ? 'brimg' : m.frost ? 'frimg' : '';
+const festNow = () => W.festivalOn(Date.now());
+const resting = () => st.rest > Date.now();
+
+/* one look per world: sky, ground, grass colour */
+const LOOK = [['#1d2430', '#3a4656', '#2f343c', '#6b7682'], ['#0e1c16', '#1f3a2c', '#1d2e22', '#3f6b3a'], ['#13223a', '#2d5470', '#1f3d26', '#3f8a3e'],
+  ['#3d6fa8', '#9cc8e6', '#457c36', '#6fbf4a'], ['#3e2444', '#c4705c', '#4f4226', '#a08a3a'], ['#240d2b', '#5a2050', '#331c3a', '#7a3a8a'],
+  ['#2a0606', '#6a1a1a', '#260e0e', '#7a1c1c'], ['#08081a', '#2a1a4a', '#16162a', '#4a3a7a'], ['#260818', '#6a1a40', '#341626', '#c03a6a'],
+  ['#170826', '#3e1a60', '#0b3326', '#1a8a5a'], ['#071818', '#1a4a4a', '#0a2626', '#2ac0a0']];
+function applyLook() {
+  const [s1, s2, g, gr] = LOOK[st.world % LOOK.length], s = K.$('#strip'), enc = encodeURIComponent(gr), enc2 = encodeURIComponent(g);
+  s.style.setProperty('--sky1', s1); s.style.setProperty('--sky2', s2); s.style.setProperty('--ground', g);
+  const blades = (c, d) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath d='M0 40 L5 12 L9 40 M10 40 L17 2 L21 40 M22 40 L27 16 L31 40 M32 40 L38 6 L42 40 M41 40 L46 18 L48 40' fill='${c}'/%3E%3Cpath d='M3 40 L8 22 L12 40 M25 40 L33 18 L35 40' fill='${d}' fill-opacity='.6'/%3E%3C/svg%3E")`;
+  s.querySelector('.grass').style.backgroundImage = blades(enc, enc2); s.querySelector('.grass.front').style.backgroundImage = blades(enc, '%23ffffff');
+}
+
+/* ---------- top bar ---------- */
+function hud() {
+  const pct = Math.round(st.xp / W.xpNeed(st.lvl) * 100);
+  K.$('#hud').innerHTML = `<div class="topbar"><span class="loc">${esc(DATA.worlds[st.world])}</span>
+    <span class="chip">🪙 ${st.coins.toLocaleString()}</span><span class="chip">✦ ${Object.keys(st.dex).length}/${DATA.roster.length}</span>
+    <span class="chip" title="Clearance Level">🛡 ${W.clearance(st)}</span><span class="chip">🧪 ${st.cells}</span><span class="chip">🫐 ${st.berries}</span>${st.total.breach ? `<span class="chip">⚠ ${st.total.breach}</span>` : ''}
+    <span class="chip">Lv ${st.lvl} <span class="xp"><i style="width:${pct}%"></i></span></span><span class="sp"></span>
+    <span class="pill${resting() ? ' rest' : ''}">${resting() ? '💤 ' + dur(st.rest - Date.now()) : '🌿 Roaming'}</span>
+    <a class="chip" href="${K.root}" style="text-decoration:none;color:inherit" aria-label="Back">✕</a></div>`;
+  const g = W.nextGoal(st); K.$('#pline').style.width = Math.round(g.pct * 100) + '%'; K.$('#pline').parentNode.title = g.text;
+}
+
+/* ---------- the strip: squad walking, encounters ---------- */
+const S = { units: [], wild: null, timer: 0, phase: 'walk' };
+function unitEl(c, size, x, cls, breach) {
+  const d = document.createElement('div'); d.className = 'unit walk ' + (cls || ''); d.style.left = x + '%';
+  d.innerHTML = `<img src="${c.img ? img(c) : 'sprites/uquna.webp'}" alt="" style="width:${size}px;height:${size}px" class="${breach === true ? 'brimg' : breach || ''}">`;
+  d.querySelector('img').style.animationDelay = (Math.random() * .4) + 's';
+  return d;
+}
+function plateEl(name, lvl, x, bottom) { const p = document.createElement('div'); p.className = 'plate'; p.style.left = x + '%'; p.style.bottom = bottom + 'px';
+  p.innerHTML = `${esc(name)}<small>Lv${lvl}</small><div class="hp"><i style="width:100%"></i></div>`; return p; }
+function buildSquad() {
+  const s = K.$('#strip'); s.querySelectorAll('.unit,.plate,.zz').forEach(e => e.remove()); S.wild = null; if (!fight) { S.phase = 'walk'; s.classList.remove('fight'); }
+  const team = st.team.map(k => W.byKey(k)).filter(Boolean);
+  S.units = [];
+  team.forEach((c, i) => { const x = 36 - (team.length - i) * 8.5; const u = unitEl(c, 58, x, 'sm', look(st.dex[c.k])); s.appendChild(u); S.units.push(u); });
+  const hero = unitEl({}, 82, 40, 'hero'); s.appendChild(hero); S.hero = hero; S.units.push(hero);
+  S.heroPlate = plateEl('Uquna', st.lvl, 40 + 4, 112); s.appendChild(S.heroPlate);
+  s.classList.toggle('stop', resting());
+  s.classList.toggle('fest', !!(festNow() && festNow().id === 'frost')); if (festNow() && !s.querySelector('.snow')) { const sn = document.createElement('div'); sn.className = 'snow'; s.appendChild(sn); }
+  if (resting()) { const z = document.createElement('div'); z.className = 'zz'; z.textContent = '💤'; z.style.left = '47%'; z.style.bottom = '100px'; s.appendChild(z); }
+}
+function floatAt(text, x, bottom, cls) { const f = document.createElement('div'); f.className = 'float ' + (cls || ''); f.textContent = text; f.style.left = x + '%'; f.style.bottom = bottom + 'px'; K.$('#strip').appendChild(f); setTimeout(() => f.remove(), 1000); }
+function banner(text, breach) { const s = K.$('#strip'); s.querySelectorAll('.banner').forEach(b => b.remove()); const b = document.createElement('div'); b.className = 'banner' + (breach ? ' breach' : ''); b.textContent = text; s.appendChild(b); setTimeout(() => b.remove(), 3500); }
+function showWild(w) {
+  const s = K.$('#strip'); clearWild();
+  const u = unitEl(w.c, 74, 100, 'wildu', w.breach); u.classList.remove('walk'); u.querySelector('img').style.transform = 'scaleX(-1)'; s.appendChild(u);
+  const p = plateEl((w.breach ? '⚠ ' : '') + w.c.n, w.lvl, 80, 108); p.style.opacity = 0; s.appendChild(p);
+  requestAnimationFrame(() => requestAnimationFrame(() => { u.style.left = '76%'; p.style.opacity = 1; }));
+  S.wild = { el: u, plate: p };
+}
+function clearWild() { if (S.wild) { S.wild.el.remove(); S.wild.plate.remove(); S.wild = null; } }
+function setHp(plate, frac) { const hp = plate.querySelector('.hp'); hp.querySelector('i').style.width = Math.max(0, frac * 100) + '%'; hp.classList.toggle('low', frac < .3); }
+function anim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 320); }
+
+/* the live hunt you see while the page is open (just for show: the real results come from the minute-by-minute roaming) */
+function loop() {
+  clearTimeout(S.timer);
+  if (fight || resting() || document.hidden) { S.timer = setTimeout(loop, 3000); return; }
+  const strip = K.$('#strip');
+  if (S.phase === 'walk') {
+    strip.classList.remove('fight'); S.phase = 'meet'; S.timer = setTimeout(loop, 2500 + Math.random() * 3000);
+  } else if (S.phase === 'meet') {
+    const w = W.pickWild(st, Math.random); if (!w) { S.phase = 'walk'; S.timer = setTimeout(loop, 3000); return; }
+    S.cur = { w, hp: 1, mult: W.typeMult(W.HERO_TYPE, w.c.t) }; showWild(w); strip.classList.add('fight'); S.phase = 'hit'; S.timer = setTimeout(loop, 900);
+  } else if (S.phase === 'hit') {
+    if (!S.wild || !S.cur) { S.phase = 'walk'; S.timer = setTimeout(loop, 500); return; }
+    const cur = S.cur, team = st.team.map(W.byKey).filter(Boolean), attacker = Math.random() < .45 || !team.length ? null : team[Math.floor(Math.random() * team.length)];
+    const u = attacker ? S.units[st.team.indexOf(attacker.k)] : S.hero; if (u) anim(u, 'lunge');
+    const m = attacker ? W.typeMult(attacker.t, cur.w.c.t) : cur.mult;
+    cur.hp -= (0.18 + Math.random() * 0.2) * m; anim(S.wild.el, 'hurt'); setHp(S.wild.plate, cur.hp);
+    floatAt(m > 1 ? 'SUPER!' : m < 1 ? 'resisted' : '-' + Math.round(10 + Math.random() * 30), 76 + Math.random() * 6, 90, m > 1 ? 'super' : m < 1 ? 'weak' : '');
+    if (Math.random() < .3) { anim(S.hero, 'hurt'); setHp(S.heroPlate, 0.55 + Math.random() * 0.45); }
+    if (cur.hp <= 0) { S.wild.el.classList.add('ko'); S.wild.plate.style.opacity = 0; floatAt('KO', 78, 70, 'super'); S.phase = 'walk'; setTimeout(clearWild, 700); setHp(S.heroPlate, 1); S.timer = setTimeout(loop, 900); }
+    else S.timer = setTimeout(loop, 650);
+  }
+}
+
+/* ---------- away report ---------- */
+function awayReport() {
+  if (rep.isNew) { K.toast('Uquna is out in the grass now. It keeps going even when Uquna is closed.'); return; }
+  if (rep.steps < 10 || !rep.fights) return;
+  const caught = rep.caught.map(W.byKey).filter(Boolean), br = rep.breaches.map(W.byKey).filter(Boolean), close = [...new Set(rep.close)].map(W.byKey).filter(Boolean);
+  const best = rep.best && W.byKey(rep.best.k), g = W.nextGoal(st);
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet"><h2 style="margin:0 0 4px">While you were away</h2>
+    <p class="muted small" style="margin:0 0 12px">${dur(rep.steps * W.STEP)} of roaming in ${esc(DATA.worlds[st.world])}</p>
+    ${best ? `<div class="best${rep.best.breach ? ' breach' : ''}"><img src="${img(best)}" alt="" class="${rep.best.breach ? 'brimg' : ''}"><div><div class="small muted">Best moment</div>
+      <b style="font-size:18px">${rep.best.breach ? '⚠ Breach ' : ''}${esc(best.n)}</b><div class="small"><span class="r${best.r}">${W.RARITY[best.r]}</span> · Lv ${rep.best.lvl} · ${rep.best.isNew ? 'new for your Registry!' : 'bond up'}</div></div></div>` : ''}
+    <div class="stats4"><div><b class="num">${rep.fights}</b><small>fights</small></div><div><b class="num">${rep.wins}</b><small>won</small></div>
+      <div><b class="num">+${st.lvl - rep.lvlFrom}</b><small>levels</small></div><div><b class="num">+${rep.coins}</b><small>coins</small></div></div>
+    ${caught.length ? `<div class="sec">New catches (${caught.length})</div><div class="dex" style="margin-bottom:12px">${caught.map(c => `<div class="mon"><span class="ty">${tIcon(c.t)}</span><img src="${img(c)}" alt=""><b>${esc(c.n)}</b><small class="r${c.r}">${W.RARITY[c.r]}</small></div>`).join('')}</div>` : '<p class="muted">No new creatures this time.</p>'}
+    ${br.length ? `<p>⚠ <b>${br.length} Breach variant${br.length > 1 ? 's' : ''}</b>: ${br.map(c => esc(c.n)).join(', ')}</p>` : ''}
+    ${rep.dupes ? `<p class="small">🔁 ${rep.dupes} duplicate${rep.dupes > 1 ? 's' : ''} caught. They power up bond stars.</p>` : ''}
+    ${close.length ? `<p class="small muted">So close: ${close.slice(0, 5).map(c => esc(c.n)).join(', ')} broke out of the cell.</p>` : ''}
+    ${rep.badges ? `<p class="small">🏅 ${rep.badges} new Registry milestone${rep.badges > 1 ? 's' : ''}.</p>` : ''}
+    ${rep.wardens.length ? `<p class="small">🛡 Warden${rep.wardens.length > 1 ? 's' : ''} contained: ${rep.wardens.map(k => esc(W.byKey(k).n)).join(', ')}. Clearance Level ${W.clearance(st)}.</p>` : ''}
+    ${rep.sweeps.length ? `<p class="small">🔭 ${rep.sweeps.length} Recon Sweep${rep.sweeps.length > 1 ? 's' : ''} came back: +${rep.sweeps.reduce((a, x) => a + x.got.coins, 0)} coins${rep.sweeps.some(x => x.got.catches.length) ? ', brought back ' + rep.sweeps.flatMap(x => x.got.catches).map(k => esc(W.byKey(k).n)).join(', ') : ''}.</p>` : ''}
+    ${rep.shards || rep.frost ? `<p class="small">❄️ ${rep.shards ? '+' + rep.shards + ' frost shards' : ''}${rep.frost ? `${rep.shards ? ', ' : ''}${rep.frost} Frostbitten catch${rep.frost > 1 ? 'es' : ''}` : ''}.</p>` : ''}
+    ${rep.found ? `<p class="small">🌾 Foraging found ${rep.found} item${rep.found > 1 ? 's' : ''}.</p>` : ''}
+    ${st.daily && st.daily.tasks.some(x => x.have >= x.need && !x.claimed) ? `<p class="small">📬 Incident Reports are ready to claim in Reports.</p>` : ''}
+    ${rep.worlds.length ? `<p class="small">🗺️ New world: ${rep.worlds.map(i => esc(DATA.worlds[i])).join(', ')}</p>` : ''}
+    <div class="small muted" style="margin:10px 0 4px">Next: ${esc(g.text)}</div><div class="bar" style="margin-bottom:14px"><i style="width:${Math.round(g.pct * 100)}%"></i></div>
+    <button class="btn block" type="button" data-close>Nice</button></div>`;
+  document.body.appendChild(bg);
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  if (best) banner(`${rep.best.breach ? '⚠ Breach ' : 'Best catch: '}${best.n}`, rep.best.breach);
+}
+
+/* ---------- manual battle ---------- */
+function startFight(warden) {
+  if (resting()) { K.toast('Uquna is resting. A berry from the Shop wakes it up.'); return; }
+  const w = warden ? { c: W.wardenOf(st.world), lvl: W.worldLvl(st.world) + 6, warden: true } : W.pickWild(st, Math.random, Date.now()); if (!w || !w.c) return;
+  w.breach = !warden && Math.random() < W.breachChance(st, Date.now());
+  const hmax = Math.round(60 + st.lvl * 9), wmax = Math.round(w.c.s[0] * (0.5 + w.lvl * 0.06) * (w.breach ? 1.3 : 1) * (warden ? 2.2 : 1));
+  fight = { w, hp: hmax, hmax, whp: wmax, wmax, msg: warden ? `🛡 Warden ${w.c.n} of ${DATA.worlds[st.world]} blocks the way (Lv ${w.lvl}). Knock it out to raise your Clearance!` : `${w.breach ? '⚠ A BREACH variant! ' : 'A wild '}${w.c.n} (Lv ${w.lvl}, ${tIcon(w.c.t)} ${w.c.t}) jumped out of the grass!`, over: false };
+  clearTimeout(S.timer); clearWild(); showWild(w); K.$('#strip').classList.add('fight'); render();
+}
+function hit(atk, lvl, def) { return Math.max(3, Math.round((atk * (1 + lvl * 0.12) * 1.6 - def * 0.4) * (0.85 + Math.random() * 0.3))); }
+function wildTurn() {
+  const f = fight, d = hit(f.w.c.s[1] * (f.w.breach ? 1.2 : 1) * (f.w.warden ? 1.25 : 1), f.w.lvl, DATA.hero.s[2] * (1 + st.lvl * 0.1)) * W.typeMult(f.w.c.t, W.HERO_TYPE);
+  f.hp = Math.max(0, f.hp - Math.round(d)); f.msg += ` ${f.w.c.n} hits back for ${Math.round(d)}.`; anim(S.hero, 'hurt');
+  if (f.hp <= 0) { f.over = true; f.msg += ' Uquna is down and needs 15 minutes of rest.'; st.rest = Date.now() + 15 * 60000; W.addLog(st, Date.now(), `Lost to ${f.w.c.n} in a fight you led.`, 'lose'); save(); }
+}
+function act(a) {
+  const f = fight; if (!f || f.over) { endFight(); return; }
+  fresh();
+  if (a === 'atk') {
+    const team = st.team.map(W.byKey).filter(Boolean), m = W.typeMult(W.HERO_TYPE, f.w.c.t);
+    let d = hit(DATA.hero.s[1], st.lvl, f.w.c.s[2] * (1 + f.w.lvl * 0.1)) * 1.5 * m, extra = m > 1 ? ' Super effective!' : m < 1 ? ' Resisted.' : '';
+    anim(S.hero, 'lunge');
+    const ally = team[Math.floor(Math.random() * team.length)];
+    if (ally) { const am = W.typeMult(ally.t, f.w.c.t), ad = Math.round(hit(ally.s[1], st.dex[ally.k].lvl, f.w.c.s[2]) * 0.5 * am * (1 + 0.06 * W.stars(st.dex[ally.k].n))); d += ad; extra += ` ${ally.n} joins in${am > 1 ? ' (super effective)' : ''}.`; const u = S.units[st.team.indexOf(ally.k)]; if (u) anim(u, 'lunge'); }
+    d = Math.round(d); f.whp = Math.max(0, f.whp - d); f.msg = `Uquna hits ${f.w.c.n} for ${d}.${extra}`; anim(S.wild.el, 'hurt'); floatAt('-' + d, 78, 90, m > 1 ? 'super' : '');
+    if (f.whp <= 0 && f.w.warden) { f.over = true; S.wild.el.classList.add('ko'); W.wardenWin(st, Date.now(), null); W.gainXp(st, 20 + f.w.lvl * 5, Date.now());
+      f.msg += ` Warden ${f.w.c.n} is contained! Clearance Level ${W.clearance(st)}.`; banner('🛡 Warden contained!'); save(); }
+    else if (f.whp <= 0) { f.over = true; const xp = 6 + f.w.lvl * 3, c = 2 + Math.round(f.w.lvl * 0.5); st.coins += c; W.gainXp(st, xp, Date.now()); st.total.fights++; st.total.wins++;
+      f.msg += ` ${f.w.c.n} is knocked out. +${xp} XP, +${c} coins.`; S.wild.el.classList.add('ko'); save(); }
+    else wildTurn();
+  } else if (a === 'cell') {
+    if (f.w.warden) { K.toast('A Warden can\'t be put in a cell. Knock it out first.'); return; }
+    if (st.cells <= 0) { K.toast('No cells left. Buy some in the Shop.'); return; }
+    st.cells--; const ch = W.catchChance(st, f.w, (1 - f.whp / f.wmax) * 1.5);
+    if (Math.random() < ch) { f.over = true; const res = W.addToDex(st, f.w.c, f.w.lvl, Date.now(), f.w.breach); st.total.caught++; if (f.w.breach) st.total.breach = (st.total.breach || 0) + 1;
+      f.msg = res === 'new' ? `Caught ${f.w.breach ? 'a Breach ' : ''}${f.w.c.n}! It joins your Registry.` : `Caught another ${f.w.breach ? 'Breach ' : ''}${f.w.c.n}. Bond: ${starStr(st.dex[f.w.c.k].n) || 'growing'} (${st.dex[f.w.c.k].n} caught).`;
+      W.addLog(st, Date.now(), `You caught ${f.w.breach ? 'a ⚠ Breach ' : ''}${f.w.c.n} (Lv ${f.w.lvl}) yourself!`, f.w.breach ? 'breach' : 'catch'); S.wild.el.style.opacity = 0; banner('Caught ' + f.w.c.n + '!', f.w.breach); save(); }
+    else { f.msg = `${f.w.c.n} broke out of the cell (${Math.round(ch * 100)}% chance).`; save(); wildTurn(); }
+  } else if (a === 'berry') {
+    if (st.berries <= 0) { K.toast('No berries left.'); return; }
+    st.berries--; f.hp = Math.min(f.hmax, f.hp + Math.round(f.hmax * 0.6)); f.msg = 'Uquna eats a berry.'; save(); wildTurn();
+  } else if (a === 'run') { endFight(); return; }
+  setHp(S.wild.plate, f.whp / f.wmax); setHp(S.heroPlate, f.hp / f.hmax);
+  render(true);
+}
+function endFight() { fight = null; clearWild(); S.phase = 'walk'; K.$('#strip').classList.remove('fight'); buildSquad(); render(); loop(); }
+
+/* ---------- panels ---------- */
+const logLi = l => `<li><time>${ago(l.t)}</time><span class="${l.k}">${esc(l.m)}</span></li>`;
+function vHunt() {
+  let h = '';
+  if (fight) {
+    const f = fight, pct = (a, b) => Math.round(a / b * 100);
+    h += `<div class="battle"><div class="sides">
+      <div><b>Uquna</b> <small class="muted">Lv ${st.lvl} · ${tIcon(W.HERO_TYPE)}</small><div class="bar hp${f.hp / f.hmax < .3 ? ' low' : ''}"><i style="width:${pct(f.hp, f.hmax)}%"></i></div><small class="muted num">${f.hp}/${f.hmax}</small></div>
+      <div><b>${f.w.breach ? '⚠ ' : ''}${esc(f.w.c.n)}</b> <small class="r${f.w.c.r}">Lv ${f.w.lvl} · ${W.RARITY[f.w.c.r]}</small><div class="bar hp${f.whp / f.wmax < .3 ? ' low' : ''}"><i style="width:${pct(f.whp, f.wmax)}%"></i></div><small class="muted">${tIcon(f.w.c.t)} ${esc(f.w.c.t)}${st.dex[f.w.c.k] ? ' · ✅ owned' : ' · new!'}</small></div></div>
+      <div class="msg">${esc(f.msg)}</div>
+      ${f.over ? `<button class="btn block" type="button" data-act="done">Back to the grass</button>` : `<div class="acts">
+        <button class="btn" type="button" data-fight="atk">⚔️ Attack</button><button class="btn" type="button" data-fight="cell">🧪 Cell (${st.cells})</button>
+        <button class="btn" type="button" data-fight="berry">🫐 Berry (${st.berries})</button><button class="btn" type="button" data-fight="run">🏃 Run</button></div>`}</div>`;
+  } else h += `<button class="btn block" type="button" data-act="explore" style="margin-bottom:12px">🌿 Search the grass yourself</button>`;
+  const ev = W.eventFor(W.ymd(Date.now()));
+  h += `<div class="evt"><span class="i">${ev.i}</span><div><span class="small muted">Today's Containment Breach</span><b>${esc(ev.n)}</b><span class="small">${esc(ev.d)}</span></div></div>`;
+  const wc = W.wardenOf(st.world), cleared = (st.clear || {})[st.world], meter = (st.wmeter || {})[st.world] || 0;
+  if (wc) h += `<div class="warden${cleared ? ' ok' : ''}"><img src="${img(wc)}" alt=""><div class="grow"><b>🛡 Warden: ${esc(wc.n)}</b> <small class="muted">Lv ${W.worldLvl(st.world) + 6}</small>
+    <div class="small muted">${cleared ? 'Contained. This world counts toward your Clearance.' : W.wardenReady(st) ? 'It\'s out! Uquna fights it on its own, or take it on yourself.' : `Shows up after ${W.WARDEN_EVERY} encounters here (${meter}/${W.WARDEN_EVERY}). Beat it to open the next world.`}</div>
+    ${cleared ? '' : `<div class="bar" style="margin-top:4px"><i style="width:${Math.round(Math.min(1, meter / W.WARDEN_EVERY) * 100)}%;background:#c0392b"></i></div>`}</div>
+    ${!cleared && W.wardenReady(st) && !fight ? `<button class="btn" type="button" data-act="warden">Fight</button>` : ''}</div>`;
+  const fo = W.focusOf(st);
+  h += `<div class="sec">Field focus <small class="muted">what Uquna does while you're away</small></div><div class="focus">${Object.entries(W.FOCUS).map(([k, f]) => { const lock = f.cl && W.clearance(st) < f.cl;
+    return `<button type="button" data-focus="${k}" aria-pressed="${fo === k}" ${lock ? 'disabled' : ''}>${f.i} ${f.n}<small>${lock ? '🔒 Clearance ' + f.cl : esc(f.d)}</small></button>`; }).join('')}</div>`;
+  const g = W.nextGoal(st);
+  h += `<div class="worlds">${DATA.worlds.map((n, i) => `<button type="button" data-world="${i}" aria-pressed="${i === st.world}" ${i > st.maxWorld ? 'disabled' : ''}>${i > st.maxWorld ? '🔒 Lv ' + W.worldLvl(i) : esc(n)}</button>`).join('')}</div>
+    <div class="small muted" style="margin-bottom:4px">Next goal: ${esc(g.text)}</div><div class="bar" style="margin-bottom:14px"><i style="width:${Math.round(g.pct * 100)}%"></i></div>
+    <div class="sec">Latest</div><ul class="logl">${st.log.slice(0, 8).map(logLi).join('')}</ul>`;
+  return h;
+}
+function memberCard(k, i) {
+  const c = k && W.byKey(k), m = k && st.dex[k];
+  if (!c || !m) return `<button class="slot" type="button" data-pick="${i}"><div class="grow muted">➕ Empty slot ${i + 1}: tap to pick a creature</div></button>`;
+  return `<button class="slot" type="button" data-pick="${i}"><img src="${img(c)}" alt="" class="${look(m)}"><div class="grow"><b>${esc(c.n)}</b> <small style="color:#ffd34d">${starStr(m.n)}</small>
+    <div class="small muted">${tIcon(c.t)} ${esc(c.t)} · <span class="r${c.r}">${W.RARITY[c.r]}</span> · Lv ${m.lvl} · power ${Math.round(W.memberPow(st, k))}</div>
+    <div class="bar" style="margin-top:4px"><i style="width:${Math.round((m.xp || 0) / W.xpNeed(m.lvl) * 100)}%"></i></div></div></button>`;
+}
+function vSquad() {
+  const pool = DATA.roster.filter(c => c.w === st.world), types = [...new Set(pool.map(c => c.t))];
+  let h = `<p class="muted small">Your squad: Uquna plus up to ${W.SQUAD} creatures. They walk with Uquna and fight next to it, even while you're away. Tap a slot to change it.</p>
+    <div class="slot"><img src="sprites/uquna.webp" alt=""><div class="grow"><b>Uquna</b> <small class="muted">player · always in front</small><div class="small muted">${tIcon(W.HERO_TYPE)} ${W.HERO_TYPE} · ${esc(DATA.hero.ti)} · Lv ${st.lvl}</div><div class="bar" style="margin-top:4px"><i style="width:${Math.round(st.xp / W.xpNeed(st.lvl) * 100)}%"></i></div></div></div>
+    <div class="sq">${[0, 1, 2, 3].map(i => memberCard(st.team[i], i)).join('')}</div>
+    <div class="row-btns" style="display:flex;gap:8px;margin:6px 0 12px"><button class="btn" type="button" data-act="autopick">⚡ Best squad for ${esc(DATA.worlds[st.world])}</button></div>
+    <div class="sec">Against ${esc(DATA.worlds[st.world])}</div><div class="ring" style="margin-bottom:8px">${types.map(t => { const p = Math.round(W.teamPow(st, t)); return `<span>${tIcon(t)} ${t}: <b>${p}</b></span>`; }).join('')}</div>
+    <p class="small muted">Squad speed ${W.squadSpd(st).toFixed(1)}: faster than a wild creature means you strike first (+8%). ${W.HERO_TYPE} Uquna is strong against ${tIcon(W.beats(W.HERO_TYPE))} ${W.beats(W.HERO_TYPE)} and weak to ${tIcon(W.weakTo(W.HERO_TYPE))} ${W.weakTo(W.HERO_TYPE)}.</p>
+    <label class="opt"><input type="checkbox" data-opt="autoTeam" ${st.autoTeam !== false ? 'checked' : ''}> Swap in a much stronger new catch by itself</label>`;
+  return h;
+}
+function pickSheet(slot) {
+  const away = new Set((st.sweeps || []).flatMap(x => x.keys));
+  const list = Object.keys(st.dex).filter(k => !away.has(k)).map(W.byKey).filter(Boolean).sort((a, b) => W.memberPow(st, b.k) - W.memberPow(st, a.k));
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet"><h2 style="margin:0 0 10px">Slot ${slot + 1}</h2>
+    ${st.team[slot] ? `<button class="btn block" type="button" data-clear style="margin-bottom:10px">Leave this slot empty</button>` : ''}
+    ${list.length ? `<div class="dex">${list.map(c => { const m = st.dex[c.k], inT = st.team.includes(c.k); return `<button class="mon${inT ? ' team' : ''}${m.breach ? ' br' : ''}" type="button" data-choose="${c.k}"><span class="ty">${tIcon(c.t)}</span><span class="st">${starStr(m.n)}</span><img src="${img(c)}" alt="" loading="lazy" class="${look(m)}"><b>${esc(c.n)}</b><small>Lv ${m.lvl} · ${Math.round(W.memberPow(st, c.k))}</small></button>`; }).join('')}</div>` : '<p class="muted">Catch something first.</p>'}</div>`;
+  document.body.appendChild(bg);
+  bg.addEventListener('click', e => {
+    if (e.target === bg) { bg.remove(); return; }
+    const ch = e.target.closest('[data-choose]'), cl = e.target.closest('[data-clear]'); if (!ch && !cl) return;
+    fresh(); const t = st.team.slice();
+    if (cl) t.splice(slot, 1);
+    else { const k = ch.dataset.choose, at = t.indexOf(k); if (at >= 0) { t[at] = t[slot]; t[slot] = k; } else { t[slot] = k; } }
+    st.team = t.filter(Boolean).slice(0, W.SQUAD); save(); bg.remove(); buildSquad(); render();
+  });
+}
+function vDex() {
+  const R = DATA.roster, got = R.filter(c => st.dex[c.k]).length;
+  let h = `<div class="tabs">${[['all', 'All'], ['got', 'Caught'], ['world', 'This world'], ['breach', '⚠ Breach'], ['frost', '❄ Frost'], ['asc', '✨ Ascended']].map(([k, l]) => `<button type="button" data-dexf="${k}" aria-pressed="${dexFilter === k}">${l}</button>`).join('')}</div>
+    <p class="muted small">${got} of ${R.length} in your Registry. Tap one to see it.</p><div class="dex">`;
+  const list = R.filter(c => dexFilter === 'got' ? st.dex[c.k] : dexFilter === 'world' ? c.w === st.world : dexFilter === 'breach' ? st.dex[c.k] && st.dex[c.k].breach : dexFilter === 'frost' ? st.dex[c.k] && st.dex[c.k].frost : dexFilter === 'asc' ? st.dex[c.k] && st.dex[c.k].asc : true).sort((a, b) => a.w - b.w || a.r - b.r);
+  for (const c of list) { const m = st.dex[c.k];
+    h += m ? `<button class="mon${st.team.includes(c.k) ? ' team' : ''}${m.breach ? ' br' : ''}" type="button" data-mon="${c.k}"><span class="ty">${tIcon(c.t)}</span><span class="st">${starStr(m.n)}</span>${m.asc ? `<span class="as">✨${m.asc}</span>` : ''}<img src="${img(c)}" alt="" loading="lazy" class="${look(m)}"><b>${m.frost ? '❄ ' : ''}${esc(c.n)}</b><small class="r${c.r}">Lv ${m.lvl}</small> <small>×${m.n}</small></button>`
+      : `<div class="mon no"><img src="${img(c)}" alt="" loading="lazy"><b>???</b><small>${esc(DATA.worlds[c.w])}</small></div>`; }
+  return h + '</div>';
+}
+function monSheet(k) {
+  const c = W.byKey(k), m = st.dex[k]; if (!c || !m) return;
+  const nx = W.nextStarAt(m.n), inT = st.team.includes(k);
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet"><div style="display:flex;gap:14px;align-items:center;margin-bottom:10px"><img src="${img(c)}" alt="" style="width:110px;height:110px;object-fit:contain" class="${look(m)}">
+    <div><h2 style="margin:0">${esc(c.n)} <span style="color:#ffd34d;font-size:16px">${starStr(m.n)}</span></h2><div class="small muted">${esc(c.ti || '')}</div>
+    <div class="small"><span class="r${c.r}">${W.RARITY[c.r]}</span> · Lv ${m.lvl} · from ${esc(DATA.worlds[c.w])}</div></div></div>
+    <p class="small">${tIcon(c.t)} <b>${c.t}</b>: strong against ${tIcon(W.beats(c.t))} ${W.beats(c.t)}, weak to ${tIcon(W.weakTo(c.t))} ${W.weakTo(c.t)}.</p>
+    <p class="small muted">HP ${c.s[0]} · ATK ${c.s[1]} · DEF ${c.s[2]} · SPD ${c.s[3]} · power ${Math.round(W.memberPow(st, k))}</p>
+    <p class="small">Caught ${m.n}× · bond ${starStr(m.n) || 'none yet'} (+${6 * W.stars(m.n)}% power)${nx ? ` · next star at ${nx}` : ' · max bond'}</p>
+    ${m.breach ? `<p class="small" style="color:#ff9cf6">⚠ ${m.breach} Breach variant${m.breach > 1 ? 's' : ''} (+10% power)</p><label class="opt"><input type="checkbox" data-brlook ${m.showBr !== false ? 'checked' : ''}> Show the Breach look</label>` : ''}
+    ${(() => { const cost = W.ascCost(st, k), a = m.asc || 0;
+      return `<div class="sec" style="margin-top:10px">✨ Ascension ${a ? '· ' + W.ASC_NAME[a] : ''}</div><p class="small muted">Every duplicate leaves 1 essence (you have ${W.essence(m)}). Each tier is +${Math.round(W.ASC_POW * 100)}% power.</p>
+        ${cost ? `<button class="btn block" type="button" data-ascend ${cost.ok ? '' : 'disabled'} style="margin-bottom:8px">Ascend to ${W.ASC_NAME[a + 1]}: ${cost.ess} essence · Lv ${cost.lvl} · 🪙 ${cost.coins.toLocaleString()}</button>` : '<p class="small">Fully ascended.</p>'}`; })()}
+    ${m.frost ? '<p class="small" style="color:#9fe8ff">❄️ Frostbitten (+3% power)</p>' : festNow() && st.fest && st.fest.shards >= 40 ? `<button class="btn block" type="button" data-frostbite style="margin-bottom:8px">❄️ Frostbite it: 40 shards</button>` : ''}
+    <button class="btn block" type="button" data-squad>${inT ? 'Take out of squad' : 'Put in squad'}</button></div>`;
+  document.body.appendChild(bg);
+  bg.addEventListener('click', e => {
+    if (e.target === bg) { bg.remove(); return; }
+    if (e.target.closest('[data-squad]')) { fresh(); if ((st.sweeps || []).some(x => x.keys.includes(k))) { K.toast(c.n + ' is out on a Recon Sweep.'); return; } if (st.team.includes(k)) st.team = st.team.filter(x => x !== k); else if (st.team.length < W.SQUAD) st.team.push(k); else { K.toast('Squad is full. Tap a slot in Squad to swap.'); return; }
+      save(); bg.remove(); buildSquad(); render(); }
+  });
+  bg.addEventListener('click', e => {
+    if (e.target.closest('[data-ascend]')) { fresh(); if (W.ascend(st, k, Date.now())) { save(); bg.remove(); buildSquad(); render(); K.toast(`${c.n} is now ${W.ASC_NAME[st.dex[k].asc]}!`); monSheet(k); } }
+    else if (e.target.closest('[data-frostbite]')) { fresh(); if (W.shardBuy(st, 'frost', Date.now(), k)) { save(); bg.remove(); buildSquad(); render(); K.toast(c.n + ' is Frostbitten!'); monSheet(k); } }
+  });
+  bg.addEventListener('change', e => { if (e.target.matches('[data-brlook]')) { fresh(); st.dex[k].showBr = e.target.checked; save(); buildSquad(); render(); } });
+}
+function vRegistry() {
+  const B = W.badges(st), b = W.bonus(st), done = B.filter(x => x.done).length;
+  const icon = x => x.id[0] === 'b' ? '⚠' : x.id[0] === 'c' ? '🏅' : x.id.endsWith('f') ? '🏆' : '🎖️';
+  const row = x => `<div class="badge${x.done ? '' : ' no'}"><span class="ic">${icon(x)}</span><div class="grow"><b>${esc(x.name)}</b> <small class="muted">${esc(x.bonus)}</small>
+    <div class="small muted">${esc(x.goal)} · ${x.have}/${x.need}</div><div class="bar" style="margin-top:4px"><i style="width:${Math.round(x.have / x.need * 100)}%"></i></div></div>${x.done ? '✅' : ''}</div>`;
+  const open = B.filter(x => x.world == null || x.world <= st.maxWorld);
+  return `<div class="stats4"><div><b class="num">${done}</b><small>milestones</small></div><div><b class="num">+${Math.round((b.pow - 1) * 100)}%</b><small>power</small></div>
+    <div><b class="num">+${Math.round((b.coin - 1) * 100)}%</b><small>coins</small></div><div><b class="num">+${Math.round((b.cat - 1) * 100)}%</b><small>catch</small></div></div>
+    <div class="two"><div><div class="sec">Containment Registry</div>${open.filter(x => !x.done).sort((a, c) => c.have / c.need - a.have / a.need).concat(open.filter(x => x.done)).map(row).join('')}</div>
+    <div><div class="sec">Type affinity</div><p class="small muted">Each type hits the next one 25% harder and the one before it 20% softer.</p>
+    <div class="ring">${W.TYPES.map((t, i) => `<span>${tIcon(t)} ${t}</span>${i < 8 ? '→' : '→ 🪽'}`).join('')}</div>
+    <div class="sec" style="margin-top:14px">Breach variants</div><p class="small muted">About 1 in ${Math.round(1 / W.breachChance(st))} encounters is a Breach: a mutated, glowing version. Stronger (+30%), easier to catch (+50%), and worth +10% power in your squad. Uquna always tries to catch one, even if it already has that creature.</p>
+    <div class="sec" style="margin-top:14px">Bond stars</div><p class="small muted">Every duplicate you catch bonds with the one you have: ★ at 2, ★★ at 4, ★★★ at 8, ★★★★ at 16, ★★★★★ at 32. Each star is +6% power.</p></div></div>`;
+}
+function vReports() {
+  W.ensureDaily(st, Date.now());
+  const d = st.daily, left = W.rerollsLeft(st);
+  let h = `<div class="sec">Incident Reports <small class="muted">new ones every day · ${left} reroll${left === 1 ? '' : 's'} left</small></div>`;
+  d.tasks.forEach((x, i) => { const rw = W.taskReward(x), done = x.have >= x.need;
+    h += `<div class="task"><span style="font-size:22px">${x.claimed ? '✅' : done ? '📬' : '📋'}</span><div class="grow"><b>${esc(W.taskText(x))}</b><div class="small muted">🪙 ${rw.coins} · 🧪 ${rw.cells}</div>
+      <div class="bar" style="margin-top:4px"><i style="width:${Math.round(Math.min(1, x.have / x.need) * 100)}%"></i></div><div class="small muted">${Math.min(x.have, x.need)}/${x.need}</div></div>
+      ${x.claimed ? '' : done ? `<button class="btn" type="button" data-claim="${i}">Claim</button>` : left > 0 ? `<button class="btn" type="button" data-reroll="${i}" title="Swap for another task">🔄</button>` : ''}</div>`; });
+  h += `<p class="small muted">${d.bonus ? '🎁 Case closed: all 3 done today (+100 coins, +2 berries).' : 'Claim all 3 for a bonus: +100 coins and +2 berries.'}</p>`;
+  const now = new Date(), y = now.getFullYear(), mo = now.getMonth(), first = (new Date(y, mo, 1).getDay() + 6) % 7, days = new Date(y, mo + 1, 0).getDate(), ci = st.checkin || { days: [], claimed: [] };
+  h += `<div class="sec" style="margin-top:14px">Check-in calendar <small class="muted">${ci.days.length} day${ci.days.length === 1 ? '' : 's'} this month · missing a day never resets it</small></div>
+    <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span style="background:none;border:0">${x}</span>`).join('')}${'<span class="x"></span>'.repeat(first)}${Array.from({ length: days }, (_, i) => { const ds = `${y}-${String(mo + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+      return `<span class="${ci.days.includes(ds) ? 'on' : ''}${i + 1 === now.getDate() ? ' today' : ''}">${i + 1}</span>`; }).join('')}</div>
+    <div class="ring">${W.CHECKIN_GOALS.map(([n, g]) => `<span style="${ci.claimed.includes(n) ? 'border-color:#4cd964' : ''}">${ci.claimed.includes(n) ? '✅' : '🎁'} ${n} days: ${g.coins ? '🪙' + g.coins + ' ' : ''}${g.cells ? '🧪' + g.cells + ' ' : ''}${g.berries ? '🫐' + g.berries : ''}</span>`).join('')}</div>`;
+  const cl = W.clearance(st);
+  h += `<div class="sec" style="margin-top:14px">Clearance Level ${cl} <small class="muted">+${cl * 2}% squad power · beat Wardens to raise it</small></div>
+    ${W.CL_PERKS.map(([n, t]) => `<div class="badge${cl >= n ? '' : ' no'}"><span class="ic">🛡</span><div class="grow"><b>Clearance ${n}</b><div class="small muted">${esc(t)}</div></div>${cl >= n ? '✅' : ''}</div>`).join('')}`;
+  return h;
+}
+function vRecon() {
+  const slots = W.sweepSlots(st), sw = st.sweeps || [], away = new Set(sw.flatMap(x => x.keys));
+  let h = `<p class="muted small">Send up to 3 creatures that aren't in your squad on a mission to a world you've opened. They come back with coins, cells, berries, XP and sometimes a new catch, even while Uquna is closed.</p>
+    <div class="sec">Out now (${sw.length}/${slots})</div>`;
+  h += sw.length ? sw.map(x => `<div class="sweep"><div style="display:flex;justify-content:space-between;align-items:center"><b>🔭 ${esc(DATA.worlds[x.world])}</b><span class="small muted">back in ${dur(Math.max(0, x.end - Date.now()))}</span></div>
+    <div class="imgs">${x.keys.map(k => { const c = W.byKey(k); return c ? `<img src="${img(c)}" alt="" title="${esc(c.n)}">` : ''; }).join('')}</div>
+    <div class="bar"><i style="width:${Math.round(Math.min(1, (Date.now() - x.start) / (x.end - x.start)) * 100)}%"></i></div></div>`).join('') : '<p class="small muted">Nobody is out.</p>';
+  if (sw.length >= slots) return h + `<p class="small muted">All ${slots} slot${slots > 1 ? 's are' : ' is'} busy. Higher Clearance gives more slots.</p>`;
+  if (recon.world == null || recon.world > st.maxWorld) recon.world = st.maxWorld;
+  recon.keys = recon.keys.filter(k => st.dex[k] && !st.team.includes(k) && !away.has(k));
+  const bench = Object.keys(st.dex).filter(k => !st.team.includes(k) && !away.has(k)).map(W.byKey).filter(Boolean).sort((a, b) => W.memberPow(st, b.k) - W.memberPow(st, a.k));
+  const pv = recon.keys.length ? W.sweepPreview(st, recon.keys, recon.world, recon.h) : null;
+  h += `<div class="sec" style="margin-top:12px">New sweep</div><div class="small muted">Where</div><div class="pickrow">${DATA.worlds.slice(0, st.maxWorld + 1).map((n, i) => `<button type="button" data-rworld="${i}" aria-pressed="${recon.world === i}">${esc(n)}</button>`).join('')}</div>
+    <div class="small muted">How long</div><div class="pickrow">${W.SWEEP_HOURS.map(x => `<button type="button" data-rh="${x}" aria-pressed="${recon.h === x}">${x}h</button>`).join('')}</div>
+    <div class="small muted">Who (${recon.keys.length}/3, not in your squad)</div>
+    ${bench.length ? `<div class="dex" style="margin:6px 0 10px">${bench.map(c => { const m = st.dex[c.k], on = recon.keys.includes(c.k); return `<button class="mon${on ? ' team' : ''}" type="button" data-rkey="${c.k}"><span class="ty">${tIcon(c.t)}</span><span class="st">${starStr(m.n)}</span><img src="${img(c)}" alt="" loading="lazy" class="${look(m)}"><b>${esc(c.n)}</b><small>Lv ${m.lvl} · ${Math.round(W.memberPow(st, c.k))}</small></button>`; }).join('')}</div>` : '<p class="small muted">Everyone you have is in the squad. Catch more creatures first.</p>'}
+    ${pv ? `<p class="small">Expected: about 🪙 ${pv.coins}, some cells and berries, XP for each of them, and a ${Math.round(Math.min(1, 0.14 * pv.eff * recon.h) * 100)}% chance to bring a creature back. Strength vs this world: ${Math.round(pv.eff * 100)}%.</p>` : ''}
+    <button class="btn block" type="button" data-act="sendrecon" ${recon.keys.length ? '' : 'disabled'}>Send them out</button>`;
+  return h;
+}
+function vFest() {
+  const f = festNow(); if (!f) return '<p class="muted">No festival right now.</p>';
+  W.festState(st, f); const fs = st.fest, today = new Date(), dec = today.getMonth() === 11, day = today.getDate();
+  let h = `<div class="evt" style="border-color:#9fe8ff"><span class="i">${f.i}</span><div><b>${esc(f.n)} ${f.year}</b><span class="small">${esc(f.d)}</span></div></div>
+    <div class="stats4"><div><b class="num">${fs.shards}</b><small>frost shards</small></div><div><b class="num">${fs.doors.length}/25</b><small>doors opened</small></div>
+    <div><b class="num">${Object.values(st.dex).filter(m => m.frost).length}</b><small>Frostbitten</small></div><div><b class="num">${fs.buff > Date.now() ? dur(fs.buff - Date.now()) : '–'}</b><small>cold snap</small></div></div>`;
+  h += `<div class="sec">Advent doors <small class="muted">${dec && day <= 25 ? 'today\'s and any you missed can be opened' : 'the doors are done for this year'}</small></div><div class="doors">${Array.from({ length: 25 }, (_, i) => { const n = i + 1, open = fs.doors.includes(n), can = dec && n <= day;
+    const r = W.DOOR(n); return `<button type="button" data-door="${n}" class="${open ? 'open' : ''}${dec && n === day ? ' today' : ''}" ${open || !can ? 'disabled' : ''} title="${open ? 'Opened' : 'Door ' + n}">${open ? `${r.shards ? '❄' + r.shards : ''}${r.cells ? ' 🧪' + r.cells : ''}` : n}</button>`; }).join('')}</div>`;
+  h += `<div class="sec">Shard exchange</div>${W.SHARD_SHOP.filter(x => x.id !== 'frost').map(x => `<div class="shopi"><span style="font-size:22px">❄️</span><div class="grow"><b>${esc(x.n)}</b>${x.id === 'title' && fs.title ? '<div class="small" style="color:#9fe8ff">You have it.</div>' : ''}</div><button class="btn" type="button" data-shard="${x.id}" ${fs.shards < x.cost || (x.id === 'title' && fs.title) ? 'disabled' : ''}>❄ ${x.cost}</button></div>`).join('')}
+    <p class="small muted">Frostbite a creature you own from its card in the Collection (40 shards). Wins drop shards (about 1 in 16) and about 1 in 30 catches is Frostbitten.</p>`;
+  return h;
+}
+function vRinger() {
+  const R = st.ring || { best: 0, dailyBest: 0, dailyDay: '', runs: 0, marks: [] }, run = R.run, today = W.ymd(Date.now()), dailyFree = R.dailyDay !== today;
+  let h = `<p class="muted small">Deep under the facility, the Experimental Ringer throws one creature at floor after floor of opponents. It fights at fixed strength (bond stars and Ascension help a bit), HP carries over, and after every win you pick 1 of 3 boons. Every 5th floor is a boss.</p>
+    <div class="stats4"><div><b class="num">${R.best || 0}</b><small>best floor</small></div><div><b class="num">${R.dailyDay === today ? R.dailyBest || 0 : '–'}</b><small>daily today</small></div>
+    <div><b class="num">${R.runs || 0}</b><small>climbs</small></div><div><b class="num">${(R.marks || []).length}/3</b><small>milestones</small></div></div>`;
+  if (run && !run.over) {
+    const c = W.byKey(run.k), e = W.ringEnemy(run), m = st.dex[run.k], pct = Math.round(run.hp / run.max * 100);
+    h += `<div class="ringv"><div class="side"><img src="${img(c)}" alt="" class="${look(m)}"><b>${esc(c.n)}</b><div class="small muted">${tIcon(c.t)} · ATK ${Math.round(run.atk)} · DEF ${Math.round(run.def)} · SPD ${run.spd}</div>
+      <div class="bar hp${pct < 30 ? ' low' : ''}" style="margin-top:6px"><i style="width:${pct}%"></i></div><small class="muted num">${run.hp}/${run.max}</small></div>
+      <div class="vs">Floor ${run.floor}${run.daily ? '<br><small>daily</small>' : ''}</div>
+      <div class="side${e.boss ? ' boss' : ''}">${run.offer ? '<div style="height:84px;display:grid;place-items:center;font-size:40px">✅</div><b>Cleared</b>' : `<img src="${img(e.c)}" alt="" style="transform:scaleX(-1)"><b>${e.boss ? '🛡 ' : ''}${esc(e.c.n)}</b><div class="small muted">${tIcon(e.c.t)} ${e.c.t} · Lv ${e.lvl} · HP ${e.hp}${e.boss ? ' · BOSS' : ''}</div>`}</div></div>`;
+    if (run.last) h += `<div class="blog">${run.last.lines.map(esc).join('<br>')}</div>`;
+    if (run.offer) h += `<div class="sec">Pick a boon</div><div class="boons">${run.offer.map(id => { const b = W.BOONS.find(x => x.id === id); return `<button type="button" data-boon="${id}"><b>${esc(b.n)}</b><small>${esc(b.d)}</small></button>`; }).join('')}</div>`;
+    else h += `<button class="btn block" type="button" data-act="ringfight">⚔️ Fight floor ${run.floor}</button>`;
+    h += `<p class="small muted">Boons: ${run.boons.length ? run.boons.map(id => W.BOONS.find(x => x.id === id).n).join(', ') : 'none yet'}</p><button class="btn" type="button" data-act="ringquit" style="opacity:.7">Stop and take rewards</button>`;
+    return h;
+  }
+  if (run && run.over) {
+    const c = W.byKey(run.k), rw = run.reward || { coins: 0, cells: 0, marks: [] };
+    h += `<div class="best"><img src="${img(c)}" alt=""><div><div class="small muted">Climb over${run.daily ? ' (daily)' : ''}</div><b style="font-size:18px">${esc(c.n)} cleared ${run.floor - 1} floor${run.floor === 2 ? '' : 's'}</b>
+      <div class="small">+${rw.coins} coins · +${rw.cells} cells${rw.marks.length ? ' · milestone: ' + rw.marks.join(', ') : ''}</div></div></div>${run.last ? `<div class="blog">${run.last.lines.map(esc).join('<br>')}</div>` : ''}
+      <button class="btn block" type="button" data-act="ringdone" style="margin-bottom:14px">New climb</button>`;
+    return h;
+  }
+  const list = Object.keys(st.dex).map(W.byKey).filter(Boolean).sort((a, b) => W.memberPow(st, b.k) - W.memberPow(st, a.k));
+  if (!ringPickKey || !st.dex[ringPickKey]) ringPickKey = list[0] && list[0].k;
+  h += `<div class="sec">Pick your champion</div>${list.length ? `<div class="dex" style="margin-bottom:10px">${list.slice(0, 40).map(c => { const m = st.dex[c.k]; return `<button class="mon${ringPickKey === c.k ? ' team' : ''}" type="button" data-ringk="${c.k}"><span class="ty">${tIcon(c.t)}</span><span class="st">${starStr(m.n)}</span>${m.asc ? `<span class="as">✨${m.asc}</span>` : ''}<img src="${img(c)}" alt="" loading="lazy" class="${look(m)}"><b>${esc(c.n)}</b><small>HP ${c.s[0]} · ATK ${c.s[1]}</small></button>`; }).join('')}</div>` : '<p class="muted">Catch something first.</p>'}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" type="button" data-act="ringstart" ${ringPickKey ? '' : 'disabled'}>🧪 Start a climb</button>
+    <button class="btn" type="button" data-act="ringdaily" ${ringPickKey && dailyFree ? '' : 'disabled'}>📅 Daily run ${dailyFree ? '(×2 rewards)' : '(done today)'}</button></div>
+    <p class="small muted">The daily run has the same opponents and boons for everyone today; you get one try. Milestones: ${W.RING_MARKS.map(([f, g]) => `${(R.marks || []).includes(f) ? '✅' : '⬜'} floor ${f}`).join(' · ')}.</p>`;
+  return h;
+}
+function vShop() {
+  const item = (icon, name, desc, price, act, dis) => `<div class="shopi"><span style="font-size:24px">${icon}</span><div class="grow"><b>${name}</b><div class="small muted">${desc}</div></div><button class="btn" type="button" data-buy="${act}" ${dis || st.coins < price ? 'disabled' : ''}>🪙 ${price.toLocaleString()}</button></div>`;
+  let h = item('🧪', 'Containment cell', `You have ${st.cells}. One cell = one catch try.`, W.CELL_PRICE, 'cell');
+  h += item('🫐', 'Berry', `You have ${st.berries}. Heals in fights, saves a rest after a loss.${resting() ? ' Wakes Uquna up now.' : ''}`, W.BERRY_PRICE, 'berry');
+  const ic = { lure: '🌸', cell: '🔒', scan: '📡' };
+  for (const k in W.UPS) { const u = W.UPS[k], lv = (st.up && st.up[k]) || 0; h += item(ic[k], `${u.n} (lv ${lv}/${u.max})`, u.d, W.upCost(st, k), 'up:' + k, lv >= u.max); }
+  const tg = (k, l) => `<label class="opt"><input type="checkbox" data-opt="${k}" ${st[k] ? 'checked' : ''}> ${l}</label>`;
+  h += `<div class="sec" style="margin-top:14px">While you're away</div>${tg('autoBuy', 'Buy cells and berries by itself')}${tg('autoWorld', 'Move to a new world as soon as it opens')}${tg('catchDupes', 'Also catch duplicates now and then (for bond stars)')}`;
+  h += `<div class="sec" style="margin-top:14px">Alerts on this device</div><label class="opt"><input type="checkbox" data-alerts ${K.get('wilds.alerts', false) && typeof Notification !== 'undefined' && Notification.permission === 'granted' ? 'checked' : ''}> Notify me about Rare, Legendary, Breach and Frostbitten catches and Wardens while Uquna is open in the background</label>
+    <p class="small muted">The app icon also shows a count of new big catches, where your phone or computer supports it. Notifications while Uquna is fully closed would need a server.</p>`;
+  h += `<button class="btn block" type="button" data-act="reset" style="margin-top:18px;opacity:.7">Start over</button>`;
+  return h;
+}
+const vLog = () => `<p class="muted small">Since ${new Date(st.born).toLocaleDateString()}: ${st.total.fights} fights, ${st.total.wins} won, ${st.total.caught} caught, ${st.total.breach || 0} Breach, ${st.total.steps} minutes roamed.</p><ul class="logl">${st.log.map(logLi).join('')}</ul>`;
+
+function render() {
+  hud();
+  const ready = st.daily ? st.daily.tasks.filter(x => x.have >= x.need && !x.claimed).length : 0;
+  const T = [['hunt', '🌿 Hunt'], ['squad', '🐾 Squad'], ['recon', `🔭 Recon${(st.sweeps || []).length ? ' ' + st.sweeps.length : ''}`], ['reports', `📋 Reports${ready ? ' (' + ready + ')' : ''}`], ...(festNow() ? [['fest', `${festNow().i} ${festNow().n}`]] : []), ['ring', '🧪 Ringer'], ['dex', '📖 Collection'], ['reg', '🏅 Registry'], ['shop', '🛒 Shop'], ['log', '📜 Log']];
+  K.$('#tabs').innerHTML = T.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
+  if (tab === 'fest' && !festNow()) tab = 'hunt';
+  K.$('#panel').innerHTML = tab === 'ring' ? vRinger() : tab === 'fest' ? vFest() : tab === 'recon' ? vRecon() : tab === 'reports' ? vReports() : tab === 'squad' ? vSquad() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.closest('.sheet')) return; const d = b.dataset;
+  if (d.tab) { tab = d.tab; K.put('wilds.tab', tab); render(); }
+  else if (d.fight) act(d.fight);
+  else if (d.act === 'explore') startFight();
+  else if (d.act === 'warden') startFight(true);
+  else if (d.ringk) { ringPickKey = d.ringk; render(); }
+  else if (d.act === 'ringstart' || d.act === 'ringdaily') { fresh(); if (W.ringStart(st, ringPickKey, d.act === 'ringdaily', Date.now())) save(); render(); }
+  else if (d.act === 'ringfight') { fresh(); const r = W.ringFight(st); save(); render(); if (r) K.toast(r.win ? `Floor ${st.ring.run.floor} cleared!` : 'Knocked out.'); }
+  else if (d.boon) { fresh(); if (W.ringPick(st, d.boon)) save(); render(); }
+  else if (d.act === 'ringquit') { if (confirm('Stop this climb and take the rewards so far?')) { fresh(); W.ringQuit(st); save(); render(); } }
+  else if (d.act === 'ringdone') { fresh(); st.ring.run = null; save(); render(); }
+  else if (d.door) { fresh(); const r = W.openDoor(st, +d.door, Date.now()); if (r) { save(); K.toast(`Door ${d.door}: ${r.shards ? '+' + r.shards + ' shards ' : ''}${r.cells ? '+' + r.cells + ' cells ' : ''}${r.berries ? '+' + r.berries + ' berries ' : ''}${r.coins ? '+' + r.coins + ' coins' : ''}`); } render(); }
+  else if (d.shard) { fresh(); if (W.shardBuy(st, d.shard, Date.now())) { save(); K.toast('Traded!'); } render(); }
+  else if (d.focus) { fresh(); st.focus = d.focus; save(); render(); K.toast(W.FOCUS[d.focus].n + ': ' + W.FOCUS[d.focus].d); }
+  else if (d.claim != null) { fresh(); const rw = W.claimTask(st, +d.claim); if (rw) { save(); K.toast(`+${rw.coins} coins, +${rw.cells} cells${rw.bonus ? '. Case closed bonus: +100 coins, +2 berries!' : ''}`); } render(); }
+  else if (d.reroll != null) { fresh(); if (W.rerollTask(st, +d.reroll)) save(); render(); }
+  else if (d.rworld != null) { recon.world = +d.rworld; render(); }
+  else if (d.rh) { recon.h = +d.rh; render(); }
+  else if (d.rkey) { const k = d.rkey; recon.keys = recon.keys.includes(k) ? recon.keys.filter(x => x !== k) : recon.keys.length < 3 ? recon.keys.concat(k) : recon.keys; render(); }
+  else if (d.act === 'sendrecon') { fresh(); const sw = W.startSweep(st, recon.keys, recon.world, recon.h, Date.now()); if (sw) { save(); K.toast(`Sent to ${DATA.worlds[sw.world]} for ${sw.h}h`); recon.keys = []; } render(); }
+  else if (d.act === 'done') endFight();
+  else if (d.world != null) { fresh(); st.world = +d.world; save(); applyLook(); clearWild(); render(); }
+  else if (d.dexf) { dexFilter = d.dexf; render(); }
+  else if (d.pick != null) pickSheet(+d.pick);
+  else if (d.mon) monSheet(d.mon);
+  else if (d.act === 'autopick') { fresh(); const types = DATA.roster.filter(c => c.w === st.world).map(c => c.t);
+    const score = k => { const c = W.byKey(k); return types.reduce((a, t) => a + W.memberPow(st, k) * W.typeMult(c.t, t), 0); };
+    const away = new Set((st.sweeps || []).flatMap(x => x.keys));
+    st.team = Object.keys(st.dex).filter(k => !away.has(k)).sort((a, b) => score(b) - score(a)).slice(0, W.SQUAD); save(); buildSquad(); render(); K.toast('Best squad picked for ' + DATA.worlds[st.world]); }
+  else if (d.buy) { fresh();
+    if (d.buy === 'cell' && st.coins >= W.CELL_PRICE) { st.coins -= W.CELL_PRICE; st.cells++; }
+    else if (d.buy === 'berry' && st.coins >= W.BERRY_PRICE) { st.coins -= W.BERRY_PRICE; if (resting()) { st.rest = 0; K.toast('Uquna is back on its feet.'); buildSquad(); } else st.berries++; }
+    else if (d.buy.startsWith('up:')) { const k = d.buy.slice(3), c = W.upCost(st, k); if (st.coins >= c) { st.coins -= c; st.up = st.up || {}; st.up[k] = (st.up[k] || 0) + 1; } }
+    save(); render(); }
+  else if (d.act === 'reset') { if (confirm('Start over? Your level and collection are wiped.')) { W.reset(); ({ st, rep } = W.run()); fight = null; applyLook(); buildSquad(); render(); } }
+});
+document.addEventListener('change', async e => {
+  if (e.target.matches('[data-alerts]')) { const want = e.target.checked; let ok = false; if (want && typeof Notification !== 'undefined') ok = (await Notification.requestPermission()) === 'granted';
+    K.put('wilds.alerts', ok); e.target.checked = ok; if (want && !ok) K.toast('Notifications are blocked for this site.'); else if (ok) K.toast('Alerts on'); return; }
+});
+document.addEventListener('change', e => { const k = e.target.dataset.opt; if (!k) return; fresh(); st[k] = e.target.checked; save(); });
+
+/* keep roaming live while the page is open; also picks up changes synced from another device */
+let lastLog = st.log[0] && st.log[0].t, unseen = 0;
+function tick() {
+  if (fight) return; const r = W.run(); st = r.st;
+  const fresh = st.log.filter(l => l.t > (lastLog || 0)); lastLog = st.log[0] && st.log[0].t;
+  const hit = fresh.find(l => l.k === 'breach') || fresh.find(l => l.k === 'catch'); if (hit) banner(hit.m.replace(/\s*\(.*$/, ''), hit.k === 'breach');
+  const big = fresh.filter(l => l.k === 'breach' || /Rare|Legendary|Warden/.test(l.m));
+  if (big.length && document.hidden) { unseen += big.length; try { navigator.setAppBadge && navigator.setAppBadge(unseen); } catch (e) {}
+    if (K.get('wilds.alerts', false) && typeof Notification !== 'undefined' && Notification.permission === 'granted') try { new Notification('Wilds', { body: big.map(l => l.m).join('\n'), icon: 'sprites/uquna.webp', tag: 'wilds' }); } catch (e) {} }
+  if (r.rep.steps || tab === 'recon') { const teamSig = st.team.join(); if (teamSig !== tick.sig || resting() !== tick.rest) { tick.sig = teamSig; tick.rest = resting(); buildSquad(); } render(); }
+}
+setInterval(tick, 15000);
+window.addEventListener('storage', ev => { if (ev.key === W.KEY && !fight) { st = W.run().st; applyLook(); buildSquad(); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { unseen = 0; try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {} const r = W.run(); st = r.st; const ci = W.checkIn(st, Date.now()); if (ci) { W.save(st); K.toast(`Checked in today: +${ci.coins} coins`); } if (r.rep.steps >= 10) { rep = r.rep; awayReport(); } buildSquad(); render(); } });
+applyLook(); buildSquad(); render(); awayReport(); loop();
+if (ciReward) setTimeout(() => K.toast(`Checked in today: +${ciReward.coins} coins, +${ciReward.cells} cell${ciReward.goals.length ? '. Calendar reward unlocked!' : ''}`), rep.isNew ? 3000 : 400);
+</script>
+</body>
+</html>
