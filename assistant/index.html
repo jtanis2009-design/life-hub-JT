@@ -116,7 +116,7 @@ const IN_CATS = ['Job', 'Pocket money', 'Gift', 'Sold something', 'Refund', 'Tik
 const S = (d, extra = {}) => Object.assign({ type: 'STRING', description: d }, extra);
 const N = d => ({ type: 'NUMBER', description: d }), Bo = d => ({ type: 'BOOLEAN', description: d });
 const obj = (props, req = []) => ({ type: 'OBJECT', properties: props, required: req });
-const APPS_URL = { today: '', travel: 'travel/', workout: 'workout/', todo: 'todo/', school: 'school/', calendar: 'calendar/', money: 'money/', habits: 'habits/', sleep: 'sleep/', alarms: 'alarm/', shopping: 'shopping/', notes: 'notes/', countdowns: 'countdowns/', music: 'music/', work: 'work/', chess: 'chess/', focus: 'focus/', news: 'news/', review: 'review/', overwatch: 'overwatch/', anime: 'anime/', deals: 'deals/', coach: 'adviser/', clothes: 'clothes/' };
+const APPS_URL = { today: '', travel: 'travel/', workout: 'workout/', todo: 'todo/', school: 'school/', calendar: 'calendar/', money: 'money/', habits: 'habits/', sleep: 'sleep/', alarms: 'alarm/', shopping: 'shopping/', notes: 'notes/', countdowns: 'countdowns/', music: 'music/', work: 'work/', chess: 'chess/', focus: 'focus/', news: 'news/', review: 'review/', overwatch: 'overwatch/', anime: 'anime/', deals: 'deals/', garmin: 'garmin/', coach: 'adviser/', clothes: 'clothes/' };
 const TOOLS = [
   { name: 'get_day', description: 'Everything on one day: lessons, events, birthdays, homework and tests, to-dos, workout, countdowns, holidays. Also overdue to-dos when the day is today.', parameters: obj({ date: S('YYYY-MM-DD') }, ['date']) },
   { name: 'get_week', description: 'A short overview of the next 7 days starting at a date (default today).', parameters: obj({ from: S('YYYY-MM-DD, optional') }) },

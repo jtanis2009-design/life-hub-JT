@@ -928,6 +928,7 @@ const ICON = {
   monster: '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>',
   wilds: '<path d="M4 20c1-5 2-9 3-12M9 20c0-5 1-10 3-15M14 20c0-4 1-8 3-11M19 20c0-3 .5-5 1.5-7"/>',
   anime: '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>',
+  garmin: '<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6l1-3h4l1 3M9 18l1 3h4l1-3M12 10v2.5l1.5 1"/>',
   deals: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
   coach: '<path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"/><path d="M3 21h19"/>',
   shave: '<path d="M7 3h10v5H7z"/><path d="M12 8v13M9 21h6"/><path d="M7 5.5h10"/>',
@@ -949,6 +950,7 @@ const APPS = [
   { id: 'shopping', name: 'Shopping', sub: 'Groceries & wishlist', c: '#ff9478', href: 'shopping/' },
   { id: 'money', name: 'Money', sub: 'Budget & savings', c: '#ff8a80', href: 'money/' },
   { id: 'notes', name: 'Notes', sub: 'Notes & journal', c: '#e0656f', href: 'notes/' },
+  { id: 'garmin', name: 'Garmin', sub: 'Your watch: steps, sleep, heart rate', c: '#ff4d6d', href: 'garmin/' },
   { id: 'deals', name: 'Deals', sub: 'Best prices, new & second-hand', c: '#ff5c3d', href: 'deals/' },
   { id: 'coach', name: 'Money Coach', sub: 'Tips & ask AI', c: '#f06a6a', href: 'adviser/' },
   { id: 'alarm', name: 'Alarms', sub: 'Night mode & school', c: '#d6304a', href: 'alarm/' },
@@ -966,7 +968,7 @@ const APPS = [
   { id: 'wilds', name: 'Wilds', sub: 'Uquna roams 24/7', c: '#7fd6ff', href: 'wilds/' },
 ];
 const APP_GROUPS = [['Daily', ['ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-  ['Health', ['workout', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['wilds', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
+  ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['wilds', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'countdown']]];
 function drawApps() {
   const q = ($('#appSearch') && $('#appSearch').value || '').trim().toLowerCase(), hidden = get('hub.apps.hidden', []) || [], use = get('hub.appuse', {}) || {};
   const tile = (a, hid) => `<a class="app${hid ? ' hid' : ''}" href="${a.href}" data-app="${a.id}" style="--c:${a.c}" title="${a.sub}">

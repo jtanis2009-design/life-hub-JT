@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Garmin · Uquna</title>
+<meta name="theme-color" content="#0b0607">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .ring { width: 150px; height: 150px; margin: 4px auto 6px; position: relative; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .in { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .ring .in b { font-size: 38px; font-weight: 800; color: var(--ct); display: block; line-height: 1; }
+  .ring .in span { font-size: 12px; color: var(--muted); }
+  .g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .mini { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; }
+  .mini .v { font-size: 19px; font-weight: 800; } .mini .l { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 90px; margin: 10px 0 4px; }
+  .chart div { flex: 1; background: var(--c); border-radius: 4px 4px 0 0; min-height: 2px; opacity: .85; }
+  .chart div.goal { opacity: 1; box-shadow: 0 0 8px var(--c); }
+  .axis { display: flex; gap: 3px; font-size: 10px; color: var(--muted); } .axis span { flex: 1; text-align: center; }
+  .tabs { margin: 0 0 12px; }
+  .wo { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .wo:first-child { border-top: 0; } .wo .t { flex: 1; } .wo small { color: var(--muted); }
+</style>
+</head>
+<body style="--c:#ff4d6d">
+<div class="wrap" id="app"></div>
+<script src="../lib/kit.js"></script>
+<script src="../lib/agenda.js"></script>
+<script src="../lib/watch.js"></script>
+<script>
+/* ⌚ Garmin: everything from your watch in one place (data: hub.watch, filled by lib/watch.js through Health Connect) */
+const { esc } = K;
+let tab = 'today', range = 7;
+const f = m => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`;
+const W = () => KW.data();
+const pace = m => { const s = Math.round(m * 60); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function ring(pct, big, small) {
+  const r = 64, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
+  return `<div class="ring"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="11"/><circle cx="75" cy="75" r="${r}" fill="none" stroke="var(--c)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" style="filter:drop-shadow(0 0 6px var(--c))"/></svg><div class="in"><div><b>${big}</b><span>${small}</span></div></div></div>`;
+}
+function bars(vals, labels, goal, fmt) {
+  const mx = Math.max(goal || 0, ...vals, 1);
+  return `<div class="chart">${vals.map(v => `<div class="${goal && v >= goal ? 'goal' : ''}" style="height:${(v / mx * 100).toFixed(1)}%" title="${fmt ? fmt(v) : v}"></div>`).join('')}</div><div class="axis">${labels.map(l => `<span>${l}</span>`).join('')}</div>`;
+}
+function render() {
+  let h = K.header('Garmin', 'watch', `<button class="iconbtn" type="button" data-act="sync" aria-label="Sync now">${K.svg('repeat')}</button>`);
+  if (!KW.can()) { K.$('#app').innerHTML = h + `<div class="card"><p class="small" style="margin:0">The Garmin connection works in the Uquna Android app (Android 14 or newer). On other devices you see the data your phone synced${W() ? ' below' : ', but nothing has synced yet'}.</p></div>` + (W() ? body() : ''); return; }
+  if (!KW.granted()) { K.$('#app').innerHTML = h + `<div class="card"><div class="k">Connect your watch</div><p class="small muted">1. Garmin Connect → Settings → Connected apps → Health Connect: allow everything.<br>2. Tap below and allow Uquna to read it.</p><button class="btn primary block" type="button" data-act="connect">Connect</button></div>`; return; }
+  if (!W()) { K.$('#app').innerHTML = h + `<div class="card"><span class="small muted">Syncing your watch…</span></div>`; return; }
+  K.$('#app').innerHTML = h + body();
+}
+function body() {
+  const D = W(), t = K.ymd(), x = D.days[t] || {}, g = K.stepGoal ? K.stepGoal() : 8000, r = KW.readiness ? KW.readiness() : null;
+  let h = `<div class="seg tabs">${[['today', 'Today'], ['trends', 'Trends'], ['workouts', 'Workouts']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>`;
+  if (tab === 'today') {
+    h += `<div class="card">${ring((x.steps || 0) / g, (x.steps || 0).toLocaleString(), 'of ' + g.toLocaleString() + ' steps')}
+      <p class="small muted" style="text-align:center;margin:0">${x.km ? x.km + ' km · ' : ''}${x.kcal ? x.kcal.toLocaleString() + ' kcal' : ''}</p></div>`;
+    h += `<div class="g3">
+      <div class="mini"><div class="v" style="color:var(--ct)">${r ? r.score : '–'}</div><div class="l">${r ? esc(r.label) : 'readiness'}</div></div>
+      <div class="mini"><div class="v">${x.sleep ? f(x.sleep.mins) : '–'}</div><div class="l">sleep</div></div>
+      <div class="mini"><div class="v">${x.rhr || '–'}</div><div class="l">resting bpm</div></div></div>`;
+    if (x.sleep) h += `<div class="card"><div class="k">Last night</div><p class="small" style="margin:6px 0 0">${x.sleep.bed.slice(11)} – ${x.sleep.wake.slice(11)} · deep ${f(x.sleep.deep)} · REM ${f(x.sleep.rem)} · light ${f(x.sleep.light)}${x.sleep.awake ? ' · awake ' + f(x.sleep.awake) : ''}</p>${r && r.why.length ? `<p class="small muted" style="margin:6px 0 0">${esc(r.why.join(', '))}</p>` : ''}</div>`;
+    if (x.hrv) h += `<div class="card"><div class="k">HRV</div><div class="big num">${x.hrv} <span class="small muted">ms</span></div></div>`;
+  }
+  if (tab === 'trends') {
+    h += `<div class="seg" style="margin-bottom:12px">${[[7, '7 days'], [30, '30 days']].map(([n, l]) => `<button type="button" data-range="${n}" aria-pressed="${range === n}">${l}</button>`).join('')}</div>`;
+    const ds = [...Array(range)].map((_, i) => K.addDays(t, i - range + 1)), lab = ds.map((d, i) => range === 7 ? K.DAYS_SHORT[K.fromYmd(d).getDay()] : (i % 5 === 0 ? K.fromYmd(d).getDate() : ''));
+    const v = k => ds.map(d => +((D.days[d] || {})[k]) || 0), sl = ds.map(d => ((D.days[d] || {}).sleep || {}).mins || 0);
+    const avg = a => { const n = a.filter(Boolean); return n.length ? Math.round(n.reduce((p, q) => p + q, 0) / n.length) : 0; };
+    h += `<div class="card"><div class="k">👟 Steps · average ${avg(v('steps')).toLocaleString()}</div>${bars(v('steps'), lab, g)}</div>`;
+    h += `<div class="card"><div class="k">😴 Sleep · average ${avg(sl) ? f(avg(sl)) : '–'}</div>${bars(sl, lab, K.sleepCfg().goal * 60, f)}</div>`;
+    h += `<div class="card"><div class="k">❤️ Resting heart rate · average ${avg(v('rhr')) || '–'}</div>${bars(v('rhr').map(n => n ? n - 30 : 0), lab)}<p class="small muted" style="margin:4px 0 0">Lower is usually better. A sudden rise can mean stress, bad sleep or getting sick.</p></div>`;
+    h += `<div class="card"><div class="k">📏 Distance · ${v('km').reduce((a, b) => a + b, 0).toFixed(1)} km total</div>${bars(v('km'), lab)}</div>`;
+  }
+  if (tab === 'workouts') {
+    const wo = D.workouts || [];
+    h += wo.length ? `<div class="card">${wo.slice(0, 40).map(w => `<div class="wo"><div class="t"><b>${esc(w.name)}</b><br><small>${esc(K.fmtDay(w.date))} ${w.start} · ${w.min} min${w.km ? ' · ' + w.km + ' km' : ''}${w.km && w.min ? ' · ' + pace(w.min / w.km) + ' /km' : ''}${w.kcal ? ' · ' + w.kcal + ' kcal' : ''}${w.hrAvg ? '<br>❤️ avg ' + w.hrAvg + ' · max ' + w.hrMax + ' bpm' : ''}</small></div></div>`).join('')}</div>
+      <p class="small muted">Add runs and walks to your training log from the ⌚ card in Workout.</p>` : `<div class="empty"><b>No watch workouts yet</b>Start an activity on your watch and it shows up here after Garmin Connect syncs.</div>`;
+  }
+  h += `<p class="small muted" style="margin-top:14px">Last sync ${K.fmtDay(K.ymd(new Date(D.at)))} ${K.hm(new Date(D.at))} · from Garmin Connect through Health Connect.${KW.can() ? ' <button type="button" data-act="perm" style="color:var(--ct)">Permissions</button>' : ''}</p>`;
+  return h;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); }
+  else if (b.dataset.range) { range = +b.dataset.range; render(); }
+  else if (b.dataset.act === 'connect') { KW.connect(); setTimeout(() => KW.sync().then(render), 4000); }
+  else if (b.dataset.act === 'perm') KW.settings();
+  else if (b.dataset.act === 'sync') { K.toast('Syncing your watch…'); KW.sync(30).then(x => { render(); K.toast(x ? 'Synced' : 'Nothing new'); }); }
+});
+render(); try { KW.auto(render); } catch (e) {}
+</script>
+</body>
+</html>
