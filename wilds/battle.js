@@ -1,0 +1,361 @@
+/* Wilds v6 · Field Trainer: turn-based battles with real moves, plus everything around them.
+   - Moves: every creature's 3 skills from its containment file (lore.js), read into power, hits and effects,
+     plus a basic Strike. Choose a move, switch creatures, use the bag, try a cell.
+   - Status effects: Marked (+15% damage taken), Bleeding (8% HP a turn), Stunned (skips a turn), Weakened (−25% ATK),
+     Guarded (−30% damage taken), Enraged (+ATK).
+   - Temperaments: every creature has one (+10% to one stat, −10% to another).
+   - Held items: give one item to a creature.
+   - Eggs: found in battles, hatch with your real steps (phone or Garmin).
+   - Rival: Agent Vex challenges you once a day with a team that grows with you.
+   - The Directorate: 5 trainers in a row once you have Clearance 6; beat them all to become Director.
+   - Trade codes: send a copy of a creature to a friend as a link/code.
+   - Time of day and real weather change which creatures come out of the grass.
+   Needs lib/wilds.js (window.Wilds) and kit.js (K). Saved inside hub.wilds. */
+(function () {
+  if (window.WB) return;
+  const W = window.Wilds, D = W.data, now = () => Date.now();
+  const pick = (a, r) => a[Math.floor((r || Math.random)() * a.length)];
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+
+  /* ---------- temperaments ---------- */
+  const TEMPS = {
+    fierce: { n: 'Fierce', up: 'atk', down: 'def' }, sturdy: { n: 'Sturdy', up: 'def', down: 'spd' }, swift: { n: 'Swift', up: 'spd', down: 'def' },
+    calm: { n: 'Calm', up: 'hp', down: 'atk' }, reckless: { n: 'Reckless', up: 'atk', down: 'hp' }, wary: { n: 'Wary', up: 'def', down: 'atk' },
+    restless: { n: 'Restless', up: 'spd', down: 'hp' }, steady: { n: 'Steady', up: 'hp', down: 'spd' }, bold: { n: 'Bold', up: 'atk', down: 'spd' }, even: { n: 'Even', up: '', down: '' } };
+  const STAT_N = { hp: 'HP', atk: 'ATK', def: 'DEF', spd: 'SPD' };
+  const TEMP_KEYS = Object.keys(TEMPS);
+  /* every creature you own has one; the ones from before v6 get theirs from your save's seed, so it never changes */
+  function tempOf(st, k) { const m = st.dex[k]; if (!m) return 'even'; if (!m.tm) m.tm = TEMP_KEYS[hash(st.seed + ':tm:' + k) % TEMP_KEYS.length]; return m.tm; }
+  const tempText = t => { const x = TEMPS[t] || TEMPS.even; return x.up ? `${x.n}: +10% ${STAT_N[x.up]}, −10% ${STAT_N[x.down]}` : `${x.n}: no stat changes`; };
+
+  /* ---------- held items ---------- */
+  const ITEMS = {
+    charm: { n: 'Power Charm', i: '🔶', d: '+15% damage', price: 450 },
+    band: { n: 'Quick Band', i: '🟦', d: '+25% speed, so it usually goes first', price: 350 },
+    patch: { n: 'Med Patch', i: '🩹', d: 'Heals 6% HP every turn', price: 400 },
+    shell: { n: 'Hard Shell', i: '🐚', d: '−15% damage taken', price: 450 },
+    fang: { n: 'Sharp Fang', i: '🦷', d: '12% chance to stun with a hit', price: 500 },
+    strap: { n: 'Focus Strap', i: '🎗️', d: 'Survives one knockout hit with 1 HP (once a battle)', price: 550 },
+    tag: { n: 'Lucky Tag', i: '🏷️', d: '+30% coins from battles it fights in', price: 300 },
+  };
+  const bag = st => (st.items = st.items || {});
+  function giveItem(st, k, id) {
+    const m = st.dex[k], b = bag(st); if (!m) return false;
+    if (m.item) b[m.item] = (b[m.item] || 0) + 1;                       /* the old item goes back in the bag */
+    if (id) { if (!b[id]) { m.item = ''; return false; } b[id]--; m.item = id; } else m.item = '';
+    return true;
+  }
+  const addItem = (st, id, n) => { const b = bag(st); b[id] = (b[id] || 0) + (n || 1); };
+
+  /* ---------- moves, read from the containment file ---------- */
+  const DOT = /bleed|poison|burn|radiat|corrod|acid|rot|infect|toxic|venom|decay/i;
+  const STUN = /stun|freez|paraly|sleep|daze|frozen|petrif|knock.*down/i;
+  const WEAK = /weaken|lower(s)? (its |their |the )?atk|−\d+% atk|-\d+% atk|reduc\w* (its |their )?atk/i;
+  function parseMove(name, text, type) {
+    const t = String(text || ''), xs = [...t.matchAll(/(\d+(?:\.\d+)?)x/g)].map(m => +m[1]).filter(v => v > 0 && v < 6);
+    const hitsM = t.match(/(\d+)\s*hits?/i), hits = hitsM ? clamp(+hitsM[1], 1, 5) : 1;
+    let pow = xs.length ? xs[0] : 0;
+    const healM = t.match(/heals?\s+(?:\w+\s+){0,3}?(?:for\s+)?(\d+)%/i), drain = /of the damage dealt/i.test(t);
+    const buffDef = /(\+\d+% DEF|halves? damage|shield|barrier|block|DEF for)/i.test(t), buffAtk = t.match(/\+(\d+)% ATK/i);
+    const fx = {};
+    if (/\bMark/i.test(t)) fx.mark = 1;
+    if (DOT.test(t)) fx.dot = 1;
+    if (STUN.test(t)) fx.stun = 1;
+    if (WEAK.test(t)) fx.weak = 1;
+    if (/ignor\w* (?:\w+ )?DEF/i.test(t)) fx.pierce = 1;
+    if (/destroyed outright|executes?|finish(es)? off/i.test(t)) fx.exec = 1;
+    if (healM) { if (drain) fx.drain = +healM[1] / 100; else fx.heal = +healM[1] / 100; }
+    if (buffDef && !pow) fx.guard = 1;
+    if (buffAtk) fx.rage = clamp(+buffAtk[1], 10, 50) / 100;
+    if (!pow && !fx.heal && !fx.guard && !fx.rage && !fx.weak && !fx.stun) pow = 1;   /* an attack without a number */
+    if (!pow && (fx.mark || fx.dot)) pow = 0.5;
+    const status = !pow;
+    return { n: name, d: t, pow, hits, type, fx, status, acc: status ? 100 : pow >= 1.5 ? 88 : 95, pp: status ? 5 : pow >= 1.5 ? 4 : 8 };
+  }
+  let moveCache = {};
+  function movesOf(c) {
+    if (moveCache[c.k]) return moveCache[c.k];
+    const L = window.WILDS_LORE, ch = L && L.chars && L.chars[c.k];
+    const list = ((ch && ch.skills) || []).slice(0, 3).map(s => parseMove(s[0], s[1], c.t));
+    list.push({ n: 'Strike', d: 'A plain hit. 0.9x. Never runs out.', pow: 0.9, hits: 1, type: c.t, fx: {}, status: false, acc: 100, pp: 99, basic: true });
+    return (moveCache[c.k] = list);
+  }
+  const moveLabel = mv => mv.status ? [mv.fx.heal && `heal ${Math.round(mv.fx.heal * 100)}%`, mv.fx.guard && 'guard', mv.fx.rage && `+${Math.round(mv.fx.rage * 100)}% ATK`, mv.fx.weak && 'weaken', mv.fx.stun && 'stun'].filter(Boolean).join(' · ') || 'support'
+    : `${mv.hits > 1 ? mv.hits + '×' : ''}${mv.pow}x` + [mv.fx.heal && ` · heal ${Math.round(mv.fx.heal * 100)}%`, mv.fx.mark && ' · mark', mv.fx.dot && ' · bleed', mv.fx.stun && ' · stun', mv.fx.weak && ' · weaken', mv.fx.pierce && ' · pierce', mv.fx.drain && ' · drain', mv.fx.exec && ' · finisher'].filter(Boolean).join('');
+
+  /* ---------- fighters ---------- */
+  const hero = () => Object.assign({ k: 'uquna', t: W.HERO_TYPE, r: 3, w: 0, img: 'uquna.webp' }, D().hero);
+  function fighter(st, k, lvlOverride, side, extra) {
+    const isHero = k === 'uquna', c = isHero ? hero() : W.byKey(k); if (!c) return null;
+    const m = isHero ? null : st.dex[k], lvl = lvlOverride || (isHero ? st.lvl : m ? m.lvl : 1);
+    const tm = side === 'me' && m ? TEMPS[tempOf(st, k)] : extra && extra.tm ? TEMPS[extra.tm] : TEMPS.even;
+    const mult = s => 1 + (tm.up === s ? 0.1 : 0) - (tm.down === s ? 0.1 : 0);
+    const boost = m ? (1 + 0.06 * W.stars(m.n)) * (m.breach ? 1.1 : 1) * (1 + W.ASC_POW * (m.asc || 0)) : (extra && extra.breach ? 1.2 : 1) * (extra && extra.boss ? 1.15 : 1);
+    const heroB = isHero ? 1.3 : 1, item = side === 'me' && m ? m.item || '' : (extra && extra.item) || '';
+    const hpMax = Math.round((c.s[0] * (0.5 + 0.03 * lvl) + 10) * mult('hp') * (isHero ? 1.15 : 1) * (extra && extra.boss ? 1.3 : 1));
+    return { k, c, n: c.n, t: c.t, lvl, side, hp: hpMax, hpMax, atk: c.s[1] * mult('atk') * boost * heroB, def: c.s[2] * mult('def') * boost, spd: c.s[3] * mult('spd') * (item === 'band' ? 1.25 : 1),
+      moves: movesOf(c).map(mv => Object.assign({}, mv, { left: mv.pp })), fx: { mark: 0, dot: 0, stun: 0, weak: 0, guard: 0, rage: 0, rageV: 0 }, item, strap: item === 'strap', ko: false,
+      breach: !!(m ? m.breach && m.showBr !== false : extra && extra.breach), tm: m ? tempOf(st, k) : (extra && extra.tm) || 'even' };
+  }
+
+  /* ---------- the battle ---------- */
+  /* kind: 'wild' | 'warden' | 'rival' | 'dir'. foes: [{k, lvl, breach, boss, item, tm}] */
+  function start(st, kind, foes, opts) {
+    const keys = ['uquna'].concat(st.team || []).slice(0, 5);
+    const me = keys.map(k => fighter(st, k, null, 'me')).filter(Boolean);
+    const them = foes.map(f => fighter(st, f.k, f.lvl, 'them', f)).filter(Boolean);
+    /* the Directorate: HP carries over, with a 35% patch-up between battles (knocked out ones come back at 25%) */
+    if (opts && opts.carry) opts.carry.forEach((h, i) => { const f = me[i]; if (f && h != null) f.hp = Math.min(f.hpMax, h > 0 ? h + Math.round(f.hpMax * 0.35) : Math.round(f.hpMax * 0.25)); });
+    const b = { kind, me, them, a: me.findIndex(f => !f.ko), e: 0, log: [], over: false, won: false, turn: 0, need: '', opts: opts || {}, used: new Set([0]), coins: 0, xp: 0, drops: [] };
+    if (b.a < 0) b.a = 0;
+    return b;
+  }
+  const A = b => b.me[b.a], E = b => b.them[b.e];
+  const say = (b, m) => { b.log.push(m); if (b.log.length > 600) b.log.splice(0, 100), b.mark = Math.max(0, (b.mark || 0) - 100); };
+  function damage(att, def, mv, b) {
+    const tm = W.typeMult(att.t, def.t), atkS = att.atk * (att.fx.weak ? 0.75 : 1) * (att.fx.rage ? 1 + att.fx.rageV : 1) * (att.item === 'charm' ? 1.15 : 1);
+    const defS = (mv.fx.pierce ? 4 : def.def) + 6;
+    let d = atkS / defS * mv.pow * (10 + 1.2 * att.lvl) * tm * (0.88 + Math.random() * 0.24);
+    if (def.fx.mark) d *= 1.15; if (def.fx.guard) d *= 0.7; if (def.item === 'shell') d *= 0.85;
+    if (mv.fx.exec && def.hp / def.hpMax <= 0.35) d *= 2;
+    return { d: Math.max(1, Math.round(d)), tm };
+  }
+  function hurt(b, f, d) {
+    if (f.strap && d >= f.hp && f.hp > 1) { f.hp = 1; f.strap = false; say(b, `${f.n} held on with its Focus Strap!`); return; }
+    f.hp = Math.max(0, f.hp - d); if (f.hp <= 0) f.ko = true;
+  }
+  /* one move from att to def */
+  function use(b, att, def, mv) {
+    if (att.fx.stun) { att.fx.stun = 0; say(b, `${att.n} is stunned and can't move!`); return; }
+    if (!mv.basic) mv.left = Math.max(0, mv.left - 1);
+    say(b, `${att.side === 'them' ? (b.kind === 'wild' ? 'Wild ' : 'Foe ') : ''}${att.n} used ${mv.n}!`);
+    if (!mv.status && Math.random() * 100 >= mv.acc) { say(b, 'It missed.'); return; }
+    if (!mv.status) {
+      let total = 0, tmShown = 1;
+      for (let i = 0; i < mv.hits && !def.ko; i++) { const r = damage(att, def, mv, b); hurt(b, def, r.d); total += r.d; tmShown = r.tm; }
+      say(b, `${mv.hits > 1 ? mv.hits + ' hits, ' : ''}${total} damage.${tmShown > 1 ? ' Super effective!' : tmShown < 1 ? ' Not very effective.' : ''}`);
+      b.lastHit = { side: def.side, d: total, tm: tmShown };
+      if (mv.fx.heal && !att.ko) { const h = Math.round(att.hpMax * mv.fx.heal); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} healed ${h} HP.`); }
+      if (mv.fx.drain) { const h = Math.round(total * mv.fx.drain); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} drained ${h} HP.`); }
+      if (!def.ko) {
+        if (mv.fx.mark && !def.fx.mark) { def.fx.mark = 3; say(b, `${def.n} is Marked.`); }
+        if (mv.fx.dot && !def.fx.dot && Math.random() < 0.6) { def.fx.dot = 3; say(b, `${def.n} is Bleeding.`); }
+        if ((mv.fx.stun && Math.random() < 0.35) || (att.item === 'fang' && Math.random() < 0.12)) { def.fx.stun = 1; say(b, `${def.n} is Stunned!`); }
+        if (mv.fx.weak && !def.fx.weak) { def.fx.weak = 3; say(b, `${def.n} is Weakened.`); }
+      }
+    } else {
+      if (mv.fx.heal) { const h = Math.round(att.hpMax * mv.fx.heal); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} healed ${h} HP.`); }
+      if (mv.fx.guard) { att.fx.guard = 3; say(b, `${att.n} is Guarded.`); }
+      if (mv.fx.stun && Math.random() < 0.6) { def.fx.stun = 1; say(b, `${def.n} is Stunned!`); }
+      if (mv.fx.weak) { def.fx.weak = 3; say(b, `${def.n} is Weakened.`); }
+    }
+    if (mv.fx.rage) { att.fx.rage = 3; att.fx.rageV = Math.max(att.fx.rageV || 0, mv.fx.rage); say(b, `${att.n} is Enraged (+${Math.round(mv.fx.rage * 100)}% ATK).`); }
+    if (def.ko) say(b, `${def.n} is knocked out!`);
+  }
+  /* the foe picks: heal when low, otherwise the move that hurts most (with some chance) */
+  function aiMove(b, f, target) {
+    const ok = f.moves.filter(m => m.basic || m.left > 0);
+    if (f.hp / f.hpMax < 0.4) { const h = ok.find(m => m.fx.heal || m.fx.drain); if (h && Math.random() < 0.7) return h; }
+    if (!f.fx.rage && Math.random() < 0.15) { const r = ok.find(m => m.status && (m.fx.rage || m.fx.guard)); if (r) return r; }
+    const score = m => m.status ? 0.3 : m.pow * m.hits * W.typeMult(f.t, target.t) * (m.fx.exec && target.hp / target.hpMax <= 0.35 ? 2 : 1) * m.acc / 100;
+    const sorted = ok.slice().sort((x, y) => score(y) - score(x));
+    return Math.random() < 0.75 ? sorted[0] : pick(ok);
+  }
+  function endOfTurn(b) {
+    for (const f of [A(b), E(b)]) {
+      if (!f || f.ko) continue;
+      if (f.fx.dot) { const d = Math.max(1, Math.round(f.hpMax * 0.08)); hurt(b, f, d); say(b, `${f.n} is hurt by Bleeding (${d}).`); if (f.ko) say(b, `${f.n} is knocked out!`); }
+      if (!f.ko && f.item === 'patch' && f.hp < f.hpMax) { f.hp = Math.min(f.hpMax, f.hp + Math.round(f.hpMax * 0.06)); }
+      for (const s of ['mark', 'dot', 'weak', 'guard', 'rage']) if (f.fx[s]) f.fx[s]--;
+    }
+  }
+  /* after any knockout: who comes next */
+  function afterKo(st, b) {
+    if (E(b).ko) {
+      const f = E(b); reward(st, b, f);
+      const next = b.them.findIndex(x => !x.ko);
+      if (next < 0) return finish(st, b, true);
+      b.e = next; say(b, `${b.opts.trainer || 'The foe'} sends out ${E(b).n} (Lv ${E(b).lvl})!`); b.swapIn = 'them';
+    }
+    if (A(b).ko) {
+      if (b.me.every(x => x.ko)) return finish(st, b, false);
+      b.need = 'switch';
+    }
+  }
+  function reward(st, b, f) {
+    const xp = Math.round((6 + f.lvl * 3) * (b.kind === 'wild' ? 1 : 1.6)); b.xp += xp; W.gainXp(st, xp, now());
+    const tag = b.me.some((x, i) => b.used.has(i) && x.item === 'tag');
+    const c = Math.round((2 + f.lvl * 0.6) * (b.kind === 'wild' ? 1 : 2.5) * (tag ? 1.3 : 1)); st.coins += c; b.coins += c;
+  }
+  function finish(st, b, won) {
+    b.over = true; b.won = won; const t = now();
+    if (won) {
+      st.total.fights++; st.total.wins++;
+      if (b.kind === 'wild') {
+        if (Math.random() < 0.04) b.drops.push(dropEgg(st, E(b).c.w));
+        if (Math.random() < 0.05) { const id = pick(Object.keys(ITEMS)); addItem(st, id); b.drops.push(`${ITEMS[id].i} ${ITEMS[id].n}`); }
+      }
+      say(b, `You won! +${b.xp} XP, +${b.coins} coins.${b.drops.length ? ' Found: ' + b.drops.join(', ') + '.' : ''}`);
+    } else {
+      st.total.fights++;
+      if (b.kind === 'wild' || b.kind === 'warden') { st.rest = t + 10 * 60000; say(b, 'Your whole squad is knocked out. Uquna rests for 10 minutes.'); }
+      else say(b, 'Your whole squad is knocked out.');
+    }
+    return b;
+  }
+  /* the player's turn: {move: i} | {switchTo: i} | {item: 'berry'} | {cell: true} | {run: true} */
+  function turn(st, b, act) {
+    if (b.over) return b;
+    b.swapIn = ''; b.lastHit = null; b.caught = false;
+    const me = A(b), foe = E(b);
+    if (b.need === 'switch') {   /* a forced switch after a knockout costs no turn */
+      if (act.switchTo == null || b.me[act.switchTo].ko) return b;
+      b.a = act.switchTo; b.used.add(b.a); b.need = ''; say(b, `Go, ${A(b).n}!`); b.swapIn = 'me'; return b;
+    }
+    if (act.run) { if (b.kind !== 'wild') { say(b, 'You can\'t run from this battle!'); return b; } b.over = true; b.ran = true; say(b, 'Got away safely.'); return b; }
+    let mine = null;
+    if (act.switchTo != null) { if (act.switchTo === b.a || b.me[act.switchTo].ko) return b; b.a = act.switchTo; b.used.add(b.a); say(b, `Come back, ${me.n}! Go, ${A(b).n}!`); b.swapIn = 'me'; }
+    else if (act.item === 'berry') { if (st.berries <= 0) return b; st.berries--; const h = Math.round(me.hpMax * 0.5); me.hp = Math.min(me.hpMax, me.hp + h); for (const s of ['dot', 'weak', 'stun']) me.fx[s] = 0; say(b, `${me.n} ate a berry: +${h} HP and cured.`); }
+    else if (act.cell) {
+      if (b.kind !== 'wild') { say(b, 'You can only catch wild creatures.'); return b; }
+      if (st.cells <= 0) return b; st.cells--;
+      const w = { c: foe.c, lvl: foe.lvl, breach: foe.breach }, bonus = (1 - foe.hp / foe.hpMax) * 1.5 + (foe.fx.stun ? 0.3 : 0) + (foe.fx.mark || foe.fx.dot || foe.fx.weak ? 0.15 : 0);
+      const ch = W.catchChance(st, w, bonus); b.lastChance = ch;
+      if (Math.random() < ch) { b.over = true; b.won = true; b.caught = true; const res = W.addToDex(st, foe.c, foe.lvl, now(), foe.breach); st.total.caught++; if (foe.breach) st.total.breach = (st.total.breach || 0) + 1;
+        if (res === 'new') st.dex[foe.c.k].tm = st.dex[foe.c.k].tm || pick(TEMP_KEYS);
+        b.catchRes = res; say(b, res === 'new' ? `Caught ${foe.breach ? 'a Breach ' : ''}${foe.n}! It joins your Registry (${TEMPS[tempOf(st, foe.c.k)].n}).` : `Caught another ${foe.n}. Bond grows (${st.dex[foe.c.k].n} caught).`);
+        W.addLog(st, now(), `You caught ${foe.breach ? 'a ⚠ Breach ' : ''}${foe.n} (Lv ${foe.lvl}) in battle!`, foe.breach ? 'breach' : 'catch'); return b; }
+      say(b, `${foe.n} broke out of the cell! (${Math.round(ch * 100)}% chance)`);
+    }
+    else if (act.move != null) { mine = me.moves[act.move]; if (!mine || (!mine.basic && mine.left <= 0)) return b; }
+    else return b;
+    b.turn++;
+    const foeMv = aiMove(b, foe, A(b));
+    const meFirst = mine && (A(b).spd >= foe.spd || (A(b).spd === foe.spd && Math.random() < 0.5));
+    if (mine && meFirst) { use(b, A(b), foe, mine); if (foe.ko) { afterKo(st, b); if (!b.over) endOfTurn(b); return b; } use(b, foe, A(b), foeMv); }
+    else { use(b, foe, A(b), foeMv); if (!A(b).ko && mine) use(b, A(b), foe, mine); }
+    endOfTurn(b);
+    if (foe.ko || A(b).ko) afterKo(st, b);
+    return b;
+  }
+  /* how good is my move against this foe right now (for the buttons) */
+  const effOf = (b, mv) => mv.status ? 0 : W.typeMult(A(b).t, E(b).t);
+
+  /* ---------- time of day and weather in the grass ---------- */
+  const V6_FROM = Date.UTC(2026, 11, 8, 12);
+  function env(t) {
+    t = t || now(); const h = new Date(t).getHours(), part = h >= 21 || h < 5 ? 'night' : h < 7 || h >= 18 ? 'dusk' : 'day';
+    let rain = false, cold = false;
+    if (Math.abs(now() - t) < 20 * 60000) { try { const w = JSON.parse(localStorage.getItem('hub.wx') || 'null'); if (w && w.h && now() - w.at < 6 * 36e5) { let best = null; for (const x of w.h) if (!best || Math.abs(x[0] - t) < Math.abs(best[0] - t)) best = x; if (best && Math.abs(best[0] - t) < 2 * 36e5) { rain = best[2] >= 50 && best[3] >= 0.1; cold = best[1] <= 3; } } } catch (e) {} }
+    return { part, rain, cold };
+  }
+  const ENV_TYPES = { night: { Demon: 2.5, Cosmic: 2.5, Anomaly: 2, Angel: 0.5 }, day: { Angel: 1.6, Human: 1.6 }, dusk: { Hybrid: 1.8, Virtual: 1.8 }, rain: { Animalistic: 2, Hybrid: 1.6 }, cold: { Machine: 2 } };
+  function envWeight(c, t) {
+    if (!t || t < V6_FROM) return 1;
+    const e = env(t); let w = (ENV_TYPES[e.part] || {})[c.t] || 1;
+    if (e.rain) w *= ENV_TYPES.rain[c.t] || 1; if (e.cold) w *= ENV_TYPES.cold[c.t] || 1;
+    return w;
+  }
+  function envText(t) { const e = env(t), up = Object.assign({}, ENV_TYPES[e.part], e.rain ? ENV_TYPES.rain : {}, e.cold ? ENV_TYPES.cold : {});
+    const more = Object.keys(up).filter(k => up[k] > 1);
+    return { icon: (e.part === 'night' ? '🌙' : e.part === 'dusk' ? '🌆' : '☀️') + (e.rain ? '🌧' : '') + (e.cold ? '🥶' : ''), name: (e.part === 'night' ? 'Night' : e.part === 'dusk' ? 'Dusk' : 'Day') + (e.rain ? ' · rain' : '') + (e.cold ? ' · freezing' : ''),
+      more: more.map(k => W.TYPE_ICON[k] + ' ' + k).join(', ') }; }
+
+  /* ---------- eggs: hatch with your real steps ---------- */
+  const EGG_STEPS = [2000, 4000, 7000, 10000], EGG_MAX = 3;
+  function stepsOn(day) { try { const wa = K.get('watch', null), wd = wa && wa.days && wa.days[day]; if (wd && wd.steps) return +wd.steps; return +(((K.get('steps', {}) || {}).hist || {})[day]) || 0; } catch (e) { return 0; } }
+  function dropEgg(st, world) {
+    st.eggs = st.eggs || []; if (st.eggs.length >= EGG_MAX) { st.coins += 50; return '🪙 50 (egg slots full)'; }
+    const pool = D().roster.filter(c => c.w <= Math.max(world || 0, st.maxWorld || 0)), r = Math.random(), rar = r < 0.5 ? 0 : r < 0.8 ? 1 : r < 0.95 ? 2 : 3;
+    const opts = pool.filter(c => c.r === rar), c = pick(opts.length ? opts : pool);
+    st.eggs.push({ id: Math.random().toString(36).slice(2, 8), k: c.k, need: EGG_STEPS[c.r], have: 0, t: now() });
+    return `🥚 an egg (${EGG_STEPS[c.r].toLocaleString()} steps)`;
+  }
+  /* new steps since we last looked go to every egg; returns the creatures that hatched */
+  function walkEggs(st) {
+    const day = W.ymd(now()), cur = stepsOn(day), s = st.eggStep || { day, n: cur }; let add = 0;
+    if (s.day === day) add = Math.max(0, cur - s.n); else add = Math.max(0, stepsOn(s.day) - s.n) + cur;
+    st.eggStep = { day, n: cur };
+    const out = []; if (!st.eggs || !st.eggs.length || !add) return out;
+    for (const e of st.eggs) e.have = Math.min(e.need, e.have + add);
+    for (const e of st.eggs.filter(x => x.have >= x.need)) {
+      const c = W.byKey(e.k); if (!c) continue; const breach = Math.random() < 1 / 100;
+      const res = W.addToDex(st, c, Math.max(5, Math.round(W.worldLvl(st.maxWorld || 0) * 0.8)), now(), breach);
+      if (res === 'new') st.dex[c.k].tm = pick(TEMP_KEYS);
+      st.dex[c.k].hatched = (st.dex[c.k].hatched || 0) + 1; st.total.caught++;
+      W.addLog(st, now(), `🐣 An egg hatched: ${breach ? '⚠ Breach ' : ''}${c.n}!`, breach ? 'breach' : 'catch'); out.push({ c, res, breach });
+    }
+    st.eggs = st.eggs.filter(x => x.have < x.need);
+    return out;
+  }
+
+  /* ---------- rival: Agent Vex, once a day ---------- */
+  const RIVAL = 'Agent Vex';
+  function rivalTeam(st, day) {
+    const r = W.rng(hash('rival:' + st.seed + ':' + day)), pool = D().roster.filter(c => c.w <= (st.maxWorld || 0));
+    const top = Object.values(st.dex).map(m => m.lvl).sort((a, b) => b - a).slice(0, 4), avg = top.length ? top.reduce((a, b) => a + b, 0) / top.length : st.lvl;
+    const wins = (st.rival && st.rival.wins) || 0, n = clamp(2 + Math.floor(wins / 3) + Math.min(2, W.clearance(st)), 2, 6), lvl = Math.max(3, Math.round(Math.max(avg, st.lvl * 0.8) + 2 + wins % 3));
+    const team = []; for (let i = 0; i < n && pool.length; i++) { const c = pool[Math.floor(r() * pool.length)]; if (!team.some(x => x.k === c.k)) team.push({ k: c.k, lvl: lvl + (i === n - 1 ? 2 : 0), tm: TEMP_KEYS[Math.floor(r() * TEMP_KEYS.length)], item: i === n - 1 ? pick(Object.keys(ITEMS), r) : '' }); }
+    return team;
+  }
+  const rivalReady = st => !st.rival || st.rival.day !== W.ymd(now());
+  function rivalDone(st, won) {
+    st.rival = st.rival || { wins: 0, losses: 0 }; st.rival.day = W.ymd(now());
+    const out = [];
+    if (won) { st.rival.wins++; const c = 80 + 20 * st.rival.wins; st.coins += c; out.push(`🪙 ${c}`);
+      if (Math.random() < 0.35) out.push(dropEgg(st, st.maxWorld)); if (Math.random() < 0.3) { const id = pick(Object.keys(ITEMS)); addItem(st, id); out.push(`${ITEMS[id].i} ${ITEMS[id].n}`); }
+      W.addLog(st, now(), `⚔️ Beat ${RIVAL} (${st.rival.wins} wins).`, 'win'); }
+    else { st.rival.losses = (st.rival.losses || 0) + 1; W.addLog(st, now(), `⚔️ Lost to ${RIVAL}. Rematch tomorrow.`, 'lose'); }
+    return out;
+  }
+
+  /* ---------- The Directorate: 5 trainers in a row ---------- */
+  const DIR_CL = 6;
+  const DIRECTORS = [
+    { n: 'Director Hale', i: '🕊️', types: ['Angel', 'Human'], d: 'Runs the wards. Patient, tanky, heals a lot.' },
+    { n: 'Director Okoro', i: '😈', types: ['Demon', 'Anomaly'], d: 'Keeps the things nobody else will keep.' },
+    { n: 'Director Sung', i: '⚙️', types: ['Machine', 'Virtual'], d: 'Builds the cells. Fast and precise.' },
+    { n: 'Director Marsh', i: '🧬', types: ['Hybrid', 'Animalistic'], d: 'Head of field recovery. Hits hard.' },
+    { n: 'Director-General Quill', i: '🌌', types: ['Cosmic'], d: 'The one who signed Uquna\'s containment order.', boss: true },
+  ];
+  const dirOpen = st => W.clearance(st) >= DIR_CL;
+  function dirTeam(st, i) {
+    const d = DIRECTORS[i], r = W.rng(hash('dir:' + st.seed + ':' + i + ':' + ((st.dir && st.dir.champ) || 0)));
+    let pool = D().roster.filter(c => d.types.includes(c.t)).sort((a, b) => b.r - a.r || W.power(b.s, 1) - W.power(a.s, 1));
+    if (d.boss) pool = D().roster.filter(c => c.r >= 2).sort((a, b) => W.power(b.s, 1) - W.power(a.s, 1));
+    const lvl = W.worldLvl(Math.min(st.maxWorld || 0, D().worlds.length - 1)) + i - (d.boss ? 3 : 0) + 4 * ((st.dir && st.dir.champ) || 0), n = 4, team = [];
+    const top = pool.slice(0, Math.max(n + 3, 8));
+    while (team.length < n && top.length) { const c = top.splice(Math.floor(r() * top.length), 1)[0]; team.push({ k: c.k, lvl: lvl + (d.boss && !team.length ? 2 : 0), tm: TEMP_KEYS[Math.floor(r() * TEMP_KEYS.length)], item: pick(Object.keys(ITEMS), r), boss: d.boss && team.length === 0 }); }
+    return team;
+  }
+  function dirDone(st, i, won, carry) {
+    st.dir = st.dir || { champ: 0, best: 0, run: null };
+    if (!won) { st.dir.run = null; W.addLog(st, now(), `🏛️ The Directorate stopped you at ${DIRECTORS[i].n}.`, 'lose'); return []; }
+    const out = [], c = 200 + 100 * i; st.coins += c; out.push(`🪙 ${c}`); st.dir.best = Math.max(st.dir.best, i + 1);
+    if (i < DIRECTORS.length - 1) { st.dir.run = { stage: i + 1, carry }; return out; }
+    st.dir.run = null; st.dir.champ++; st.coins += 1000; out.push('🪙 1000', '🏆 Director title'); out.push(dropEgg(st, D().worlds.length - 1));
+    for (const id of ['strap', 'charm']) addItem(st, id); out.push('🎗️ Focus Strap', '🔶 Power Charm');
+    W.addLog(st, now(), `🏆 You beat the whole Directorate! Uquna is Director (${st.dir.champ}×). +${Math.min(3, st.dir.champ) * 5}% squad power for good.`, 'catch');
+    return out;
+  }
+
+  /* ---------- trade codes ---------- */
+  const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64 = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+  function tradeCode(st, k, from) { const m = st.dex[k]; if (!m) return ''; return 'UQW1.' + b64(JSON.stringify({ k, l: m.lvl, tm: tempOf(st, k), b: m.breach ? 1 : 0, f: String(from || 'a friend').slice(0, 24), id: Math.random().toString(36).slice(2, 9) })); }
+  function readTrade(code) { try { const s = String(code || '').trim().replace(/^.*?(UQW1\.)/, '$1'); if (!s.startsWith('UQW1.')) return null; const o = JSON.parse(unb64(s.slice(5).split(/[\s#&]/)[0])); return W.byKey(o.k) ? o : null; } catch (e) { return null; } }
+  function receive(st, code) {
+    const o = readTrade(code); if (!o) return { err: 'That isn’t a Wilds trade code.' };
+    st.trades = st.trades || []; if (st.trades.includes(o.id)) return { err: 'You already received this one.' };
+    const c = W.byKey(o.k), res = W.addToDex(st, c, Math.max(1, Math.min(o.l, 100)), now(), !!o.b);
+    if (res === 'new') st.dex[c.k].tm = TEMPS[o.tm] ? o.tm : pick(TEMP_KEYS);
+    st.dex[c.k].traded = (st.dex[c.k].traded || 0) + 1; st.trades.push(o.id); if (st.trades.length > 200) st.trades.shift();
+    W.addLog(st, now(), `🔁 ${o.f} sent you ${o.b ? 'a ⚠ Breach ' : ''}${c.n} (Lv ${o.l}).`, 'catch');
+    return { c, res, from: o.f };
+  }
+
+  window.WB = { TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
+    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, stepsOn, dropEgg, walkEggs, RIVAL, rivalTeam, rivalReady, rivalDone,
+    DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive };
+})();
