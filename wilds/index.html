@@ -97,6 +97,13 @@
   .tcard { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
   .tcard h3 { margin: 0 0 4px; font-size: 15px; } .dirs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px 0; text-align: center; font-size: 11px; }
   .dirs div { background: #0c0d13; border: 1px solid #2a2d3a; border-radius: 9px; padding: 6px 2px; } .dirs div.ok { border-color: #4cd964; } .dirs div.now { border-color: var(--c); } .dirs b { display: block; font-size: 18px; }
+  .evo { color: #ffd36b; } .evo-ready { border: 1px solid #ffd36b; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; background: #2a2410; }
+  .evo-bg { display: flex; align-items: center; justify-content: center; } .evo-stage { position: relative; width: 280px; height: 340px; text-align: center; }
+  .evo-stage img { position: absolute; left: 50%; top: 30px; width: 220px; height: 220px; object-fit: contain; transform: translateX(-50%); }
+  .evo-old { animation: evoOut 3.3s forwards; } .evo-new { opacity: 0; animation: evoIn 3.3s forwards; }
+  @keyframes evoOut { 0%,15% { filter: none; opacity: 1 } 25%,35%,45%,55%,65%,75% { filter: brightness(8); } 30%,40%,50%,60%,70% { filter: brightness(1); } 85% { opacity: 1; filter: brightness(10) } 100% { opacity: 0 } }
+  @keyframes evoIn { 0%,84% { opacity: 0; filter: brightness(10) } 100% { opacity: 1; filter: none } }
+  .evo-t { position: absolute; left: 0; right: 0; bottom: 0; font-weight: 700; color: #fff; }
   .egg { display: flex; align-items: center; gap: 10px; padding: 6px 0; } .egg .e { font-size: 28px; } .egg .grow { flex: 1; }
   .shopi { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); } .shopi .grow { flex: 1; }
   .worlds { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; }
@@ -194,7 +201,8 @@ hatchCheck();
   const r = WB.receive(st, q); W.save(st); setTimeout(() => r.err ? K.toast(r.err) : (banner(`🔁 ${r.c.n} arrived from ${r.from}!`), K.toast(`${r.from} sent you ${r.c.n}`)), 1600); })();
 let recon = { keys: [], world: null, h: 2 }, ringPickKey = null;
 
-const img = c => 'sprites/' + c.img;
+/* owned creatures in their second form show its look; wild ones (raw) never do */
+const img = c => 'sprites/' + (c && !c.raw && st && st.dex && W.evoOf(st, c.k) ? W.EVO[c.k].img : c.img);
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
 const dur = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h`; };
 const save = () => W.save(st);
@@ -255,7 +263,7 @@ function floatAt(text, x, bottom, cls) { const f = document.createElement('div')
 function banner(text, breach) { const s = K.$('#strip'); s.querySelectorAll('.banner').forEach(b => b.remove()); const b = document.createElement('div'); b.className = 'banner' + (breach ? ' breach' : ''); b.textContent = text; s.appendChild(b); setTimeout(() => b.remove(), 3500); }
 function showWild(w) {
   const s = K.$('#strip'); clearWild();
-  const u = unitEl(w.c, 74, 100, 'wildu', w.breach); u.classList.remove('walk'); u.querySelector('img').style.transform = 'scaleX(-1)'; s.appendChild(u);
+  const u = unitEl(Object.assign({}, w.c, { raw: 1 }), 74, 100, 'wildu', w.breach); u.classList.remove('walk'); u.querySelector('img').style.transform = 'scaleX(-1)'; s.appendChild(u);
   const p = plateEl((w.breach ? '⚠ ' : '') + w.c.n, w.lvl, 80, 108); p.style.opacity = 0; s.appendChild(p);
   requestAnimationFrame(() => requestAnimationFrame(() => { u.style.left = '76%'; p.style.opacity = 1; }));
   S.wild = { el: u, plate: p };
@@ -328,12 +336,12 @@ async function startFight(kind, opt) {
   try { await lore(); } catch (e) {}
   fresh(); let foes, intro, o = {};
   if (kind === 'wild') { const w = W.pickWild(st, Math.random, Date.now()); if (!w || !w.c) return; w.breach = Math.random() < W.breachChance(st, Date.now());
-    foes = [{ k: w.c.k, lvl: w.lvl, breach: w.breach }]; intro = `${w.breach ? '⚠ A BREACH variant! ' : 'A wild '}${w.c.n} (Lv ${w.lvl}, ${tIcon(w.c.t)} ${w.c.t}) jumped out of the grass!`; }
+    w.lvl += 2; foes = [{ k: w.c.k, lvl: w.lvl, breach: w.breach }]; intro = `${w.breach ? '⚠ A BREACH variant! ' : 'A wild '}${w.c.n} (Lv ${w.lvl}, ${tIcon(w.c.t)} ${w.c.t}) jumped out of the grass!`; }
   else if (kind === 'warden') { const c = W.wardenOf(st.world); if (!c) return; foes = [{ k: c.k, lvl: W.worldLvl(st.world) + 6, boss: true }]; intro = `🛡 Warden ${c.n} of ${DATA.worlds[st.world]} blocks the way (Lv ${W.worldLvl(st.world) + 6}). Knock it out to raise your Clearance!`; o.trainer = 'The Warden'; }
-  else if (kind === 'rival') { if (!WB.rivalReady(st)) { K.toast(WB.RIVAL + ' already battled you today.'); return; } foes = WB.rivalTeam(st, W.ymd(Date.now())); o.trainer = WB.RIVAL; intro = `⚔️ ${WB.RIVAL} wants to battle! (${foes.length} creatures)`; }
+  else if (kind === 'rival') { if (!WB.rivalReady(st)) { K.toast(WB.RIVAL + ' already battled you today.'); return; } foes = WB.rivalTeam(st, W.ymd(Date.now())); o.trainer = WB.RIVAL; intro = `⚔️ ${WB.RIVAL} wants to battle! (${foes.length} creatures)`; o.say = WB.rivalLine(st, 'hi'); }
   else if (kind === 'dir') { if (!WB.dirOpen(st)) return; const run = st.dir && st.dir.run, i = run ? run.stage : 0, d = WB.DIRECTORS[i]; foes = WB.dirTeam(st, i); o.trainer = d.n; o.dirI = i; if (run) o.carry = run.carry;
-    intro = `🏛️ ${d.i} ${d.n} wants to battle! (${i + 1}/${WB.DIRECTORS.length}, ${foes.length} creatures)`; }
-  const b = WB.start(st, kind, foes, o); b.log.push(intro); if (o.carry) b.log.push('Your squad keeps its HP from the last battle, patched up a little.');
+    intro = `🏛️ ${d.i} ${d.n} wants to battle! (${i + 1}/${WB.DIRECTORS.length}, ${foes.length} creatures)`; o.say = `${d.n}: “${d.hi}”`; }
+  const b = WB.start(st, kind, foes, o); b.log.push(intro); if (o.say) b.log.push(o.say); if (o.carry) b.log.push('Your squad keeps its HP from the last battle, patched up a little.');
   b.mark = 0; fight = b; bview = 'moves'; tab = 'hunt'; window.scrollTo(0, 0);
   if (WB.A(b).ko) b.need = 'switch';
   if (kind === 'wild' && !st.dex[foes[0].k]) b.log.push('You don\'t have this one yet!');
@@ -346,22 +354,24 @@ function stage() {
   if (S.wild) { setHp(S.wild.plate, e.hp / e.hpMax); if (e.ko) S.wild.el.classList.add('ko'); }
   if (S.heroPlate) { S.heroPlate.firstChild.textContent = a.n; S.heroPlate.querySelector('small').textContent = 'Lv' + a.lvl; setHp(S.heroPlate, a.hp / a.hpMax); }
   if (b.lastHit) { const u = b.lastHit.side === 'them' ? S.wild && S.wild.el : unitOf(a); if (u) anim(u, 'hurt'); const atk = b.lastHit.side === 'them' ? unitOf(a) : null; if (atk) anim(atk, 'lunge');
-    floatAt('-' + b.lastHit.d, b.lastHit.side === 'them' ? 78 : 42, 90, b.lastHit.tm > 1 ? 'super' : ''); }
-  if (b.caught && S.wild) { S.wild.el.style.opacity = 0; banner('Caught ' + e.n + '!', e.breach); }
+    floatAt('-' + b.lastHit.d, b.lastHit.side === 'them' ? 78 : 42, 90, b.lastHit.tm > 1 ? 'super' : ''); sfx(b.lastHit.tm > 1 ? 'super' : 'hit'); }
+  else if (b.lastLine && /missed/.test(b.lastLine)) sfx('miss'); else if (b.lastLine && /healed|ate a berry/.test(b.lastLine)) sfx('heal');
+  if (b.over && b.won && !b.caught && !b.sfxDone) { b.sfxDone = 1; setTimeout(() => sfx('win'), 250); } else if (!b.over && (a.ko || e.ko)) setTimeout(() => sfx('ko'), 150);
+  if (b.caught && S.wild) { S.wild.el.style.opacity = 0; banner('Caught ' + e.n + '!', e.breach); sfx('catch'); }
 }
 function settle(b) {
   if (!b.over || b.settled) return; b.settled = true; const t = Date.now(); let more = [];
   if (b.kind === 'warden' && b.won) { W.wardenWin(st, t, null); b.log.push(`Warden ${b.them[0].n} is contained! Clearance Level ${W.clearance(st)}.`); banner('🛡 Warden contained!'); }
   else if (b.kind === 'warden') W.addLog(st, t, `Lost to Warden ${b.them[0].n} in a fight you led.`, 'lose');
-  else if (b.kind === 'rival') more = WB.rivalDone(st, b.won);
-  else if (b.kind === 'dir') { more = WB.dirDone(st, b.opts.dirI, b.won, b.me.map(f => f.hp)); if (b.won && b.opts.dirI === WB.DIRECTORS.length - 1) banner('🏆 You are the Director!'); }
+  else if (b.kind === 'rival') { b.log.push(WB.rivalLine(st, b.won ? 'lose' : 'win')); more = WB.rivalDone(st, b.won); }
+  else if (b.kind === 'dir') { const d = WB.DIRECTORS[b.opts.dirI]; b.log.push(`${d.n}: “${b.won ? d.bye : d.win}”`); more = WB.dirDone(st, b.opts.dirI, b.won, b.me.map(f => f.hp)); if (b.won && b.opts.dirI === WB.DIRECTORS.length - 1) banner('🏆 You are the Director!'); }
   else if (b.kind === 'wild' && !b.won && !b.ran) W.addLog(st, t, `Your squad lost to a wild ${b.them[0].n}.`, 'lose');
   if (more.length) b.log.push('Rewards: ' + more.join(', ') + '.');
   if (b.kind === 'dir' && b.won && st.dir.run) b.log.push(`Next up: ${WB.DIRECTORS[st.dir.run.stage].n}. Continue from the 🎒 Trainer tab.`);
 }
 function act(a) {
   const b = fight; if (!b || b.over) { endFight(); return; }
-  fresh(); b.mark = b.log.length; WB.turn(st, b, a); settle(b); save(); bview = 'moves'; stage(); render();
+  fresh(); b.mark = b.log.length; WB.turn(st, b, a); b.lastLine = b.log.slice(b.mark).join(' '); settle(b); save(); bview = 'moves'; stage(); render();
 }
 function endFight() { const b = fight; fight = null; clearWild(); S.phase = 'walk'; K.$('#strip').classList.remove('fight'); buildSquad(); if (b && (b.kind === 'rival' || b.kind === 'dir')) tab = 'trainer'; render(); loop(); }
 const FX_N = { mark: ['🎯', 'Marked'], dot: ['🩸', 'Bleeding'], stun: ['💫', 'Stunned'], weak: ['🔻', 'Weakened'], guard: ['🛡', 'Guarded'], rage: ['🔥', 'Enraged'] };
@@ -419,7 +429,7 @@ function vHunt() {
   return h;
 }
 function memberCard(k, i) {
-  const c = k && W.byKey(k), m = k && st.dex[k];
+  const c = k && W.formOf(st, k), m = k && st.dex[k];
   if (!c || !m) return `<button class="slot" type="button" data-pick="${i}"><div class="grow muted">➕ Empty slot ${i + 1}: tap to pick a creature</div></button>`;
   return `<button class="slot" type="button" data-pick="${i}"><img src="${img(c)}" alt="" class="${look(m)}"><div class="grow"><b>${esc(c.n)}</b> <small style="color:#ffd34d">${starStr(m.n)}</small>
     ${i === 0 ? '<span class="lead">LEADER ×2</span>' : ''}<div class="small muted">${tIcon(c.t)} ${esc(c.t)} · <span class="r${c.r}">${W.RARITY[c.r]}</span> · Lv ${m.lvl} · power ${Math.round(W.memberPow(st, k))}</div>
@@ -470,11 +480,11 @@ function vDex() {
   return h + '</div>';
 }
 function monSheet(k) {
-  const c = W.byKey(k), m = st.dex[k]; if (!c || !m) return;
+  const c0 = W.byKey(k), m = st.dex[k]; if (!c0 || !m) return; const c = W.formOf(st, k), E = W.EVO[k];
   const nx = W.nextStarAt(m.n), inT = st.team.includes(k);
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.innerHTML = `<div class="sheet"><div style="display:flex;gap:14px;align-items:center;margin-bottom:10px"><img src="${img(c)}" alt="" style="width:110px;height:110px;object-fit:contain" class="${look(m)}">
-    <div><h2 style="margin:0">${esc(c.n)} <span style="color:#ffd34d;font-size:16px">${starStr(m.n)}</span></h2><div class="small muted">${esc(c.ti || '')}</div>
+    <div><h2 style="margin:0">${esc(c.n)} <span style="color:#ffd34d;font-size:16px">${starStr(m.n)}</span></h2><div class="small muted">${c.form ? '✨ ' + esc(c.form) : esc(c.ti || '')}</div>
     <div class="small"><span class="r${c.r}">${W.RARITY[c.r]}</span> · Lv ${m.lvl} · from ${esc(DATA.worlds[c.w])}</div></div></div>
     <p class="small">${tIcon(c.t)} <b>${c.t}</b>: strong against ${tIcon(W.beats(c.t))} ${W.beats(c.t)}, weak to ${tIcon(W.weakTo(c.t))} ${W.weakTo(c.t)}.</p>
     <p class="small muted">HP ${c.s[0]} · ATK ${c.s[1]} · DEF ${c.s[2]} · SPD ${c.s[3]} · power ${Math.round(W.memberPow(st, k))}</p>
@@ -485,6 +495,9 @@ function monSheet(k) {
         ${cost ? `<button class="btn block" type="button" data-ascend ${cost.ok ? '' : 'disabled'} style="margin-bottom:8px">Ascend to ${W.ASC_NAME[a + 1]}: ${cost.ess} essence · Lv ${cost.lvl} · 🪙 ${cost.coins.toLocaleString()}</button>` : '<p class="small">Fully ascended.</p>'}`; })()}
     ${m.frost ? '<p class="small" style="color:#9fe8ff">❄️ Frostbitten (+3% power)</p>' : festNow() && st.fest && st.fest.shards >= 40 ? `<button class="btn block" type="button" data-frostbite style="margin-bottom:8px">❄️ Frostbite it: 40 shards</button>` : ''}
     <p class="small abil" style="font-size:13px">✦ ${esc(c.a)} (${esc(c.b)}): ${W.traitText(c)} in the squad, ${W.traitText(c, true)} as leader.</p>
+    ${E ? (m.evo ? `<p class="small evo">✨ <b>${esc(E.n)}</b> awakened. ${esc(E.why)} Signature move: <b>${esc(E.mv[0])}</b>.${c0.t !== c.t ? ` Type changed from ${tIcon(c0.t)} ${c0.t}.` : ''}</p>`
+      : W.canEvolve(st, k) ? `<div class="evo-ready"><p class="small">✨ Something is changing in ${esc(c.n)}… It can awaken its <b>${esc(E.n)}</b>. This is for good.</p><button class="btn block" type="button" data-evolve>✨ Awaken ${esc(E.n)}</button></div>`
+      : `<p class="small evo">✨ ${esc(c.n)} has a second form. It wakes up at Lv ${E.lvl} (now ${m.lvl}) and ${'★'.repeat(E.star)} bond (${m.n}/${Math.pow(2, E.star)} caught).</p>`) : ''}
     <p class="small">🧭 Temperament: <b>${esc(WB.tempText(WB.tempOf(st, k)))}</b></p>
     <div class="sec">Moves in battle</div><div class="moves" id="ms-moves" style="margin-bottom:8px"><small class="muted">Loading…</small></div>
     <label class="opt" style="gap:8px">🎒 Held item <select data-held style="flex:1;font:inherit;padding:6px;border-radius:8px;background:#0c0d13;color:var(--text);border:1px solid var(--line)">
@@ -492,7 +505,7 @@ function monSheet(k) {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><button class="btn" type="button" data-file>📖 Containment file</button><button class="btn" type="button" data-buddy ${st.bud && st.bud.k === k ? 'disabled' : ''}>${st.bud && st.bud.k === k ? '💞 Your Buddy' : '💞 Make Buddy'}</button></div>
     <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px"><button class="btn" type="button" data-squad>${inT ? 'Take out of squad' : 'Put in squad'}</button><button class="btn" type="button" data-tradeout>🔁 Trade code</button></div></div>`;
   document.body.appendChild(bg);
-  lore().then(() => { const el = bg.querySelector('#ms-moves'); if (el) el.innerHTML = WB.movesOf(c).map(mv => `<div class="mv t-${esc(mv.type)}" title="${esc(mv.d)}"><b>${esc(mv.n)}</b><small>${esc(WB.moveLabel(mv))}</small><small class="pp">${mv.basic ? '∞' : mv.pp + ' PP'}</small></div>`).join(''); }).catch(() => {});
+  lore().then(() => { const el = bg.querySelector('#ms-moves'); if (el) el.innerHTML = WB.formMoves(c, W.evoOf(st, k)).map(mv => `<div class="mv t-${esc(mv.type)}" title="${esc(mv.d)}"><b>${esc(mv.n)}</b><small>${esc(WB.moveLabel(mv))}</small><small class="pp">${mv.basic ? '∞' : mv.pp + ' PP'}</small></div>`).join(''); }).catch(() => {});
   bg.addEventListener('change', e => { if (e.target.matches('[data-held]')) { fresh(); WB.giveItem(st, k, e.target.value); save(); bg.remove(); render(); monSheet(k); K.toast(e.target.value ? `${c.n} now holds the ${WB.ITEMS[e.target.value].n}` : 'Item back in the bag'); } });
   bg.addEventListener('click', e => {
     if (e.target === bg) { bg.remove(); return; }
@@ -501,6 +514,7 @@ function monSheet(k) {
   });
   bg.addEventListener('click', e => {
     if (e.target.closest('[data-file]')) { bg.remove(); fileSheet(k); }
+    else if (e.target.closest('[data-evolve]')) { fresh(); if (W.evolve(st, k, Date.now())) { save(); bg.remove(); evolveScene(c0); } }
     else if (e.target.closest('[data-tradeout]')) { const code = WB.tradeCode(st, k, K.get('wilds.name', '') || 'a friend'), link = location.origin + location.pathname + '?trade=' + code;
       sheet(`<h2 style="margin:0 0 6px">🔁 Send ${esc(c.n)}</h2><p class="small muted">Your friend opens this link (or pastes the code in their 🎒 Trainer tab) and gets a copy of ${esc(c.n)} at Lv ${m.lvl} with the same temperament. You keep yours. Each code works once.</p>
         <textarea readonly style="width:100%;height:90px;font:12px monospace;background:#0c0d13;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px">${esc(link)}</textarea>
@@ -512,6 +526,27 @@ function monSheet(k) {
     else if (e.target.closest('[data-frostbite]')) { fresh(); if (W.shardBuy(st, 'frost', Date.now(), k)) { save(); bg.remove(); buildSquad(); render(); K.toast(c.n + ' is Frostbitten!'); monSheet(k); } }
   });
   bg.addEventListener('change', e => { if (e.target.matches('[data-brlook]')) { fresh(); st.dex[k].showBr = e.target.checked; save(); buildSquad(); render(); } });
+}
+/* 🔊 small battle sounds (made on the fly, no files). Off in the Shop → Battle sounds. */
+let AC = null;
+function sfx(kind) {
+  if (!K.get('wilds.sound', true)) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { return; }
+  const P = { hit: [[220, 110, .09, 'square']], super: [[330, 120, .08, 'square'], [520, 200, .1, 'square', .07]], ko: [[300, 60, .35, 'sawtooth']],
+    catch: [[523, 523, .08, 'triangle'], [659, 659, .08, 'triangle', .1], [784, 784, .16, 'triangle', .2]], miss: [[180, 160, .06, 'sine']],
+    heal: [[440, 880, .25, 'sine']], win: [[523, 523, .1, 'triangle'], [659, 659, .1, 'triangle', .12], [784, 784, .1, 'triangle', .24], [1046, 1046, .3, 'triangle', .36]],
+    evo: [[300, 900, 1.2, 'sine'], [300, 1200, 1.4, 'triangle', 1.3], [523, 523, .15, 'triangle', 3.1], [784, 784, .15, 'triangle', 3.25], [1046, 1046, .4, 'triangle', 3.4]] }[kind] || [];
+  const t0 = AC.currentTime;
+  for (const [f1, f2, d, type, at] of P) { const o = AC.createOscillator(), g = AC.createGain(), t = t0 + (at || 0); o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + d);
+    g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + .02); }
+}
+/* the awakening: old look, flashes, new look */
+function evolveScene(c0) {
+  const E = W.EVO[c0.k], bg = document.createElement('div'); bg.className = 'sheet-bg evo-bg';
+  bg.innerHTML = `<div class="evo-stage"><img src="sprites/${c0.img}" alt="" class="evo-old"><img src="sprites/${E.img}" alt="" class="evo-new"><p class="evo-t">What? ${esc(c0.n)} is changing!</p></div>`;
+  document.body.appendChild(bg); sfx('evo');
+  setTimeout(() => { bg.querySelector('.evo-t').innerHTML = `✨ ${esc(c0.n)} awakened its <b>${esc(E.n)}</b>!<br><small>${esc(E.why)}</small><br><button class="btn" type="button" style="margin-top:12px">Nice</button>`; buildSquad(); render(); }, 3300);
+  bg.addEventListener('click', e => { if (e.target.closest('button')) { bg.remove(); monSheet(c0.k); } });
 }
 function lore() { return window.WILDS_LORE ? Promise.resolve(window.WILDS_LORE) : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'lore.js'; sc.onload = () => ok(window.WILDS_LORE); sc.onerror = no; document.head.appendChild(sc); }); }
 function sheet(html) { const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.innerHTML = `<div class="sheet file">${html}<button class="btn block" type="button" data-close style="margin-top:12px">Close</button></div>`;
@@ -667,7 +702,7 @@ function vShop() {
   h += `<div class="sec" style="margin-top:14px">Held items <small class="muted">give one to a creature from its card; it works in battles</small></div>`;
   for (const id in WB.ITEMS) { const it = WB.ITEMS[id]; h += item(it.i, `${it.n}${WB.bag(st)[id] ? ` <small class="muted">(${WB.bag(st)[id]} in bag)</small>` : ''}`, it.d, it.price, 'item:' + id); }
   const tg = (k, l) => `<label class="opt"><input type="checkbox" data-opt="${k}" ${st[k] ? 'checked' : ''}> ${l}</label>`;
-  h += `<div class="sec" style="margin-top:14px">While you're away</div>${tg('autoBuy', 'Buy cells and berries by itself')}${tg('autoWorld', 'Move to a new world as soon as it opens')}${tg('catchDupes', 'Also catch duplicates now and then (for bond stars)')}`;
+  h += `<div class="sec" style="margin-top:14px">While you're away</div>${tg('autoBuy', 'Buy cells and berries by itself')}${tg('autoWorld', 'Move to a new world as soon as it opens')}${tg('catchDupes', 'Also catch duplicates now and then (for bond stars)')}<label class="opt"><input type="checkbox" data-sound ${K.get('wilds.sound', true) ? 'checked' : ''}> 🔊 Battle sounds</label>`;
   h += `<div class="sec" style="margin-top:14px">Alerts on this device</div><label class="opt"><input type="checkbox" data-alerts ${K.get('wilds.alerts', false) && typeof Notification !== 'undefined' && Notification.permission === 'granted' ? 'checked' : ''}> Notify me about Rare, Legendary, Breach and Frostbitten catches and Wardens while Uquna is open in the background</label>
     <p class="small muted">The app icon also shows a count of new big catches, where your phone or computer supports it. Notifications while Uquna is fully closed would need a server.</p>`;
   h += `<button class="btn block" type="button" data-act="reset" style="margin-top:18px;opacity:.7">Start over</button>`;
@@ -739,7 +774,7 @@ document.addEventListener('change', async e => {
   if (e.target.matches('[data-alerts]')) { const want = e.target.checked; let ok = false; if (want && typeof Notification !== 'undefined') ok = (await Notification.requestPermission()) === 'granted';
     K.put('wilds.alerts', ok); e.target.checked = ok; if (want && !ok) K.toast('Notifications are blocked for this site.'); else if (ok) K.toast('Alerts on'); return; }
 });
-document.addEventListener('change', e => { const k = e.target.dataset.opt; if (!k) return; fresh(); st[k] = e.target.checked; save(); });
+document.addEventListener('change', e => { if (e.target.matches('[data-sound]')) { K.put('wilds.sound', e.target.checked); if (e.target.checked) sfx('catch'); return; } const k = e.target.dataset.opt; if (!k) return; fresh(); st[k] = e.target.checked; save(); });
 
 /* keep roaming live while the page is open; also picks up changes synced from another device */
 let lastLog = st.log[0] && st.log[0].t, unseen = 0;

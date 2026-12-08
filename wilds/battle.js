@@ -84,10 +84,16 @@
   const moveLabel = mv => mv.status ? [mv.fx.heal && `heal ${Math.round(mv.fx.heal * 100)}%`, mv.fx.guard && 'guard', mv.fx.rage && `+${Math.round(mv.fx.rage * 100)}% ATK`, mv.fx.weak && 'weaken', mv.fx.stun && 'stun'].filter(Boolean).join(' · ') || 'support'
     : `${mv.hits > 1 ? mv.hits + '×' : ''}${mv.pow}x` + [mv.fx.heal && ` · heal ${Math.round(mv.fx.heal * 100)}%`, mv.fx.mark && ' · mark', mv.fx.dot && ' · bleed', mv.fx.stun && ' · stun', mv.fx.weak && ' · weaken', mv.fx.pierce && ' · pierce', mv.fx.drain && ' · drain', mv.fx.exec && ' · finisher'].filter(Boolean).join('');
 
+  /* a second form keeps its skills (in its new type) and adds its signature move */
+  function formMoves(c, evo) {
+    const base = movesOf(c.form ? W.byKey(c.k) : c); if (!evo) return base;
+    const list = base.slice(0, 3).map(mv => Object.assign({}, mv, { type: evo.t }));
+    return list.concat([Object.assign(parseMove(evo.mv[0], evo.mv[1], evo.t), { sig: true }), Object.assign({}, base[3], { type: evo.t })]);
+  }
   /* ---------- fighters ---------- */
   const hero = () => Object.assign({ k: 'uquna', t: W.HERO_TYPE, r: 3, w: 0, img: 'uquna.webp' }, D().hero);
   function fighter(st, k, lvlOverride, side, extra) {
-    const isHero = k === 'uquna', c = isHero ? hero() : W.byKey(k); if (!c) return null;
+    const isHero = k === 'uquna', evo = side === 'me' && !isHero ? W.evoOf(st, k) : null, c = isHero ? hero() : evo ? W.formOf(st, k) : W.byKey(k); if (!c) return null;
     const m = isHero ? null : st.dex[k], lvl = lvlOverride || (isHero ? st.lvl : m ? m.lvl : 1);
     const tm = side === 'me' && m ? TEMPS[tempOf(st, k)] : extra && extra.tm ? TEMPS[extra.tm] : TEMPS.even;
     const mult = s => 1 + (tm.up === s ? 0.1 : 0) - (tm.down === s ? 0.1 : 0);
@@ -95,7 +101,7 @@
     const heroB = isHero ? 1.3 : 1, item = side === 'me' && m ? m.item || '' : (extra && extra.item) || '';
     const hpMax = Math.round((c.s[0] * (0.5 + 0.03 * lvl) + 10) * mult('hp') * (isHero ? 1.15 : 1) * (extra && extra.boss ? 1.3 : 1));
     return { k, c, n: c.n, t: c.t, lvl, side, hp: hpMax, hpMax, atk: c.s[1] * mult('atk') * boost * heroB, def: c.s[2] * mult('def') * boost, spd: c.s[3] * mult('spd') * (item === 'band' ? 1.25 : 1),
-      moves: movesOf(c).map(mv => Object.assign({}, mv, { left: mv.pp })), fx: { mark: 0, dot: 0, stun: 0, weak: 0, guard: 0, rage: 0, rageV: 0 }, item, strap: item === 'strap', ko: false,
+      moves: formMoves(c, evo).map(mv => Object.assign({}, mv, { left: mv.pp })), fx: { mark: 0, dot: 0, stun: 0, weak: 0, guard: 0, rage: 0, rageV: 0 }, item, strap: item === 'strap', ko: false,
       breach: !!(m ? m.breach && m.showBr !== false : extra && extra.breach), tm: m ? tempOf(st, k) : (extra && extra.tm) || 'even' };
   }
 
@@ -184,9 +190,9 @@
     }
   }
   function reward(st, b, f) {
-    const xp = Math.round((6 + f.lvl * 3) * (b.kind === 'wild' ? 1 : 1.6)); b.xp += xp; W.gainXp(st, xp, now());
+    const xp = Math.round((6 + f.lvl * 3) * (b.kind === 'wild' ? 1 : 1.25)); b.xp += xp; W.gainXp(st, xp, now());
     const tag = b.me.some((x, i) => b.used.has(i) && x.item === 'tag');
-    const c = Math.round((2 + f.lvl * 0.6) * (b.kind === 'wild' ? 1 : 2.5) * (tag ? 1.3 : 1)); st.coins += c; b.coins += c;
+    const c = Math.round((2 + f.lvl * 0.6) * (b.kind === 'wild' ? 1 : 1.6) * (tag ? 1.3 : 1)); st.coins += c; b.coins += c;
   }
   function finish(st, b, won) {
     b.over = true; b.won = won; const t = now();
@@ -292,6 +298,10 @@
 
   /* ---------- rival: Agent Vex, once a day ---------- */
   const RIVAL = 'Agent Vex';
+  const VEX = { hi: ['Found you again. Today you go back in the cell.', 'I trained all night for this. Let\'s go.', 'My squad is new. Your luck is not.', 'The Foundation pays me per recapture. Hold still.', 'One more win and they promote me.'],
+    lose: ['…That doesn\'t count. Same time tomorrow.', 'You got lucky. Tomorrow I bring my real team.', 'Ugh. Fine. Take it. I\'ll be back.'],
+    win: ['Told you. Tomorrow I\'ll bring the cell.', 'Better luck tomorrow, Uquna.', 'Report filed: subject defeated. Ha.'] };
+  const rivalLine = (st, kind) => { const l = VEX[kind], r = W.rng(hash(kind + ':' + st.seed + ':' + W.ymd(now()))); return `${RIVAL}: “${l[Math.floor(r() * l.length)]}”`; };
   function rivalTeam(st, day) {
     const r = W.rng(hash('rival:' + st.seed + ':' + day)), pool = D().roster.filter(c => c.w <= (st.maxWorld || 0));
     const top = Object.values(st.dex).map(m => m.lvl).sort((a, b) => b - a).slice(0, 4), avg = top.length ? top.reduce((a, b) => a + b, 0) / top.length : st.lvl;
@@ -313,11 +323,11 @@
   /* ---------- The Directorate: 5 trainers in a row ---------- */
   const DIR_CL = 6;
   const DIRECTORS = [
-    { n: 'Director Hale', i: '🕊️', types: ['Angel', 'Human'], d: 'Runs the wards. Patient, tanky, heals a lot.' },
-    { n: 'Director Okoro', i: '😈', types: ['Demon', 'Anomaly'], d: 'Keeps the things nobody else will keep.' },
-    { n: 'Director Sung', i: '⚙️', types: ['Machine', 'Virtual'], d: 'Builds the cells. Fast and precise.' },
-    { n: 'Director Marsh', i: '🧬', types: ['Hybrid', 'Animalistic'], d: 'Head of field recovery. Hits hard.' },
-    { n: 'Director-General Quill', i: '🌌', types: ['Cosmic'], d: 'The one who signed Uquna\'s containment order.', boss: true },
+    { n: 'Director Hale', i: '🕊️', types: ['Angel', 'Human'], d: 'Runs the wards. Patient, tanky, heals a lot.', hi: 'Every ward I run is quiet. Let us keep it that way.', bye: 'Go on, then. The next one is not so gentle.', win: 'Back to your cell. Gently.' },
+    { n: 'Director Okoro', i: '😈', types: ['Demon', 'Anomaly'], d: 'Keeps the things nobody else will keep.', hi: 'I keep the things nobody else will touch. You are just one more.', bye: 'Huh. Even my worst ones did not do that.', win: 'Into the deep cells with the rest of them.' },
+    { n: 'Director Sung', i: '⚙️', types: ['Machine', 'Virtual'], d: 'Builds the cells. Fast and precise.', hi: 'I built the cell you broke out of. I measured you for the next one.', bye: 'Noted. The next cell will be stronger.', win: 'Exactly as calculated.' },
+    { n: 'Director Marsh', i: '🧬', types: ['Hybrid', 'Animalistic'], d: 'Head of field recovery. Hits hard.', hi: 'I have dragged back worse than you. Usually in pieces.', bye: 'Fine. Quill is waiting. Good luck. You will need it.', win: 'Recovered. Bag it.' },
+    { n: 'Director-General Quill', i: '🌌', types: ['Cosmic'], d: 'The one who signed Uquna\'s containment order.', boss: true, hi: 'I signed your containment order myself, Uquna. I will sign it again.', bye: '…Then the Foundation answers to you now. Director.', win: 'Order signed. Again.' },
   ];
   const dirOpen = st => W.clearance(st) >= DIR_CL;
   function dirTeam(st, i) {
@@ -356,6 +366,6 @@
   }
 
   window.WB = { TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
-    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, stepsOn, dropEgg, walkEggs, RIVAL, rivalTeam, rivalReady, rivalDone,
-    DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive };
+    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
+    DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive, formMoves };
 })();
