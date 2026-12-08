@@ -17,6 +17,7 @@
 <script src="lib/agenda.js"></script>
 <script src="lib/extras.js"></script>
 <script src="lib/ride.js"></script>
+<script src="lib/changes.js"></script>
 <script src="lib/watch.js"></script>
 <script src="lib/files.js"></script>
 <script src="lib/ow.js"></script>
@@ -187,6 +188,10 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
 
   <!-- TODAY -->
   <main id="v-today">
+    <div class="card" id="c-new" style="--c:#a78bfa" hidden>
+      <div class="k"><span class="dot"></span><span id="new-title">✨ What's new</span><button class="go" type="button" id="newHide" style="font-size:12px;letter-spacing:0;text-transform:none;font-weight:700;color:var(--muted)">Got it</button></div>
+      <div id="new-list" class="small" style="line-height:1.55"></div>
+    </div>
     <div class="banner" id="backupBanner" hidden>
       <span id="backupText"><b>No backup yet.</b> Save a copy of your data.</span>
       <a class="act" href="#settings">Back up</a>
@@ -481,6 +486,9 @@ service cloud.firestore {
   }
 }</pre></div>
     <p class="note">Syncs everything in Uquna per item, so changes on two devices both survive. Your workouts sync through the Workout app. Receipt files and clothing photos stay on this device: they’re in the backup file.</p>
+
+    <div class="sec" id="s-news">What's new</div>
+    <div class="panel"><div id="newsAll" style="padding:6px 14px 12px"></div></div>
 
     <div class="sec" id="s-backup">Backup</div>
     <div class="panel">
@@ -1050,7 +1058,7 @@ function drawSettings() {
   $('#wResetRow').hidden = !p;
   $('#theme').value = get('hub.theme', '');
   const last = get('hub.lastBackup', 0);
-  drawNotify(); drawSync(); drawPush(); drawBrief(); drawAccount(); drawAI(); drawHealth(); drawTravelCfg();
+  drawNotify(); drawSync(); drawPush(); drawBrief(); drawAccount(); drawAI(); drawHealth(); drawTravelCfg(); drawNewsAll();
   $('#bk-last').textContent = last ? `Last backup: ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(last)}` : 'Everything from every app in one file. No backup made yet.';
 }
 async function askPin(why) {
@@ -1440,6 +1448,42 @@ function drawNow() {
 document.addEventListener('click', e => { const b = e.target.closest('[data-bus]'); if (!b) return;
   if (b.dataset.bus === 'x') { set('hub.busskip', K.ymd() + (b.dataset.trip || '')); if (b.dataset.trip && window.UQRide) UQRide.end(); drawNow(); return; }
   const r = K.busReport(+b.dataset.bus); drawNow(); if (r) toast(['🟢 Noted: seats free', '🟡 Noted: standing', '🟠 Noted: almost full', '🔴 Noted: packed'][r.level] + ` · ${K.busLog.all().length} rides logged`); });
+/* ✨ what's new: one notification per update, a card on Today until "Got it", the full list in Settings */
+const APK_URL = 'https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk';
+const nativeV = () => { try { return window.LifeHubNative && LifeHubNative.version ? LifeHubNative.version() : 0; } catch (e) { return 0; } };
+const needsApk = c => c.app && window.LifeHubNative && nativeV() < c.app;
+function newsHtml(c, open) {
+  return `<div style="margin:8px 0 2px"><b>${esc(c.title)}</b> <span style="color:var(--muted)">· ${esc(K.fmtDay(c.date))}</span></div>
+    <ul style="margin:2px 0 4px;padding-left:18px">${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+    ${needsApk(c) ? `<a class="btn" href="${APK_URL}" style="display:inline-block;margin:2px 0 6px">⬇ Install the new Android app</a>` : ''}`;
+}
+function drawNews() {
+  const C = window.UQ_CHANGES || [], st = get('hub.newsCard', null), el = $('#c-new');
+  const fresh = st ? C.filter(c => c.v > st.from && c.v <= st.v) : [];
+  el.hidden = !fresh.length;
+  if (!fresh.length) return;
+  $('#new-title').textContent = fresh.length > 1 ? `✨ Uquna updated (${fresh.length} updates)` : '✨ Uquna updated';
+  $('#new-list').innerHTML = fresh.slice(0, 5).map(c => newsHtml(c)).join('') + (fresh.length > 5 ? `<a href="#settings:news">and ${fresh.length - 5} more…</a>` : '');
+}
+function drawNewsAll() { const el = $('#newsAll'); if (el) el.innerHTML = (window.UQ_CHANGES || []).map(c => newsHtml(c)).join('') || '<p class="small">Nothing yet.</p>'; }
+$('#newHide').onclick = () => { set('hub.newsCard', null); drawNews(); };
+function checkNews() {
+  const C = window.UQ_CHANGES || []; if (!C.length) return;
+  const latest = C[0].v, seen = get('hub.seenVersion', 0);
+  if (seen < latest) {
+    /* first time with update notes: only the latest one, not the whole history */
+    const from = seen || C[1]?.v || 0, fresh = C.filter(c => c.v > from);
+    set('hub.seenVersion', latest);
+    const prev = get('hub.newsCard', null); set('hub.newsCard', { v: latest, from: prev ? Math.min(prev.from, from) : from });
+    const title = fresh.length > 1 ? `✨ Uquna updated: ${fresh[0].title} and ${fresh.length - 1} more` : `✨ Uquna updated: ${fresh[0].title}`;
+    const body = fresh.flatMap(c => c.items).slice(0, 4).join(' · ') + (fresh.some(needsApk) ? ' · Install the new Android app to get everything.' : '');
+    if (K.notifCfg().update !== false && K.notifyOn && K.notifyOn()) K.showNotification(title, body, location.href.split('#')[0], 'update-' + latest);
+    else toast(title);
+  }
+  drawNews();
+}
+setTimeout(checkNews, 1200);
+
 /* 🚌📍 bus detection + start place */
 function drawRideBg() {
   const N = window.LifeHubNative, row = $('#rideBgRow'), v = N && N.version ? N.version() : 0; if (!N) { row.hidden = true; return; } row.hidden = false;
