@@ -45,6 +45,7 @@ Plain web pages, no build step. Each app lives in its own folder and keeps worki
 | `lib/files.js` | Receipt files stored on the phone (IndexedDB) |
 | `lib/ai.js` | Gemini AI with the key from the Workout app |
 | `lib/bankimport.js` | Reads bank transaction files (ING, Rabobank, ABN AMRO, bunq and others) |
+| `lib/monster.js`, `lib/monsterscan.js` | Monster cans and log; barcode scanner (`lib/vendor/zxing.min.js`, MIT, only when the phone can't read barcodes itself) |
 | `lib/changes.js` | What's new: every update, shown as a notification and a card when Uquna opens |
 | `sw.js` | One offline cache for the whole hub (network first) |
 | `manifest.webmanifest` | Makes it one installable app |

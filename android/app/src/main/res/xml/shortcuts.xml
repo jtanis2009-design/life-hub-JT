@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="scan_monster" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_scan" android:shortcutLongLabel="@string/sc_scan_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="nl.lifehub.app" android:targetClass="nl.lifehub.app.MainActivity">
+            <extra android:name="url" android:value="https://jtanis2009-design.github.io/life-hub-JT/monster/?scan=1" />
+        </intent>
+    </shortcut>
+</shortcuts>

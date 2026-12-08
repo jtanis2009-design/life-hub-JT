@@ -54,6 +54,7 @@
 <script src="../lib/extras.js"></script>
 <script src="../lib/files.js"></script>
 <script src="../lib/monster.js"></script>
+<script src="../lib/monsterscan.js"></script>
 <script>
 const { esc, svg } = K;
 const CANS = Monster.CANS;
@@ -68,6 +69,7 @@ let tab = K.get('monster.tab', 'all'), line = '', q = '';
 const qs = new URLSearchParams(location.search);
 let pick = qs.get('pick') ? { at: +qs.get('pick'), d: qs.get('d') || K.ymd() } : null;
 if (pick) tab = 'all';
+let ask = qs.get('ask') === '1';      /* from the "Had a Monster today?" reminder */
 
 const allCans = () => CANS.concat(MINE.all().map(c => ({ ...c, line: 'My own', mine: true })));
 const canById = id => allCans().find(c => c.id === id);
@@ -140,6 +142,11 @@ function render() {
     <div><b class="num">${week}</b><small>last 7 days</small></div><div><b class="num">${toTry.length}</b><small>still to try in NL</small></div></div>`;
   const TABS = [['all', 'All', cans.length], ['got', '✅ Had', tried.length], ['not', '⬜ Not yet', cans.length - tried.length], ['nl', '🛒 In shops now', cans.filter(c => statusOf(c) === 'nl').length], ['gone', '🪦 Discontinued', cans.filter(c => statusOf(c) === 'gone').length], ['stats', '📊 Stats', '']];
   html += `<div class="tabs">${TABS.map(([k, l, n]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>`;
+  if (!pick) html += `<button type="button" class="btn primary block" data-act="scan" style="margin:0 0 12px;padding:14px;font-size:16px">📷 Scan a can</button>`;
+  if (ask && !pick) { const today = LOG.all().filter(e => e.date === K.ymd()).length, favs = Monster.favourites(3);
+    html += `<div class="card" style="border-color:var(--c)"><div class="big" style="margin:0">${today ? `✓ ${today} logged today` : 'Had a Monster today?'}</div>
+      <div class="row-btns" style="margin-top:10px">${favs.map(c => `<button class="btn" type="button" data-plus="${esc(c.id)}">+1 ${esc(c.name.replace(/ \(.*\)/, ''))}</button>`).join('')}
+      <button class="btn" type="button" data-act="none">${today ? 'Done' : 'None today'}</button></div></div>`; }
   if (pick) html += `<div class="card" style="border-color:var(--c)"><div class="big" style="margin:0">Which Monster did you have?</div><div class="muted small" style="margin-top:4px">Tap +1 on the can. The caffeine is already logged in Workout, so it isn’t counted twice.</div><button class="btn sm" type="button" data-act="unpick" style="margin-top:10px">Cancel</button></div>`;
   if (tab === 'stats') html += stats(cnt, cans);
   else {
@@ -278,6 +285,8 @@ document.addEventListener('click', ev => {
   else if (d.plussheet) { b.closest('.sheet-bg').remove(); plusOne(d.plussheet); }
   else if (d.minus) { const last = LOG.all().filter(e => e.can === d.minus).sort((a, b) => (a.date + a.created) < (b.date + b.created) ? 1 : -1)[0]; if (last) Monster.undrink(last.id); b.closest('.sheet-bg').remove(); render(); K.toast('−1'); }
   else if (d.act === 'settings') settings();
+  else if (d.act === 'scan') MonsterScan.open(() => render());
+  else if (d.act === 'none') { if (!LOG.all().some(e => e.date === K.ymd())) K.put('monsternone', Object.assign(K.get('monsternone', {}) || {}, { [K.ymd()]: 1 })); ask = false; history.replaceState(null, '', location.pathname); render(); K.toast('OK, no reminder today'); }
   else if (d.act === 'unpick') { pick = null; history.replaceState(null, '', location.pathname); render(); }
   else if (d.act === 'reimg') { b.closest('.sheet-bg').remove(); K.toast('Looking up pictures…'); loadImages(true).then(render); }
   else if (b.id === 'fab') addCan();
@@ -285,6 +294,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; render(); } });
 K.$('#fab').innerHTML = svg('plus');
 render(); loadImages();
+if (qs.get('scan') === '1') { history.replaceState(null, '', location.pathname); MonsterScan.open(() => render()); }   /* home-screen shortcut "Scan a Monster" */
 </script>
 </body>
 </html>

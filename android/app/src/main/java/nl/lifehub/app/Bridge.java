@@ -16,7 +16,12 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 10; }
+    @JavascriptInterface public int version() { return 11; }
+
+    /** 🥤 the "+1 Monster" home-screen widget: what it shows, and the taps made while Uquna was closed */
+    @JavascriptInterface public void setMonster(String json) { Store.prefs(a).edit().putString("monster", json).apply(); MonsterWidget.draw(a); }
+    @JavascriptInterface public String monsterQueue() { return Store.prefs(a).getString("monsterq", "[]"); }
+    @JavascriptInterface public void monsterClear() { Store.prefs(a).edit().putString("monsterq", "[]").apply(); MonsterWidget.draw(a); }
 
     /** 🚌 bus detection in the background: windows [{s,e}] (ms), where school and home are, on/off */
     @JavascriptInterface public void setRideWindows(String json, String dest, boolean on) {

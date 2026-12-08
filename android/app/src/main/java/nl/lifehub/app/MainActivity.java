@@ -52,6 +52,16 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(p.createIntent(), 7); } catch (Exception e) { fileCb = null; return false; }
                 return true;
             }
+            /* 📷 the page asks for the camera (scanning a Monster barcode): only for Uquna's own site, only the camera */
+            @Override public void onPermissionRequest(final android.webkit.PermissionRequest req) {
+                runOnUiThread(() -> {
+                    String host = req.getOrigin() == null ? "" : String.valueOf(req.getOrigin().getHost());
+                    boolean cam = java.util.Arrays.asList(req.getResources()).contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+                    if (!cam || !host.endsWith("github.io")) { req.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) req.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                    else { if (camReq != null) camReq.deny(); camReq = req; requestPermissions(new String[]{Manifest.permission.CAMERA}, 11); }
+                });
+            }
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
                 if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 3);
@@ -74,7 +84,9 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (i.hasExtra("url") || i.hasExtra(Intent.EXTRA_TEXT)) web.loadUrl(startUrl(i)); }
     @Override protected void onResume() { super.onResume(); if (Build.VERSION.SDK_INT < 29 || checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) Steps.listen(this); }
     @Override protected void onPause() { Steps.stop(this); super.onPause(); }
-    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { super.onRequestPermissionsResult(r, p, g); if (r == 9) Steps.listen(this); }
+    private android.webkit.PermissionRequest camReq;
+    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { super.onRequestPermissionsResult(r, p, g); if (r == 9) Steps.listen(this);
+        if (r == 11 && camReq != null) { if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) camReq.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE}); else camReq.deny(); camReq = null; } }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == 7 && fileCb != null) {   /* one photo comes back as getData(), several as ClipData */

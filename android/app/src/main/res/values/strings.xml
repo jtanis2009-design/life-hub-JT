@@ -2,4 +2,7 @@
     <string name="app_name">Uquna</string>
     <string name="blocker_desc">Uquna Focus: closes the apps you chose to block (only during the times you set). It only sees which app is open, nothing you type or read.</string>
     <string name="widget_desc">Next alarm, your bus, steps and what\'s next</string>
+    <string name="widget_monster_desc">Log a Monster with one tap</string>
+    <string name="sc_scan">Scan a Monster</string>
+    <string name="sc_scan_long">Scan a Monster can</string>
 </resources>
