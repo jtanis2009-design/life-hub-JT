@@ -345,18 +345,30 @@ async function startFight(kind, opt) {
   b.mark = 0; fight = b; bview = 'moves'; tab = 'hunt'; window.scrollTo(0, 0);
   if (WB.A(b).ko) b.need = 'switch';
   if (kind === 'wild' && !st.dex[foes[0].k]) b.log.push('You don\'t have this one yet!');
-  clearTimeout(S.timer); clearWild(); showWild(foeW(WB.E(b))); K.$('#strip').classList.add('fight'); stage(); render();
+  clearTimeout(S.timer); clearWild(); preloadPoses(b); showWild(foeW(WB.E(b))); K.$('#strip').classList.add('fight'); stage(); render();
 }
 function unitOf(f) { if (f.k === 'uquna') return S.hero; const i = st.team.indexOf(f.k); return i >= 0 ? S.units[i] : null; }
+/* attack and knocked-out poses from the Story-Oc sprites (only for characters that have them) */
+const poseOf = (f, kind) => { const base = f.k === 'uquna' ? 'uquna' : String((f.c && f.c.img) || '').replace('.webp', ''); return kind && WB.POSES.includes(base) ? `sprites/pose/${base}_${kind}.webp` : null; };
+const elOf = f => f.side === 'them' ? (S.wild && S.wild.el) : unitOf(f);
+function setPose(f, kind, el) { el = el || elOf(f); const im = el && el.querySelector('img'); if (!im) return; if (!im.dataset.base) im.dataset.base = im.getAttribute('src'); const p = poseOf(f, kind); im.src = p || im.dataset.base; }
+function preloadPoses(b) { for (const f of b.me.concat(b.them)) for (const k of ['atk', 'ko']) { const p = poseOf(f, k); if (p) new Image().src = p; } }
 function stage() {
-  const b = fight; if (!b) return; const a = WB.A(b), e = WB.E(b);
-  if (b.swapIn === 'them' || !S.wild) showWild(foeW(e));
-  if (S.wild) { setHp(S.wild.plate, e.hp / e.hpMax); if (e.ko) S.wild.el.classList.add('ko'); }
+  const b = fight; if (!b) return; const a = WB.A(b), e = WB.E(b), hits = b.hits || [], gap = 550;
+  const oldFoe = S.wild && S.wild.el, newFoe = b.swapIn === 'them' && oldFoe;
+  if (!S.wild) showWild(foeW(e));
+  hits.forEach((h, i) => setTimeout(() => {
+    const ae = h.att.side === 'them' ? oldFoe : elOf(h.att), de = h.def.side === 'them' ? oldFoe : elOf(h.def);
+    if (ae) { setPose(h.att, 'atk', ae); anim(ae, 'lunge'); setTimeout(() => { if (!h.att.ko) setPose(h.att, null, ae); }, 480); }
+    if (de) anim(de, 'hurt'); floatAt('-' + h.d, h.def.side === 'them' ? 78 : 42, 90, h.tm > 1 ? 'super' : ''); sfx(h.tm > 1 ? 'super' : 'hit');
+    if (h.def.ko && de) setTimeout(() => { setPose(h.def, 'ko', de); sfx('ko'); if (!poseOf(h.def, 'ko')) de.classList.add('ko'); }, 260);
+  }, i * gap));
+  if (!hits.length) { if (b.lastLine && /missed/.test(b.lastLine)) sfx('miss'); else if (b.lastLine && /healed|ate a berry/.test(b.lastLine)) sfx('heal'); }
+  if (newFoe) setTimeout(() => { if (fight === b) { showWild(foeW(e)); setHp(S.wild.plate, e.hp / e.hpMax); } }, hits.length * gap + 900);
+  else if (S.wild) setHp(S.wild.plate, e.hp / e.hpMax);
+  if (b.swapIn === 'me') setPose(a, null);
   if (S.heroPlate) { S.heroPlate.firstChild.textContent = a.n; S.heroPlate.querySelector('small').textContent = 'Lv' + a.lvl; setHp(S.heroPlate, a.hp / a.hpMax); }
-  if (b.lastHit) { const u = b.lastHit.side === 'them' ? S.wild && S.wild.el : unitOf(a); if (u) anim(u, 'hurt'); const atk = b.lastHit.side === 'them' ? unitOf(a) : null; if (atk) anim(atk, 'lunge');
-    floatAt('-' + b.lastHit.d, b.lastHit.side === 'them' ? 78 : 42, 90, b.lastHit.tm > 1 ? 'super' : ''); sfx(b.lastHit.tm > 1 ? 'super' : 'hit'); }
-  else if (b.lastLine && /missed/.test(b.lastLine)) sfx('miss'); else if (b.lastLine && /healed|ate a berry/.test(b.lastLine)) sfx('heal');
-  if (b.over && b.won && !b.caught && !b.sfxDone) { b.sfxDone = 1; setTimeout(() => sfx('win'), 250); } else if (!b.over && (a.ko || e.ko)) setTimeout(() => sfx('ko'), 150);
+  if (b.over && b.won && !b.caught && !b.sfxDone) { b.sfxDone = 1; setTimeout(() => sfx('win'), hits.length * gap + 300); }
   if (b.caught && S.wild) { S.wild.el.style.opacity = 0; banner('Caught ' + e.n + '!', e.breach); sfx('catch'); }
 }
 function settle(b) {

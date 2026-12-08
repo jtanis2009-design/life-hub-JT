@@ -141,7 +141,7 @@
       let total = 0, tmShown = 1;
       for (let i = 0; i < mv.hits && !def.ko; i++) { const r = damage(att, def, mv, b); hurt(b, def, r.d); total += r.d; tmShown = r.tm; }
       say(b, `${mv.hits > 1 ? mv.hits + ' hits, ' : ''}${total} damage.${tmShown > 1 ? ' Super effective!' : tmShown < 1 ? ' Not very effective.' : ''}`);
-      b.lastHit = { side: def.side, d: total, tm: tmShown };
+      b.lastHit = { side: def.side, d: total, tm: tmShown }; (b.hits = b.hits || []).push({ att, def, d: total, tm: tmShown });
       if (mv.fx.heal && !att.ko) { const h = Math.round(att.hpMax * mv.fx.heal); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} healed ${h} HP.`); }
       if (mv.fx.drain) { const h = Math.round(total * mv.fx.drain); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} drained ${h} HP.`); }
       if (!def.ko) {
@@ -213,7 +213,7 @@
   /* the player's turn: {move: i} | {switchTo: i} | {item: 'berry'} | {cell: true} | {run: true} */
   function turn(st, b, act) {
     if (b.over) return b;
-    b.swapIn = ''; b.lastHit = null; b.caught = false;
+    b.swapIn = ''; b.lastHit = null; b.caught = false; b.hits = [];
     const me = A(b), foe = E(b);
     if (b.need === 'switch') {   /* a forced switch after a knockout costs no turn */
       if (act.switchTo == null || b.me[act.switchTo].ko) return b;
@@ -365,7 +365,9 @@
     return { c, res, from: o.f };
   }
 
-  window.WB = { TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
+  /* sprites with attack and knocked-out poses (wilds/sprites/pose/NAME_atk.webp and NAME_ko.webp) */
+  const POSES = ["anhero", "anigari", "ano", "blackbird", "caspic", "chaser", "conquer", "copyright", "dethtech", "devic", "doghunter", "dollion", "doommaster", "envival", "eyianix", "felodese", "flick", "furnace", "glacier", "glitch", "gloom", "goodbye", "hemo", "hole", "hole_devil", "hush", "ixis", "izumi", "kuikya", "limit", "lycion", "marrowline", "mothermushroom", "painter", "parda", "radiant", "rainbowripper", "redwalker", "reflux", "renku", "ronin", "seam", "serpentine", "sna", "snavo", "soundemon", "stitchheart", "tangler", "tomb", "toon", "tulu", "unbreakable", "uquna", "veinripper", "vor", "walker", "weepingangel", "whorl", "xainbow"];
+  window.WB = { POSES, TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
     env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
     DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive, formMoves };
 })();
