@@ -25,6 +25,7 @@ My all-in-one everyday app. One icon on my phone for travel, workouts and (soon)
 - **Clothes** (`clothes/`): wardrobe with photos, daily outfit log, outfit suggestions from the weather, laundry, cost per wear, forgotten clothes.
 - **Shaving** (`shaving/`): days since and next shave per area, blade use, spare blades to the shopping list, skin tips, reminders.
 - **Monster** (`monster/`): every Monster Energy can with its picture, +1 each time you drink one, a checklist of what you've had and haven't, which cans are in Dutch shops now, ratings, your own photos and stats.
+- **Hatchery** (`hatch/`): walk to hatch mystery eggs. Eggs warm up in incubators with your real steps (phone or Garmin); what hatches joins your Wilds collection.
 - **Bottom bar and shortcuts**: one bar on every page (Today, three apps you pick, Apps for everything else) and long-press shortcuts to Assistant, To-do, Travel and Workout.
 - **Account and sync**: log in once in Settings → Account (same login as Workout) and everything, including receipt files and clothing photos, is on all your devices.
 - **Privacy lock**: a PIN for the whole app, with an extra lock on Notes and Money.

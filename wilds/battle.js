@@ -300,34 +300,83 @@
     return { icon: (e.part === 'night' ? '🌙' : e.part === 'dusk' ? '🌆' : '☀️') + (e.rain ? '🌧' : '') + (e.cold ? '🥶' : ''), name: (e.part === 'night' ? 'Night' : e.part === 'dusk' ? 'Dusk' : 'Day') + (e.rain ? ' · rain' : '') + (e.cold ? ' · freezing' : ''),
       more: more.map(k => W.TYPE_ICON[k] + ' ' + k).join(', ') }; }
 
-  /* ---------- eggs: hatch with your real steps ---------- */
-  const EGG_STEPS = [2000, 4000, 7000, 10000], EGG_MAX = 3;
+  /* ---------- 🥚 eggs: the Hatchery ----------
+     Up to 9 eggs in storage. Only eggs in an incubator count your real steps (phone or Garmin).
+     You don't know what's inside until it hatches: the egg's colour only tells you how rare it can be.
+     Incubators: one Forever incubator, plus Super incubators (3 eggs each, 1.5× faster). */
+  const EGG_STEPS = [2000, 4000, 7000, 10000], EGG_MAX = 9;
+  const EGG_KIND = [{ n: 'Moss egg', c1: '#7bd389', c2: '#2f7a46' }, { n: 'Tide egg', c1: '#7ac8ff', c2: '#2c5fa8' }, { n: 'Dusk egg', c1: '#c79bff', c2: '#5a2c9a' }, { n: 'Sun egg', c1: '#ffd65a', c2: '#c27a00' }];
+  const FROZEN_KIND = { n: 'Frozen egg', c1: '#e8fbff', c2: '#6fc4e6' };
+  const eggTier = e => e.need >= 10000 ? 3 : e.need >= 7000 ? 2 : e.need >= 4000 ? 1 : 0;
+  const eggKind = e => e.frost ? FROZEN_KIND : EGG_KIND[eggTier(e)];
+  const eggRar = e => e.frost ? [0, 1, 2, 3] : [eggTier(e)];   /* what can be inside */
   function stepsOn(day) { try { const wa = K.get('watch', null), wd = wa && wa.days && wa.days[day]; if (wd && wd.steps) return +wd.steps; return +(((K.get('steps', {}) || {}).hist || {})[day]) || 0; } catch (e) { return 0; } }
-  function dropEgg(st, world) {
-    st.eggs = st.eggs || []; if (st.eggs.length >= EGG_MAX) { st.coins += 50; return '🪙 50 (egg slots full)'; }
-    const pool = D().roster.filter(c => c.w <= Math.max(world || 0, st.maxWorld || 0)), r = Math.random(), rar = r < 0.5 ? 0 : r < 0.8 ? 1 : r < 0.95 ? 2 : 3;
-    const opts = pool.filter(c => c.r === rar), c = pick(opts.length ? opts : pool);
-    st.eggs.push({ id: Math.random().toString(36).slice(2, 8), k: c.k, need: EGG_STEPS[c.r], have: 0, t: now() });
-    return `🥚 an egg (${EGG_STEPS[c.r].toLocaleString()} steps)`;
+  /* incubators; older saves get theirs here and their eggs go straight in */
+  function incs(st) {
+    if (!st.incs) { st.incs = [{ id: 'inf', n: 'Forever incubator' }, { id: 's1', n: 'Super incubator', uses: 3, boost: 1.5 }, { id: 's2', n: 'Super incubator', uses: 3, boost: 1.5 }];
+      (st.eggs || []).forEach(e => { if (e.inc === undefined) { const free = st.incs.find(i => !(st.eggs || []).some(x => x.inc === i.id)); e.inc = free ? free.id : ''; } }); }
+    return st.incs;
   }
-  /* new steps since we last looked go to every egg; returns the creatures that hatched */
+  const freeInc = st => incs(st).find(i => !(st.eggs || []).some(e => e.inc === i.id));
+  function addEgg(st, egg) {
+    st.eggs = st.eggs || []; incs(st); if (st.eggs.length >= EGG_MAX) return false;
+    const e = Object.assign({ id: Math.random().toString(36).slice(2, 8), have: 0, t: now(), inc: '' }, egg); st.eggs.push(e);
+    if (st.autoInc !== false) { const f = freeInc(st); if (f) e.inc = f.id; }
+    return e;
+  }
+  function eggFor(st, world, rar) {
+    const pool = D().roster.filter(c => c.w <= Math.max(world || 0, st.maxWorld || 0)), r = Math.random();
+    if (rar == null) rar = r < 0.5 ? 0 : r < 0.8 ? 1 : r < 0.95 ? 2 : 3;
+    const opts = pool.filter(c => c.r === rar), c = pick(opts.length ? opts : pool); return { k: c.k, need: EGG_STEPS[c.r] };
+  }
+  function dropEgg(st, world) {
+    const e = addEgg(st, eggFor(st, world)); if (!e) { st.coins += 50; return '🪙 50 (egg storage full)'; }
+    return `🥚 a ${eggKind(e).n}`;
+  }
+  function setInc(st, eggId, incId) {
+    const e = (st.eggs || []).find(x => x.id === eggId); if (!e || e.ready) return false;
+    if (!incId) { e.inc = ''; return true; }
+    if (!incs(st).some(i => i.id === incId)) return false; const busy = st.eggs.find(x => x.inc === incId); if (busy) busy.inc = '';
+    e.inc = incId; return true;
+  }
+  /* new steps since we last looked go to the eggs in incubators; returns the eggs that just became ready */
   function walkEggs(st) {
+    incs(st);
     const day = W.ymd(now()), cur = stepsOn(day), s = st.eggStep || { day, n: cur }; let add = 0;
     if (s.day === day) add = Math.max(0, cur - s.n); else add = Math.max(0, stepsOn(s.day) - s.n) + cur;
     st.eggStep = { day, n: cur };
     const out = []; if (!st.eggs || !st.eggs.length || !add) return out;
-    for (const e of st.eggs) e.have = Math.min(e.need, e.have + add);
-    for (const e of st.eggs.filter(x => x.have >= x.need)) {
-      const c = W.byKey(e.k); if (!c) continue; const breach = Math.random() < 1 / 100;
-      const res = W.addToDex(st, c, Math.max(5, Math.round(W.worldLvl(st.maxWorld || 0) * 0.8)), now(), breach, e.shiny ? 'sh' : undefined);
-      if (res === 'new') st.dex[c.k].tm = pick(TEMP_KEYS);
-      if (e.frost && !st.dex[c.k].frost) { st.dex[c.k].frost = 1; if (st.fest) st.fest.frostCaught = (st.fest.frostCaught || 0) + 1; }
-      st.dex[c.k].hatched = (st.dex[c.k].hatched || 0) + 1; st.total.caught++;
-      W.addLog(st, now(), `🐣 An egg hatched: ${breach ? '⚠ Breach ' : ''}${c.n}!`, breach ? 'breach' : 'catch'); out.push({ c, res, breach, shiny: !!e.shiny, frost: !!e.frost });
-    }
-    st.eggs = st.eggs.filter(x => x.have < x.need);
+    for (const e of st.eggs) { if (e.ready || !e.inc) continue; const inc = st.incs.find(i => i.id === e.inc); if (!inc) { e.inc = ''; continue; }
+      e.have = Math.min(e.need, e.have + Math.round(add * (inc.boost || 1))); if (e.have >= e.need) { e.ready = true; out.push(e); } }
     return out;
   }
+  /* crack it open */
+  function hatch(st, id) {
+    const e = (st.eggs || []).find(x => x.id === id && x.ready); if (!e) return null;
+    const c = W.byKey(e.k); if (!c) { st.eggs = st.eggs.filter(x => x !== e); return null; }
+    const breach = Math.random() < 1 / 60, look = e.shiny ? 'sh' : W.rollLook(st, c, Math.random, now()) || null, lvl = Math.max(5, Math.round(W.worldLvl(st.maxWorld || 0) * 0.8));
+    const res = W.addToDex(st, c, lvl, now(), breach, look);
+    if (res === 'new') st.dex[c.k].tm = pick(TEMP_KEYS);
+    if (e.frost && !st.dex[c.k].frost) { st.dex[c.k].frost = 1; if (st.fest) st.fest.frostCaught = (st.fest.frostCaught || 0) + 1; }
+    st.dex[c.k].hatched = (st.dex[c.k].hatched || 0) + 1; st.total.caught++; st.total.hatched = (st.total.hatched || 0) + 1; if (breach) st.total.breach = (st.total.breach || 0) + 1;
+    const inc = st.incs.find(i => i.id === e.inc); if (inc && inc.uses) { inc.uses--; if (!inc.uses) st.incs = st.incs.filter(i => i !== inc); }
+    st.eggs = st.eggs.filter(x => x !== e);
+    /* the freed incubator takes the next waiting egg */
+    if (st.autoInc !== false) { const f = freeInc(st), next = st.eggs.find(x => !x.inc && !x.ready); if (f && next) next.inc = f.id; }
+    W.addLog(st, now(), `🐣 An egg hatched: ${look === 'sh' ? '✨ Shiny ' : ''}${breach ? '⚠ Breach ' : ''}${c.n}!`, breach || look === 'sh' ? 'breach' : 'catch');
+    return { c, res, breach, look, frost: !!e.frost, lvl: st.dex[c.k].lvl, tm: st.dex[c.k].tm, kind: eggKind(e) };
+  }
+  /* one free egg a day, and one more on a 10,000-step day */
+  const dailyEggReady = st => (st.eggGift || {}).day !== W.ymd(now());
+  const walkEggReady = st => stepsOn(W.ymd(now())) >= 10000 && (st.eggGift || {}).walk !== W.ymd(now());
+  function claimEgg(st, which) {
+    const d = W.ymd(now()); st.eggGift = st.eggGift || {};
+    if (which === 'walk' ? !walkEggReady(st) : !dailyEggReady(st)) return null;
+    const r = Math.random(), e = addEgg(st, eggFor(st, st.maxWorld, which === 'walk' ? (r < 0.5 ? 1 : r < 0.85 ? 2 : 3) : null)); if (!e) return null;
+    if (which === 'walk') st.eggGift.walk = d; else st.eggGift.day = d; return e;
+  }
+  const INC_PRICE = 600;
+  function buyInc(st) { if (st.coins < INC_PRICE) return false; st.coins -= INC_PRICE; incs(st).push({ id: 's' + Math.random().toString(36).slice(2, 6), n: 'Super incubator', uses: 3, boost: 1.5 }); return true; }
 
   /* ---------- rival: Agent Vex, once a day ---------- */
   const RIVAL = 'Agent Vex';
@@ -401,6 +450,6 @@
   /* sprites with attack and knocked-out poses (wilds/sprites/pose/NAME_atk.webp and NAME_ko.webp) */
   const POSES = ["anhero", "anigari", "ano", "blackbird", "caspic", "chaser", "conquer", "copyright", "dethtech", "devic", "doghunter", "dollion", "doommaster", "envival", "eyianix", "felodese", "flick", "furnace", "glacier", "glitch", "gloom", "goodbye", "hemo", "hole", "hole_devil", "hush", "ixis", "izumi", "kuikya", "limit", "lycion", "marrowline", "mothermushroom", "painter", "parda", "radiant", "rainbowripper", "redwalker", "reflux", "renku", "ronin", "seam", "serpentine", "sna", "snavo", "soundemon", "stitchheart", "tangler", "tomb", "toon", "tulu", "unbreakable", "uquna", "veinripper", "vor", "walker", "weepingangel", "whorl", "xainbow"];
   window.WB = { POSES, TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
-    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
+    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, EGG_KIND, eggKind, eggTier, eggRar, incs, freeInc, addEgg, eggFor, setInc, hatch, dailyEggReady, walkEggReady, claimEgg, INC_PRICE, buyInc, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
     DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive, RAID_TURNS, RAID_TRIES, RAID_MARKS, TITAN, raidTries, raidStart, raidDone, formMoves };
 })();

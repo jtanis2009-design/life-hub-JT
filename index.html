@@ -965,6 +965,7 @@ const ICON = {
   notes: '<path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M14.5 3.5V8h4.5M9 12h6M9 16h6"/>',
   countdown: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
   monster: '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>',
+  egg: '<path d="M12 3c-3.5 0-7 6-7 11a7 7 0 0 0 14 0c0-5-3.5-11-7-11z"/><path d="M8 13l2 1.5 2-2 2 2 2-1.5"/>',
   wilds: '<path d="M4 20c1-5 2-9 3-12M9 20c0-5 1-10 3-15M14 20c0-4 1-8 3-11M19 20c0-3 .5-5 1.5-7"/>',
   anime: '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>',
   tomorrow: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M9 12l2 2 4-4"/>',
@@ -1011,9 +1012,10 @@ const APPS = [
   { id: 'shave', name: 'Shaving', sub: 'Days & blades', c: '#ff6f6f', href: 'shaving/' },
   { id: 'monster', name: 'Monster', sub: 'Cans & collection', c: '#ff3d00', href: 'monster/' },
   { id: 'wilds', name: 'Wilds', sub: 'Uquna roams 24/7', c: '#7fd6ff', href: 'wilds/' },
+  { id: 'egg', name: 'Hatchery', sub: 'Walk to hatch mystery eggs', c: '#ffd65a', href: 'hatch/' },
 ];
 const APP_GROUPS = [['Daily', ['add', 'tomorrow', 'ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-  ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['wilds', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
+  ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['wilds', 'egg', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
 function drawApps() {
   const q = ($('#appSearch') && $('#appSearch').value || '').trim().toLowerCase(), hidden = get('hub.apps.hidden', []) || [], use = get('hub.appuse', {}) || {};
   const tile = (a, hid) => `<a class="app${hid ? ' hid' : ''}" href="${a.href}" data-app="${a.id}" style="--c:${a.c}" title="${a.sub}">

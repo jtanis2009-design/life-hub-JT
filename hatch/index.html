@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hatchery · Uquna</title>
+<meta name="theme-color" content="#0b0607">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .stats4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stats4 div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; text-align: center; }
+  .stats4 b { display: block; font-size: 19px; font-weight: 800; } .stats4 small { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .sec { font-weight: 800; margin: 16px 0 8px; } .sec small { color: var(--muted); font-weight: 600; margin-left: 6px; }
+  .bar { height: 8px; border-radius: 9px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--c); border-radius: 9px; transition: width .4s; }
+  /* an egg, drawn in CSS: two colours, a few spots, a shine */
+  .egg { --c1: #7bd389; --c2: #2f7a46; position: relative; width: 56px; height: 72px; border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%; flex: none;
+    background: radial-gradient(circle at 35% 28%, #fff9 0 7%, transparent 8%), radial-gradient(circle at 64% 58%, var(--c2) 0 9%, transparent 10%), radial-gradient(circle at 30% 70%, var(--c2) 0 7%, transparent 8%),
+      radial-gradient(circle at 70% 26%, var(--c2) 0 6%, transparent 7%), linear-gradient(160deg, var(--c1), color-mix(in srgb, var(--c1) 55%, var(--c2))); box-shadow: inset -6px -8px 14px #0004, 0 4px 10px #0006; }
+  .egg.big { width: 150px; height: 192px; }
+  .egg.ready { animation: wob 1.4s ease-in-out infinite; box-shadow: inset -6px -8px 14px #0004, 0 0 18px #ffd65a; }
+  @keyframes wob { 0%,60%,100% { transform: rotate(0) } 70% { transform: rotate(-8deg) } 80% { transform: rotate(7deg) } 90% { transform: rotate(-4deg) } }
+  .incs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .inc { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 10px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; font: inherit; color: var(--text); }
+  .inc.ready { border-color: #ffd65a; background: linear-gradient(180deg, #2a2410, var(--surface)); }
+  .inc .nm { font-weight: 800; font-size: 13px; } .inc small { color: var(--muted); font-size: 11.5px; } .inc .bar { width: 100%; }
+  .inc .tag { position: absolute; top: 8px; right: 8px; font-size: 10.5px; color: var(--muted); }
+  .inc.empty { border-style: dashed; color: var(--muted); min-height: 150px; justify-content: center; }
+  .store { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .store button { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; color: var(--text); }
+  .store button small { font-size: 10.5px; color: var(--muted); } .store .egg { width: 42px; height: 54px; }
+  .gift { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+  .gift .grow { flex: 1; min-width: 0; } .gift b { display: block; } .gift small { color: var(--muted); }
+  .guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .guide div { display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px; font-size: 12px; } .guide .egg { width: 30px; height: 38px; }
+  .r0 { color: #9aa0a8 } .r1 { color: #4cd964 } .r2 { color: #2fa8ff } .r3 { color: #ffb300 }
+  .pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin-top: 8px; }
+  .pool div { text-align: center; font-size: 10px; } .pool img { width: 56px; height: 56px; object-fit: contain; } .pool .no img { filter: brightness(0) opacity(.45); }
+  /* the hatching scene */
+  .scene { position: fixed; inset: 0; z-index: 90; background: radial-gradient(circle at 50% 42%, #2a3350, #07080d 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff; text-align: center; padding: 20px; }
+  .scene .stage { position: relative; width: 260px; height: 260px; display: grid; place-items: center; }
+  .scene .egg.shake1 { animation: sh .5s ease-in-out 2; } .scene .egg.shake2 { animation: sh .35s ease-in-out 3; } .scene .egg.shake3 { animation: sh .18s linear 6; }
+  @keyframes sh { 25% { transform: rotate(-12deg) translateX(-4px) } 75% { transform: rotate(12deg) translateX(4px) } }
+  .crack { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s; } .crack.on { opacity: 1; }
+  .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 95; transition: opacity .25s; } .flash.on { opacity: 1; }
+  .rays { position: absolute; width: 360px; height: 360px; border-radius: 50%; background: repeating-conic-gradient(#ffffff22 0 8deg, transparent 8deg 22deg); animation: spin 14s linear infinite; opacity: 0; transition: opacity .6s; } .rays.on { opacity: 1; }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .born { position: relative; width: 210px; height: 210px; object-fit: contain; transform: scale(.2); opacity: 0; transition: transform .6s cubic-bezier(.2, 1.6, .4, 1), opacity .3s; } .born.on { transform: scale(1); opacity: 1; }
+  .scene h2 { margin: 0; font-size: 26px; } .scene .txt { min-height: 3.4em; font-size: 15px; } .scene .btns { display: flex; gap: 8px; opacity: 0; transition: opacity .4s; } .scene .btns.on { opacity: 1; }
+  .badge { display: inline-block; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 800; margin: 2px; background: #ffffff1a; }
+  .badge.new { background: #4cd964; color: #062; } .badge.sh { background: #ffd700; color: #432; } .badge.br { background: #ff3df0; color: #fff; }
+  .brimg { filter: hue-rotate(160deg) saturate(1.8) drop-shadow(0 0 6px #ff3df0); }
+  .shimg { filter: hue-rotate(60deg) saturate(1.6) brightness(1.15) drop-shadow(0 0 10px #ffd700); }
+  .frimg { filter: hue-rotate(185deg) saturate(.55) brightness(1.3) drop-shadow(0 0 5px #9fe8ff); }
+  .sheet-bg { position: fixed; inset: 0; z-index: 80; background: #000a; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet-bg .sheet { background: var(--surface); width: 100%; max-width: 560px; max-height: 86vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+</style>
+</head>
+<body style="--c:#ffd65a">
+<div class="wrap" id="app"></div>
+<script src="../lib/kit.js"></script>
+<script src="../lib/agenda.js"></script>
+<script src="../wilds/data.js"></script>
+<script src="../lib/wilds.js"></script>
+<script src="../wilds/battle.js"></script>
+<script>
+/* 🥚 Hatchery: a walking-and-hatching minigame on top of Wilds.
+   Your eggs live in your Wilds save; what hatches joins your Wilds collection. */
+const { esc } = K, W = Wilds, DATA = W.data(), SP = '../wilds/sprites/';
+let st = W.run().st;
+const save = () => W.save(st), fresh = () => (st = W.run().st);
+const eggHtml = (e, cls) => { const k = WB.eggKind(e); return `<span class="egg ${cls || ''}" style="--c1:${k.c1};--c2:${k.c2}"></span>`; };
+const n = x => Math.round(x).toLocaleString();
+
+/* small sounds made on the fly (they follow the Wilds sound setting) */
+let AC = null;
+function sfx(kind) {
+  if (!K.get('wilds.sound', true)) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { return; }
+  const P = { tap: [[300, 240, .08, 'triangle']], crack: [[900, 300, .07, 'square']], pop: [[200, 900, .25, 'sine'], [523, 523, .1, 'triangle', .25], [784, 784, .12, 'triangle', .36], [1046, 1046, .35, 'triangle', .5]] }[kind] || [];
+  const t0 = AC.currentTime;
+  for (const [f1, f2, d, type, at] of P) { const o = AC.createOscillator(), g = AC.createGain(), t = t0 + (at || 0); o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + d);
+    g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + .02); }
+}
+
+/* read the latest phone steps (Android app), then feed the incubators */
+function walk() { try { K.readSteps && K.readSteps(); } catch (e) {} const out = WB.walkEggs(st); save(); if (out.length) { sfx('tap'); K.toast(`🥚 ${out.length > 1 ? out.length + ' eggs are' : 'An egg is'} ready to hatch!`); } }
+
+function render() {
+  const eggs = st.eggs || [], incs = WB.incs(st), today = W.ymd(Date.now()), steps = WB.stepsOn(today), ready = eggs.filter(e => e.ready);
+  let h = K.header('Hatchery', 'egg');
+  h += `<div class="stats4"><div><b class="num">${n(steps)}</b><small>steps today</small></div><div><b class="num">${eggs.length}/${WB.EGG_MAX}</b><small>eggs</small></div>
+    <div><b class="num">${st.total.hatched || 0}</b><small>hatched</small></div><div><b class="num">🪙 ${n(st.coins)}</b><small>coins</small></div></div>`;
+  if (!steps && !(K.get('steps', {}) || {}).hist && !(K.get('watch', null) || {}).days) h += `<p class="note">Eggs need your steps. Turn on step counting on the Today page (Android app or Garmin).</p>`;
+  /* gifts */
+  const gd = WB.dailyEggReady(st), gw = WB.walkEggReady(st), walked = ((st.eggGift || {}).walk === today);
+  h += `<div class="gift"><span style="font-size:26px">🎁</span><div class="grow"><b>Daily egg</b><small>${gd ? 'A free egg is waiting for you.' : 'Come back tomorrow for the next one.'}</small></div><button class="btn" type="button" data-claim="day" ${gd && eggs.length < WB.EGG_MAX ? '' : 'disabled'}>${gd ? 'Take it' : '✓'}</button></div>
+    <div class="gift"><span style="font-size:26px">🚶</span><div class="grow"><b>10,000-step egg</b><small>${walked ? 'Earned today. Nice walking!' : `Walk 10,000 steps today for a better egg (no Moss eggs). ${n(Math.min(steps, 10000))}/10,000`}</small>
+      ${walked ? '' : `<div class="bar" style="margin-top:5px"><i style="width:${Math.min(100, steps / 100)}%"></i></div>`}</div><button class="btn" type="button" data-claim="walk" ${gw && eggs.length < WB.EGG_MAX ? '' : 'disabled'}>${walked ? '✓' : 'Take it'}</button></div>`;
+  /* incubators */
+  h += `<div class="sec">Incubators<small>${ready.length ? `${ready.length} ready: tap to hatch!` : 'only eggs in here count your steps'}</small></div><div class="incs">`;
+  for (const inc of incs) {
+    const e = eggs.find(x => x.inc === inc.id), tag = inc.uses ? `${inc.uses} left · 1.5×` : '∞';
+    if (!e) { h += `<div class="inc empty"><span class="tag">${tag}</span>🪺<small>${esc(inc.n)}: empty${eggs.some(x => !x.inc && !x.ready) ? '. Tap an egg below to put it in.' : ''}</small></div>`; continue; }
+    const k = WB.eggKind(e), pct = Math.min(100, e.have / e.need * 100);
+    h += `<button type="button" class="inc${e.ready ? ' ready' : ''}" data-egg="${e.id}"><span class="tag">${tag}</span>${eggHtml(e, e.ready ? 'ready' : '')}<span class="nm">${esc(k.n)}</span>
+      ${e.ready ? '<b style="color:#ffd65a">Tap to hatch!</b>' : `<div class="bar"><i style="width:${pct}%"></i></div><small>${n(e.need - e.have)} steps to go</small>`}</button>`;
+  }
+  h += `</div><button class="btn block" type="button" data-buyinc style="margin-top:8px" ${st.coins < WB.INC_PRICE ? 'disabled' : ''}>➕ Super incubator (3 eggs, 1.5× faster): 🪙 ${n(WB.INC_PRICE)}</button>`;
+  /* storage */
+  const waiting = eggs.filter(x => !x.inc);
+  h += `<div class="sec">Egg storage<small>${waiting.length ? 'tap an egg to warm it up' : 'every egg is in an incubator'}</small></div>`;
+  h += waiting.length ? `<div class="store">${waiting.map(e => `<button type="button" data-egg="${e.id}">${eggHtml(e)}<b style="font-size:11.5px">${esc(WB.eggKind(e).n)}</b><small>${n(e.need)} steps</small></button>`).join('')}</div>` : '';
+  if (!eggs.length) h += `<p class="note">No eggs yet. Take today's free egg above, or find them in Wilds: wild battles, ${WB.RIVAL}, the Directorate and Frostbreach.</p>`;
+  /* guide */
+  h += `<div class="sec">What's inside?<small>you only find out when it hatches</small></div><div class="guide">${WB.EGG_KIND.map((k, i) => `<div data-guide="${i}">${eggHtml({ need: WB.EGG_STEPS[i] })}<span><b>${esc(k.n)}</b><br>${n(WB.EGG_STEPS[i])} steps · <span class="r${i}">${W.RARITY[i]}</span></span></div>`).join('')}
+    <div data-guide="f">${eggHtml({ frost: 1, need: 3000 })}<span><b>Frozen egg</b><br>3,000 steps · any rarity, hatches Frostbitten</span></div></div>
+    <p class="small muted" style="margin-top:8px">Tap an egg type to see what can hatch from it. Hatched creatures join your <a href="../wilds/">Wilds</a> collection, sometimes in a rare look or even Shiny.</p>`;
+  K.$('#app').innerHTML = h;
+}
+
+/* what can hatch from an egg kind */
+function poolSheet(rars, title) {
+  const pool = DATA.roster.filter(c => rars.includes(c.r) && c.w <= Math.max(st.maxWorld || 0, 1));
+  sheet(`<h2 style="margin:0 0 4px">${esc(title)}</h2><p class="small muted">${pool.length} creatures can hatch from it (from the worlds you've opened). Silhouettes are ones you don't have yet.</p>
+    <div class="pool">${pool.map(c => `<div class="${st.dex[c.k] ? '' : 'no'}"><img src="${SP + c.img}" alt="" loading="lazy"><br>${st.dex[c.k] ? esc(c.n) : '???'}</div>`).join('')}</div>`);
+}
+function sheet(html) { const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.innerHTML = `<div class="sheet">${html}<button class="btn block" type="button" data-close style="margin-top:12px">Close</button></div>`;
+  document.body.appendChild(bg); bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); }); return bg; }
+function eggSheet(e) {
+  const k = WB.eggKind(e), incs = WB.incs(st), cur = incs.find(i => i.id === e.inc);
+  const bg = sheet(`<div style="display:flex;gap:14px;align-items:center">${eggHtml(e)}<div><h2 style="margin:0">${esc(k.n)}</h2><div class="small muted">${n(e.have)} / ${n(e.need)} steps · ${cur ? 'in the ' + esc(cur.n) : 'in storage'}</div></div></div>
+    <div class="sec">Put it in</div>${incs.map(i => { const busy = (st.eggs || []).find(x => x.inc === i.id); return `<button class="btn block" type="button" data-inc="${i.id}" style="margin-bottom:6px" ${i.id === e.inc ? 'disabled' : ''}>${i.uses ? '⚡' : '♾️'} ${esc(i.n)}${i.uses ? ` (${i.uses} left, 1.5×)` : ''}${busy && busy !== e ? ' · swaps the egg in it' : i.id === e.inc ? ' · here now' : ''}</button>`; }).join('')}
+    ${cur ? '<button class="btn block" type="button" data-inc="" style="opacity:.7">Take it out (back to storage)</button>' : ''}
+    <button class="btn block" type="button" data-pool style="margin-top:8px">🔍 What can hatch from it?</button>`);
+  bg.addEventListener('click', ev => { const b = ev.target.closest('[data-inc]'); if (b) { fresh(); WB.setInc(st, e.id, b.dataset.inc); save(); bg.remove(); render(); sfx('tap'); }
+    if (ev.target.closest('[data-pool]')) { bg.remove(); poolSheet(WB.eggRar(e), k.n); } });
+}
+
+/* 🐣 the hatching scene */
+function hatchScene(e) {
+  const r = WB.hatch(st, e.id); if (!r) return; save();
+  const sc = document.createElement('div'); sc.className = 'scene';
+  const crack = `<svg class="crack" viewBox="0 0 150 192"><path d="M20 90 L45 80 L55 100 L75 85 L90 104 L108 86 L130 98" fill="none" stroke="#2a1a0a" stroke-width="4" stroke-linejoin="round"/></svg>`;
+  sc.innerHTML = `<div class="stage"><div class="rays"></div><div style="position:relative">${eggHtml(e, 'big')}${crack}</div></div><div class="txt">Oh?</div><div class="btns"><button class="btn" type="button" data-done>Nice</button><a class="btn" href="../wilds/">See it in Wilds</a></div>`;
+  const flash = document.createElement('div'); flash.className = 'flash';
+  document.body.append(sc, flash);
+  const egg = sc.querySelector('.egg'), txt = sc.querySelector('.txt');
+  const steps = [[300, () => { egg.classList.add('shake1'); sfx('tap'); }], [1400, () => { egg.classList.remove('shake1'); egg.classList.add('shake2'); sfx('crack'); sc.querySelector('.crack').classList.add('on'); txt.textContent = 'Something is moving…'; }],
+    [2500, () => { egg.classList.remove('shake2'); egg.classList.add('shake3'); sfx('crack'); }], [3400, () => { flash.classList.add('on'); sfx('pop'); }],
+    [3700, () => { const c = r.c, look = r.look === 'sh' ? 'shimg' : r.breach ? 'brimg' : r.frost ? 'frimg' : '';
+      const sk = r.look && r.look[0] === 's' && r.look[1] === ':' && c.sk ? 'skin/' + c.sk[+r.look.slice(2)][1] : c.img, vf = r.look && r.look[0] === 'v' && c.v ? c.v[+r.look.slice(2)][1] : '';
+      sc.querySelector('.stage').innerHTML = `<div class="rays on"></div><img class="born ${look}" src="${SP + sk}" alt="" ${vf ? `style="filter:${vf}"` : ''}>`;
+      requestAnimationFrame(() => requestAnimationFrame(() => sc.querySelector('.born').classList.add('on')));
+      flash.classList.remove('on');
+      txt.innerHTML = `<h2>${esc(c.n)}</h2><div><span class="r${c.r}">${W.RARITY[c.r]}</span> · ${W.TYPE_ICON[c.t] || ''} ${esc(c.t)} · Lv ${r.lvl}</div>
+        <div>${r.res === 'new' ? '<span class="badge new">NEW!</span>' : `<span class="badge">×${st.dex[c.k].n}</span>`}${r.look === 'sh' ? '<span class="badge sh">✨ SHINY</span>' : r.look ? `<span class="badge">🎨 ${esc(W.lookName(c, r.look))}</span>` : ''}${r.breach ? '<span class="badge br">⚠ Breach</span>' : ''}${r.frost ? '<span class="badge">❄ Frostbitten</span>' : ''}${r.tm && WB.TEMPS[r.tm] ? `<span class="badge">${esc(WB.TEMPS[r.tm].n)}</span>` : ''}</div>`;
+      sc.querySelector('.btns').classList.add('on'); }]];
+  steps.forEach(([t, f]) => setTimeout(f, t));
+  sc.addEventListener('click', ev => { if (ev.target.closest('[data-done]')) { sc.remove(); flash.remove(); render(); } });
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, [data-guide]'); if (!b || b.closest('.sheet') || b.closest('.scene')) return; const d = b.dataset;
+  if (d.egg) { fresh(); const egg = (st.eggs || []).find(x => x.id === d.egg); if (!egg) return render();
+    if (egg.ready) return hatchScene(egg);
+    if (!egg.inc) { const f = WB.freeInc(st); if (f) { WB.setInc(st, egg.id, f.id); save(); sfx('tap'); K.toast(`${WB.eggKind(egg).n} is warming up in the ${f.n}`); return render(); } }
+    eggSheet(egg); }
+  else if (d.claim) { fresh(); const egg = WB.claimEgg(st, d.claim); if (egg) { save(); sfx('pop'); K.toast(`🥚 You got a ${WB.eggKind(egg).n}!`); } render(); }
+  else if (d.buyinc != null) { fresh(); if (WB.buyInc(st)) { save(); sfx('tap'); K.toast('New Super incubator'); const f = WB.freeInc(st), w = (st.eggs || []).find(x => !x.inc && !x.ready); if (f && w) { WB.setInc(st, w.id, f.id); save(); } } render(); }
+  else if (d.guide != null) poolSheet(d.guide === 'f' ? [0, 1, 2, 3] : [+d.guide], d.guide === 'f' ? 'Frozen egg' : WB.EGG_KIND[+d.guide].n);
+});
+
+walk(); render();
+setInterval(() => { if (document.querySelector('.scene, .sheet-bg')) return; fresh(); walk(); render(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('.scene')) { fresh(); walk(); render(); } });
+</script>
+</body>
+</html>

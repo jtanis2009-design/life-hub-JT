@@ -206,7 +206,7 @@ let { st, rep } = W.run();
   } catch (e) {}
 })();
 let ciReward = W.checkIn(st, Date.now()); if (ciReward) W.save(st);
-function hatchCheck() { const out = WB.walkEggs(st); W.save(st); out.forEach((x, i) => setTimeout(() => { banner(`🐣 ${x.shiny ? '✨ Shiny ' : ''}${x.frost ? '❄ ' : ''}${x.breach ? '⚠ Breach ' : ''}${x.c.n} hatched!`, x.breach || x.shiny); K.toast(`🐣 An egg hatched: ${x.c.n}${x.res === 'new' ? ' (new!)' : ''}`); }, 1500 + i * 3500)); return out.length; }
+function hatchCheck() { const out = WB.walkEggs(st); W.save(st); if (out.length) setTimeout(() => { banner(`🥚 ${out.length > 1 ? out.length + ' eggs are' : 'An egg is'} ready to hatch!`); K.toast('🥚 Open the Hatchery (🎒 Trainer) to hatch it'); }, 1500); return 0; }
 hatchCheck();
 (function tradeLink() { const q = new URLSearchParams(location.search).get('trade'); if (!q) return; history.replaceState(null, '', location.pathname);
   const r = WB.receive(st, q); W.save(st); setTimeout(() => r.err ? K.toast(r.err) : (banner(`🔁 ${r.c.n} arrived from ${r.from}!`), K.toast(`${r.from} sent you ${r.c.n}`)), 1600); })();
@@ -696,7 +696,7 @@ function vFest() {
   h += `<div class="sec">Advent doors <small class="muted">${dec && day <= 25 ? 'today\'s and any you missed can be opened' : 'the doors are done for this year'}</small></div><div class="doors">${Array.from({ length: 25 }, (_, i) => { const n = i + 1, open = fs.doors.includes(n), can = dec && n <= day;
     const r = (fs.got || {})[n] || W.DOOR(n); return `<button type="button" data-door="${n}" class="${open ? 'open' : ''}${dec && n === day ? ' today' : ''}" ${open || !can ? 'disabled' : ''} title="${open ? 'Opened' : 'Door ' + n}">${open ? gotTxt(n, r) : `${n}${hint(n) ? `<small>${hint(n)}</small>` : ''}`}</button>`; }).join('')}</div>
     <p class="small muted">Some doors hide more: 🥚 a Frozen egg, 🎁 a held item, ✨ a 6-hour shiny lure. Door 25 has a Shiny Frozen egg.</p>`;
-  h += `<div class="sec">Shard exchange</div>${W.SHARD_SHOP.filter(x => x.id !== 'frost' && x.id !== 'paint').map(x => { const owned = (x.id === 'title' && fs.title) || (x.id === 'hero' && st.heroLook === 'frost'), full = x.id === 'egg' && (st.eggs || []).length >= 3;
+  h += `<div class="sec">Shard exchange</div>${W.SHARD_SHOP.filter(x => x.id !== 'frost' && x.id !== 'paint').map(x => { const owned = (x.id === 'title' && fs.title) || (x.id === 'hero' && st.heroLook === 'frost'), full = x.id === 'egg' && (st.eggs || []).length >= WB.EGG_MAX;
       return `<div class="shopi"><span style="font-size:22px">❄️</span><div class="grow"><b>${esc(x.n)}</b>${owned ? '<div class="small" style="color:#9fe8ff">You have it.</div>' : full ? '<div class="small muted">Egg slots are full.</div>' : ''}</div><button class="btn" type="button" data-shard="${x.id}" ${fs.shards < x.cost || owned || full ? 'disabled' : ''}>❄ ${x.cost}</button></div>`; }).join('')}
     <p class="small muted">From a creature's card: ❄️ Frostbite it (40) or 🎨 paint a new look on it (35). Wins drop shards (about 1 in 16), about 1 in 30 catches is Frostbitten, and Frozen eggs hatch Frostbitten.</p>`;
   return h;
@@ -744,10 +744,9 @@ function vTrainer() {
     ${open ? `<button class="btn block" type="button" data-act="dir" ${fight ? 'disabled' : ''}>${dir.run ? `Continue: ${esc(WB.DIRECTORS[stage].n)}` : 'Challenge the Directorate'}</button>${dir.run ? '<button class="btn block" type="button" data-act="dirquit" style="margin-top:6px;opacity:.7">Give up this run</button>' : ''}`
       : `<p class="small">🔒 Needs Clearance ${WB.DIR_CL} (you have ${W.clearance(st)}). Beat World Wardens to raise it.</p>`}
     ${dir.champ ? `<p class="small" style="margin-top:6px">🏆 Director ${dir.champ}× · +${Math.min(3, dir.champ) * 5}% squad power. They come back stronger.</p>` : dir.best ? `<p class="small muted">Best run: ${dir.best}/5.</p>` : ''}</div>`;
-  const eggs = st.eggs || [], stepsToday = WB.stepsOn(today);
-  h += `<div class="tcard"><h3>🥚 Incubator (${eggs.length}/${WB.EGG_MAX})</h3><p class="small muted">Eggs hatch with your real steps (phone or Garmin). Find them in wild battles, from ${WB.RIVAL} and from the Directorate. Steps today: ${stepsToday.toLocaleString()}.</p>
-    ${eggs.length ? eggs.map(e => { const c = W.byKey(e.k), known = st.dex[e.k]; return `<div class="egg"><span class="e">🥚</span><div class="grow"><b>${known ? esc(c.n) + ' egg' : 'Mystery egg'}</b> <small class="r${c.r}">${W.RARITY[c.r]}</small>
-      <div class="bar" style="margin-top:4px"><i style="width:${Math.round(e.have / e.need * 100)}%"></i></div><small class="muted">${e.have.toLocaleString()} / ${e.need.toLocaleString()} steps</small></div></div>`; }).join('') : '<p class="small">No eggs yet.</p>'}</div>`;
+  const eggs = st.eggs || [], eggsRdy = eggs.filter(e => e.ready).length, warm = eggs.filter(e => e.inc && !e.ready);
+  h += `<a class="tcard" href="../hatch/" style="display:block;text-decoration:none;color:inherit"><h3>🥚 Hatchery ${eggsRdy ? `<span style="color:#ffd65a">· ${eggsRdy} ready to hatch!</span>` : ''}</h3>
+    <p class="small muted">${eggs.length}/${WB.EGG_MAX} eggs, ${warm.length} warming up. ${WB.dailyEggReady(st) ? '🎁 Today\'s free egg is waiting. ' : ''}Open the Hatchery →</p></a>`;
   const b = WB.bag(st), items = Object.keys(WB.ITEMS).filter(id => b[id]), held = Object.keys(st.dex).filter(k => st.dex[k].item);
   h += `<div class="tcard"><h3>🎒 Bag</h3>${items.length ? items.map(id => `<div class="small">${WB.ITEMS[id].i} <b>${esc(WB.ITEMS[id].n)}</b> ×${b[id]}: ${esc(WB.ITEMS[id].d)}</div>`).join('') : '<p class="small muted">No held items. Buy them in the Shop or find them in battles.</p>'}
     ${held.length ? `<p class="small muted" style="margin-top:6px">Holding: ${held.map(k => `${WB.ITEMS[st.dex[k].item].i} ${esc(W.byKey(k).n)}`).join(', ')}</p>` : ''}<p class="small muted">Give an item from a creature's card (📖 Collection or 🐾 Squad).</p></div>`;
@@ -775,10 +774,20 @@ const vLog = () => `<p class="muted small">Since ${new Date(st.born).toLocaleDat
 function render() {
   hud();
   const ready = st.daily ? st.daily.tasks.filter(x => x.have >= x.need && !x.claimed).length : 0;
-  const T = [['hunt', '🌿 Hunt'], ['squad', '🐾 Squad'], ['trainer', `🎒 Trainer${WB.rivalReady(st) && Object.keys(st.dex).length ? ' ❗' : ''}${(st.eggs || []).length ? ' 🥚' : ''}`], ['recon', `🔭 Recon${(st.sweeps || []).length ? ' ' + st.sweeps.length : ''}`], ['reports', `📋 Reports${ready ? ' (' + ready + ')' : ''}`], ...(festNow() ? [['fest', `${festNow().i} ${festNow().n}`]] : []), ['ring', '🧪 Ringer'], ['dex', '📖 Collection'], ['reg', '🏅 Registry'], ['shop', '🛒 Shop'], ['log', '📜 Log']];
-  K.$('#tabs').innerHTML = T.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
   if (tab === 'fest' && !festNow()) tab = 'hunt';
-  K.$('#panel').innerHTML = tab === 'ring' ? vRinger() : tab === 'fest' ? vFest() : tab === 'recon' ? vRecon() : tab === 'reports' ? vReports() : tab === 'squad' ? vSquad() : tab === 'trainer' ? vTrainer() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt();
+  /* 5–6 main tabs; the ones with more pages get a small second row */
+  const eggsReady = (st.eggs || []).some(e => e.ready), rivalDot = WB.rivalReady(st) && Object.keys(st.dex).length;
+  const G = [['hunt', '🌿 Hunt', [['hunt', 'Hunt']]],
+    ['team', '🐾 Team', [['squad', '🐾 Squad'], ['dex', '📖 Collection'], ['reg', '🏅 Registry']]],
+    ['battle', `⚔️ Battle${rivalDot || eggsReady ? ' ❗' : ''}`, [['trainer', `🎒 Trainer${rivalDot ? ' ❗' : ''}${eggsReady ? ' 🥚' : ''}`], ['ring', '🧪 Ringer'], ['recon', `🔭 Recon${(st.sweeps || []).length ? ' ' + st.sweeps.length : ''}`]]],
+    ['reports', `📋 Tasks${ready ? ' (' + ready + ')' : ''}`, [['reports', 'Reports']]],
+    ...(festNow() ? [['fest', `${festNow().i} ${festNow().n}`, [['fest', '']]]] : []),
+    ['shop', '🛒 Shop', [['shop', '🛒 Shop'], ['log', '📜 Log']]]];
+  const g = G.find(x => x[2].some(y => y[0] === tab)) || G[0];
+  K.$('#tabs').innerHTML = G.map(([id, l, sub]) => `<button type="button" data-tab="${(K.get('wilds.last.' + id, '') && sub.some(y => y[0] === K.get('wilds.last.' + id, ''))) ? K.get('wilds.last.' + id, '') : sub[0][0]}" aria-pressed="${g[0] === id}">${l}</button>`).join('');
+  K.put('wilds.last.' + g[0], tab);
+  const subbar = g[2].length > 1 ? `<div class="tabs subtabs">${g[2].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>` : '';
+  K.$('#panel').innerHTML = subbar + (tab === 'ring' ? vRinger() : tab === 'fest' ? vFest() : tab === 'recon' ? vRecon() : tab === 'reports' ? vReports() : tab === 'squad' ? vSquad() : tab === 'trainer' ? vTrainer() : tab === 'dex' ? vDex() : tab === 'reg' ? vRegistry() : tab === 'shop' ? vShop() : tab === 'log' ? vLog() : vHunt());
 }
 
 document.addEventListener('click', e => { if (e.target.closest('[data-ufile]') && !e.target.closest('.sheet')) fileSheet('uquna'); });
