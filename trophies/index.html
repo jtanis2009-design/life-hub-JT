@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trophies · Uquna</title>
+<meta name="theme-color" content="#0b0607">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<script src="../hub.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/kit.css">
+<style>
+  .sec { font-weight: 800; margin: 18px 0 8px; } .sec small { color: var(--muted); font-weight: 600; margin-left: 6px; }
+  .top3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .top3 div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; text-align: center; }
+  .top3 b { display: block; font-size: 22px; font-weight: 800; } .top3 small { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .tr { display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; margin-bottom: 8px; }
+  .tr .ic { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; flex: none; background: #ffffff0d; filter: grayscale(1); opacity: .55; }
+  .tr.t1 .ic { background: linear-gradient(150deg, #d08a52, #6b3a17); filter: none; opacity: 1; }
+  .tr.t2 .ic { background: linear-gradient(150deg, #dfe6ee, #7b8794); filter: none; opacity: 1; }
+  .tr.t3 .ic { background: linear-gradient(150deg, #ffe27a, #b7861a); filter: none; opacity: 1; box-shadow: 0 0 12px #ffd65a66; }
+  .tr .grow { flex: 1; min-width: 0; } .tr b { display: block; font-size: 15px; } .tr small { color: var(--muted); font-size: 12.5px; }
+  .tr .tiers { display: flex; gap: 4px; margin-top: 5px; } .tr .tiers span { font-size: 10.5px; font-weight: 800; border-radius: 6px; padding: 1px 6px; background: #ffffff10; color: var(--muted); }
+  .tr .tiers span.got { color: #111; } .tr .tiers span.got.b1 { background: #d08a52; } .tr .tiers span.got.b2 { background: #dfe6ee; } .tr .tiers span.got.b3 { background: #ffd65a; }
+  .bar { height: 5px; border-radius: 9px; background: var(--line); overflow: hidden; margin-top: 6px; } .bar i { display: block; height: 100%; background: var(--c); }
+  .new { font-size: 10.5px; font-weight: 800; color: #111; background: #4cd964; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 4px; padding: 0 16px; } .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; padding: 7px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; }
+  .chips button[aria-pressed=true] { background: var(--c); border-color: var(--c); color: #111; }
+</style>
+</head>
+<body style="--c:#ffd65a">
+<div class="wrap" id="app"></div>
+<script src="../lib/kit.js"></script>
+<script src="../lib/agenda.js"></script>
+<script src="../lib/extras.js"></script>
+<script src="../lib/trophies.js"></script>
+<script>
+/* 🏆 Trophies: badges across all of Uquna, each with bronze, silver and gold */
+const { esc } = K, n = x => Math.round(x).toLocaleString(), short = x => x >= 1e6 ? +(x / 1e6).toFixed(1) + 'M' : x >= 1e4 ? Math.round(x / 1000) + 'k' : n(x);
+let cat = K.get('trophies.cat', 'all');
+const TIER = ['', 'Bronze', 'Silver', 'Gold'];
+
+function render() {
+  const all = Trophies.check(), got = Trophies.got(), seen = K.get('trophies.seen', {}) || {};
+  const pts = all.reduce((a, t) => a + t.tier, 0), gold = all.filter(t => t.tier === 3).length, any = all.filter(t => t.tier).length;
+  let h = K.header('Trophies', 'trophy');
+  h += `<div class="top3"><div><b>${any}/${all.length}</b><small>trophies</small></div><div><b>${gold}</b><small>gold</small></div><div><b>${pts}/${all.length * 3}</b><small>points</small></div></div>`;
+  const cats = ['all', ...new Set(all.map(t => t.cat))];
+  h += `<div class="sec" style="margin-top:14px"></div><div class="chips">${cats.map(c => `<button type="button" data-cat="${c}" aria-pressed="${cat === c}">${c === 'all' ? 'All' : esc(c)}</button>`).join('')}</div>`;
+  const list = all.filter(t => cat === 'all' || t.cat === cat).sort((a, b) => (b.tier > 0) - (a.tier > 0) || b.tier - a.tier || (b.val / b.goals[0]) - (a.val / a.goals[0]));
+  for (const t of list) {
+    const next = t.goals[t.tier], prev = t.tier ? t.goals[t.tier - 1] : 0, pct = next ? Math.min(100, (t.val - 0) / next * 100) : 100, fresh = t.tier && (seen[t.id] || 0) < t.tier;
+    const when = got[t.id] && got[t.id][t.tier] ? new Date(got[t.id][t.tier]) : null;
+    h += `<div class="tr t${t.tier}"><span class="ic">${t.i}</span><div class="grow"><b>${esc(t.n)}${fresh ? '<span class="new">NEW</span>' : ''}</b><small>${esc(t.d(next || t.goals[2]))}</small>
+      <div class="tiers">${t.goals.map((g, k) => `<span class="b${k + 1}${t.tier > k ? ' got' : ''}">${TIER[k + 1]} ${t.fmt ? t.fmt(g) : short(g)}</span>`).join('')}</div>
+      ${next ? `<div class="bar"><i style="width:${pct}%"></i></div><small>${t.fmt ? t.fmt(t.val) : n(t.val)} / ${t.fmt ? t.fmt(next) : n(next)}</small>` : `<small>🏆 Maxed out${when ? ' on ' + when.getDate() + ' ' + K.MONTHS[when.getMonth()].slice(0, 3) : ''}</small>`}</div></div>`;
+  }
+  K.$('#app').innerHTML = h;
+  /* everything on screen counts as seen */
+  const s2 = {}; all.forEach(t => { if (t.tier) s2[t.id] = t.tier; }); setTimeout(() => K.put('trophies.seen', s2), 1500);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { cat = b.dataset.cat; K.put('trophies.cat', cat); render(); } });
+render();
+</script>
+</body>
+</html>

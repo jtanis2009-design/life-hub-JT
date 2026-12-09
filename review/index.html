@@ -31,6 +31,9 @@
 <script src="../lib/agenda.js"></script>
 <script src="../lib/extras.js"></script>
 <script src="../lib/ai.js"></script>
+<script src="../wilds/data.js"></script>
+<script src="../lib/wilds.js"></script>
+<script src="wrapped.js"></script>
 <script>
 const monday = s => { const d = K.fromYmd(s), n = (d.getDay() + 6) % 7; return K.addDays(s, -n); };
 let off = 0;   /* 0 = this week, -1 = last week … */
@@ -46,6 +49,7 @@ function render() {
   const s0 = K.fromYmd(start), s6 = K.fromYmd(r.end), mo = d => K.MONTHS[d.getMonth()].slice(0, 3);
   let h = K.header('Week review', 'chart');
   h += `<div class="wk"><button type="button" data-w="-1" aria-label="Previous week">‹</button><b>${off === 0 ? 'This week' : off === -1 ? 'Last week' : ''} ${s0.getDate()} ${mo(s0)} – ${s6.getDate()} ${mo(s6)}</b><button type="button" data-w="1" aria-label="Next week" ${off >= 0 ? 'disabled' : ''}>›</button></div>`;
+  h += `<button class="btn block" type="button" data-act="wrapped" style="margin:0 0 12px;background:linear-gradient(90deg,#ff3b4e,#b48cff);border:0;color:#fff;font-weight:800">🎁 Play ${off === 0 ? 'this week' : 'that week'}, Wrapped</button>`;
   if (off === 0 && r.days < 7) h += `<p class="hint" style="margin-top:-4px">${K.plural(r.days, 'day')} so far. Compared with the full week before.</p>`;
   const tile = (k, v, sub, d) => `<div class="stat"><div class="k">${k}</div><div class="v num">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}${d || ''}</div>`;
   const tiles = [
@@ -171,10 +175,13 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.act === 'ai') { askAi(); return; }
   if (b.dataset.act === 'share') { shareCard(); return; }
+  if (b.dataset.act === 'wrapped') { Wrapped.open(K.addDays(monday(K.ymd()), off * 7)); return; }
   if (b.dataset.w) { off = Math.min(0, off + +b.dataset.w); render(); }
   else if (b.dataset.act === 'tog') { const c = K.reviewCfg(); c.on = !c.on; K.put('review', c); render(); K.toast(c.on ? 'You get your review every Sunday at ' + c.time : 'Sunday review off'); }
 });
 render();
+/* from the Sunday notification: start the story right away */
+if (location.hash === '#wrapped') Wrapped.open(monday(K.ymd()));
 </script>
 </body>
 </html>

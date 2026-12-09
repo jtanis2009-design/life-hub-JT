@@ -24,6 +24,7 @@
 <script src="lib/ow.js"></script>
 <script src="wilds/data.js"></script>
 <script src="lib/wilds.js"></script>
+<script src="lib/trophies.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@600;700&display=swap" rel="stylesheet">
@@ -115,6 +116,11 @@ a.card:active, button.card:active { transform: scale(.99); }
 .lay.off b { color: var(--muted-2); text-decoration: line-through; }
 .lay button { width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 800; }
 .lay button:disabled { opacity: .3; }
+.glance { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.glance a { position: relative; display: flex; flex-direction: column; background: var(--surface-2); border-radius: 12px; padding: 9px 10px 10px; text-decoration: none; color: var(--ink); min-width: 0; overflow: hidden; }
+.glance .gi { position: absolute; right: 8px; top: 7px; font-size: 17px; } .glance b { font-size: 19px; font-weight: 800; padding-right: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glance small { color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glance .gb { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); } .glance .gb i { display: block; height: 100%; background: var(--c); }
 .setmenu { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .setmenu a { display: flex; gap: 12px; align-items: center; padding: 13px 14px; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
 .setmenu a:first-child { border-top: 0; } .setmenu a[hidden] { display: none; }
@@ -220,6 +226,11 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <div class="big" id="w-now"><span class="skel"></span></div>
       <div class="sub" id="w-sub">&nbsp;</div>
     </a>
+
+    <div class="card" data-block="sum" id="c-sum" style="--c:#ff3b4e">
+      <div class="k"><span class="dot"></span><span>📊 At a glance</span></div>
+      <div class="glance" id="sum-grid"></div>
+    </div>
 
     <div class="card" data-block="now" id="c-now" style="--c:#ff3b4e" data-off="1" hidden>
       <div class="k"><span class="dot"></span><span>⚡ Right now</span></div>
@@ -737,6 +748,20 @@ function drawWatch() {
   on();
 }
 const drawAllWatch = () => { drawWatch(); drawSteps(); };
+/* 📊 at a glance: steps, to-dos, eggs and what's next, each a tap away */
+function drawSummary() {
+  const el = $('#sum-grid'); if (!el || !window.K) return;
+  const today = ymd(), nowHm = hm(new Date()), cells = [];
+  if ((K.get('steps', {}) || {}).hist || K.stepsFromWatch && K.stepsFromWatch()) { const st = K.stepsOn(), g = K.stepGoal();
+    cells.push(['👟', st.toLocaleString(), st >= g ? 'step goal reached!' : `of ${g.toLocaleString()} steps`, 'review/', Math.min(1, st / g)]); }
+  const todo = K.tasks.all().filter(t => !t.done && t.due && t.due <= today);
+  cells.push(['✅', String(todo.length), todo.length === 1 ? 'to-do left today' : 'to-dos left today', 'todo/', null]);
+  try { const ws = get('hub.wilds', null), eg = (ws && ws.eggs) || [], rd = eg.filter(e => e.ready).length, gift = !ws || (ws.eggGift || {}).day !== today;
+    cells.push(['🥚', rd ? String(rd) : String(eg.length), rd ? (rd === 1 ? 'egg ready to hatch!' : 'eggs ready to hatch!') : gift ? 'eggs · free egg waiting' : 'eggs warming up', 'hatch/', null]); } catch (e) {}
+  const nx = K.agenda(today).filter(x => !x.done && x.time && x.time >= nowHm && x.kind !== 'workout')[0];
+  cells.push(nx ? ['🕑', nx.time, nx.title, nx.kind === 'lesson' ? 'school/' : 'calendar/', null] : ['🌙', 'Free', 'nothing else planned today', 'calendar/', null]);
+  el.innerHTML = cells.map(([i, big, sub, href, pct]) => `<a href="${href}"><span class="gi">${i}</span><b>${esc(big)}</b><small>${esc(sub)}</small>${pct != null ? `<span class="gb"><i style="width:${Math.round(pct * 100)}%"></i></span>` : ''}</a>`).join('');
+}
 function drawSteps() {
   const el = $('#c-steps'); if (!el || !window.K || !K.stepsOn) return;
   const N = window.LifeHubNative;
@@ -1006,6 +1031,7 @@ const ICON = {
   countdown: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
   monster: '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>',
   fun: '<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="13.5" r=".6"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 21h6M10 17h4v4h-4z"/>',
   egg: '<path d="M12 3c-3.5 0-7 6-7 11a7 7 0 0 0 14 0c0-5-3.5-11-7-11z"/><path d="M8 13l2 1.5 2-2 2 2 2-1.5"/>',
   wilds: '<path d="M4 20c1-5 2-9 3-12M9 20c0-5 1-10 3-15M14 20c0-4 1-8 3-11M19 20c0-3 .5-5 1.5-7"/>',
   anime: '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>',
@@ -1054,10 +1080,11 @@ const APPS = [
   { id: 'monster', name: 'Monster', sub: 'Cans & collection', c: '#ff3d00', href: 'monster/' },
   { id: 'wilds', name: 'Wilds', sub: 'Uquna roams 24/7', c: '#7fd6ff', href: 'wilds/' },
   { id: 'fun', name: 'Fun hub', sub: 'All your games in one place', c: '#b48cff', href: 'fun/' },
+  { id: 'trophy', name: 'Trophies', sub: 'Badges for everything you do', c: '#ffd65a', href: 'trophies/' },
   { id: 'egg', name: 'Hatchery', sub: 'Walk to hatch mystery eggs', c: '#ffd65a', href: 'hatch/' },
 ];
 const APP_GROUPS = [['Daily', ['add', 'tomorrow', 'ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-  ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['fun', 'wilds', 'egg', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
+  ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['fun', 'wilds', 'egg', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'trophy', 'challenge', 'countdown']]];
 function drawApps() {
   const q = ($('#appSearch') && $('#appSearch').value || '').trim().toLowerCase(), hidden = get('hub.apps.hidden', []) || [], use = get('hub.appuse', {}) || {};
   const tile = (a, hid) => `<a class="app${hid ? ' hid' : ''}" href="${a.href}" data-app="${a.id}" style="--c:${a.c}" title="${a.sub}">
@@ -1467,9 +1494,9 @@ document.addEventListener('change', e => {
 });
 
 /* ---------- Today layout (which cards, in which order) ---------- */
-const BLOCKS = [['now', '⚡ Right now'], ['morning', '☀️ Morning plan'], ['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Uquna'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['gains', '💪 Gamer Gains'], ['watch', '⌚ Watch (Garmin)'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'], ['wilds', '🌿 Wilds (Uquna roaming)'], ['level', '⭐ Level (XP)'],
+const BLOCKS = [['sum', '📊 At a glance'], ['now', '⚡ Right now'], ['morning', '☀️ Morning plan'], ['setup', '✅ Set-up checklist'], ['ask', '✦ Ask Uquna'], ['weather', '🌦️ Weather'], ['trip', '🚌 Next trip'], ['home', '🏠 Home after school'], ['news', '📰 News for you'], ['gains', '💪 Gamer Gains'], ['watch', '⌚ Watch (Garmin)'], ['steps', '👟 Steps'], ['workout', '🏋️ Workout today'], ['plan', '📋 Today’s plan'], ['wilds', '🌿 Wilds (Uquna roaming)'], ['level', '⭐ Level (XP)'],
   ['life', '✅ To-do · Habits · Countdown'], ['fun', '⏰ Alarm · Music · Anime'], ['daily', '😴 Sleep · Money · Shopping'], ['body', '💧 Water · Protein · Caffeine']];
-function layout() { const l = get('hub.layout', null) || {}; const order = (l.order || []).filter(k => BLOCKS.some(b => b[0] === k)); if (order.length && !order.includes('morning')) order.unshift('morning'); if (order.length && !order.includes('now')) order.unshift('now'); if (order.length && !order.includes('level')) order.push('level'); if (order.length && !order.includes('home')) order.splice(order.indexOf('trip') + 1 || order.length, 0, 'home'); BLOCKS.forEach(b => { if (!order.includes(b[0])) order.push(b[0]); }); return { order, hidden: l.hidden || [] }; }
+function layout() { const l = get('hub.layout', null) || {}; const order = (l.order || []).filter(k => BLOCKS.some(b => b[0] === k)); if (order.length && !order.includes('morning')) order.unshift('morning'); if (order.length && !order.includes('now')) order.unshift('now'); if (order.length && !order.includes('level')) order.push('level'); if (order.length && !order.includes('sum')) order.unshift('sum'); if (order.length && !order.includes('home')) order.splice(order.indexOf('trip') + 1 || order.length, 0, 'home'); BLOCKS.forEach(b => { if (!order.includes(b[0])) order.push(b[0]); }); return { order, hidden: l.hidden || [] }; }
 function applyLayout() {
   const L = layout(), su = $('#c-setup'); main = $('#v-today'), note = main.querySelector('[data-block-note]');
   for (const k of L.order) { const el = main.querySelector(`[data-block="${k}"]`); if (!el) continue; main.appendChild(el); el.hidden = L.hidden.includes(k) || (k === 'setup' && (el.dataset.all === '1' || !$('#su-list').innerHTML)) || ((k === 'home' || k === 'news' || k === 'gains' || k === 'steps' || k === 'morning' || k === 'now') && el.dataset.off === '1'); if (k === 'body' && note) { main.appendChild(note); note.hidden = el.hidden; } }
@@ -1584,10 +1611,11 @@ function drawLevel() {
 }
 
 /* ---------- start ---------- */
-function refreshAll() { greet(); drawWatch(); drawWorkout(); drawPlan(); drawBackupBanner(); loadTrip(); loadHome(); drawNews(); drawGains(); drawSteps(); drawMorning(); drawNow(); drawLevel(); loadWeather(); drawSetup(); planMornings(); }
+function refreshAll() { greet(); drawWatch(); drawWorkout(); drawPlan(); drawBackupBanner(); loadTrip(); loadHome(); drawNews(); drawGains(); drawSteps(); drawMorning(); drawNow(); drawSummary(); drawLevel(); loadWeather(); drawSetup(); planMornings(); }
 /* the bus-based school morning, so the alarm tile and brief are right */
 async function planMornings() { if (!K.alarms.all().some(a => a.smart && a.on) && !K.briefCfg().on) return; const d = K.nextSchoolDay(); if (d && await K.planMorning(d)) drawPlan(); }
 drawApps(); applyLayout(); route(); refreshAll(); drawSettings(); drawLayout(); drawPins();
+setTimeout(() => { try { Trophies.announce(); } catch (e) {} }, 2500);
 setInterval(() => { if (document.visibilityState === 'visible' && window.LifeHubNative) drawSteps(); }, 10000);   /* steps count live while the app is open */
 setInterval(() => { if (document.visibilityState === 'visible') { loadTrip(); loadHome(); drawNews(); drawSteps(); drawMorning(); drawWorkout(); drawPlan(); } }, 60000);
 setInterval(() => { if (document.visibilityState === 'visible') loadWeather(); }, 15 * 60000);
