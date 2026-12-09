@@ -210,7 +210,8 @@ let { st, rep } = W.run();
   } catch (e) {}
 })();
 let ciReward = W.checkIn(st, Date.now()); if (ciReward) W.save(st);
-function hatchCheck() { const out = WB.walkEggs(st); W.save(st); if (out.length) setTimeout(() => { banner(`🥚 ${out.length > 1 ? out.length + ' eggs are' : 'An egg is'} ready to hatch!`); K.toast('🥚 Open the Hatchery (🎒 Trainer) to hatch it'); }, 1500); return 0; }
+function hatchCheck() { const nb = ((st.bud || {}).news || []).length, out = WB.walkEggs(st); W.save(st); const news = ((st.bud || {}).news || []).slice(nb);
+  if (news.length && st.bud) setTimeout(() => banner(`👟 ${W.byKey(st.bud.k).n} found ${news.map(x => x.f).join(', ')} on your walk!`), 5200); if (out.length) setTimeout(() => { banner(`🥚 ${out.length > 1 ? out.length + ' eggs are' : 'An egg is'} ready to hatch!`); K.toast('🥚 Open the Hatchery (🎒 Trainer) to hatch it'); }, 1500); return 0; }
 hatchCheck();
 (function tradeLink() { const q = new URLSearchParams(location.search).get('trade'); if (!q) return; history.replaceState(null, '', location.pathname);
   const r = WB.receive(st, q); W.save(st); setTimeout(() => r.err ? K.toast(r.err) : (banner(`🔁 ${r.c.n} arrived from ${r.from}!`), K.toast(`${r.from} sent you ${r.c.n}`)), 1600); })();
@@ -368,6 +369,9 @@ async function startFight(kind, opt) {
   else if (kind === 'rival') { if (!WB.rivalReady(st)) { K.toast(WB.RIVAL + ' already battled you today.'); return; } foes = WB.rivalTeam(st, W.ymd(Date.now())); o.trainer = WB.RIVAL; intro = `⚔️ ${WB.RIVAL} wants to battle! (${foes.length} creatures)`; o.say = WB.rivalLine(st, 'hi'); }
   else if (kind === 'dir') { if (!WB.dirOpen(st)) return; const run = st.dir && st.dir.run, i = run ? run.stage : 0, d = WB.DIRECTORS[i]; foes = WB.dirTeam(st, i); o.trainer = d.n; o.dirI = i; if (run) o.carry = run.carry;
     intro = `🏛️ ${d.i} ${d.n} wants to battle! (${i + 1}/${WB.DIRECTORS.length}, ${foes.length} creatures)`; o.say = `${d.n}: “${d.hi}”`; }
+  else if (kind === 'dun') { const g = WB.dunToday(st); if (g.state !== 'open') { K.toast('The dungeon is done for today. A new one opens tomorrow.'); return; } if (!st.team.length) { K.toast('Put at least one creature in your squad first.'); return; }
+    const i = g.floor; foes = WB.dunTeam(st, i); o.trainer = i === WB.DUN_FLOORS - 1 ? 'Dungeon boss' : 'Floor ' + (i + 1); o.dunI = i; if (g.carry) o.carry = g.carry;
+    intro = i === WB.DUN_FLOORS - 1 ? `🕳️ Floor ${i + 1}: the dungeon boss ${W.byKey(foes[0].k).n} guards the chest!` : `🕳️ Floor ${i + 1} of ${WB.DUN_FLOORS}: ${foes.length} creature${foes.length > 1 ? 's' : ''} block the way.`; }
   const b = kind === 'raid' ? raidB : WB.start(st, kind, foes, o); b.log.push(intro); if (o.say) b.log.push(o.say); if (o.carry) b.log.push('Your squad keeps its HP from the last battle, patched up a little.');
   b.mark = 0; fight = b; bview = 'moves'; tab = 'hunt'; window.scrollTo(0, 0);
   if (WB.A(b).ko) b.need = 'switch';
@@ -405,6 +409,8 @@ function settle(b) {
   else if (b.kind === 'rival') { b.log.push(WB.rivalLine(st, b.won ? 'lose' : 'win')); more = WB.rivalDone(st, b.won); }
   else if (b.kind === 'dir') { const d = WB.DIRECTORS[b.opts.dirI]; b.log.push(`${d.n}: “${b.won ? d.bye : d.win}”`); more = WB.dirDone(st, b.opts.dirI, b.won, b.me.map(f => f.hp)); if (b.won && b.opts.dirI === WB.DIRECTORS.length - 1) banner('🏆 You are the Director!'); }
   else if (b.kind === 'wild' && !b.won && !b.ran) W.addLog(st, t, `Your squad lost to a wild ${b.them[0].n}.`, 'lose');
+  else if (b.kind === 'dun') { more = WB.dunDone(st, b.opts.dunI, b.won, b.me.map(f => f.hp)); if (b.won && b.opts.dunI === WB.DUN_FLOORS - 1) banner('🎁 Dungeon cleared!');
+    else if (b.won) b.log.push(`Floor ${b.opts.dunI + 1} cleared! Go deeper from Battle → 🎒 Trainer.`); else b.log.push('Knocked out. A new dungeon opens tomorrow.'); }
   else if (b.kind === 'raid') { const r = WB.raidDone(st, b); b.log.push(`You did ${r.dmg.toLocaleString()} damage to the Titan.`); more = r.out; if (st.fest.titan.hp <= 0) banner('❄️ The Frost Titan is down!', true); }
   if (more.length) b.log.push('Rewards: ' + more.join(', ') + '.');
   if (b.kind === 'dir' && b.won && st.dir.run) b.log.push(`Next up: ${WB.DIRECTORS[st.dir.run.stage].n}. Continue from the 🎒 Trainer tab.`);
@@ -413,7 +419,7 @@ function act(a) {
   const b = fight; if (!b || b.over) { endFight(); return; }
   fresh(); b.mark = b.log.length; WB.turn(st, b, a); b.lastLine = b.log.slice(b.mark).join(' '); settle(b); save(); bview = 'moves'; stage(); render();
 }
-function endFight() { const b = fight; fight = null; clearWild(); S.phase = 'walk'; K.$('#strip').classList.remove('fight'); buildSquad(); if (b && (b.kind === 'rival' || b.kind === 'dir')) tab = 'trainer'; if (b && b.kind === 'raid') tab = 'fest'; render(); loop(); }
+function endFight() { const b = fight; fight = null; clearWild(); S.phase = 'walk'; K.$('#strip').classList.remove('fight'); buildSquad(); if (b && (b.kind === 'rival' || b.kind === 'dir' || b.kind === 'dun')) tab = 'trainer'; if (b && b.kind === 'raid') tab = 'fest'; render(); loop(); }
 const FX_N = { mark: ['🎯', 'Marked'], dot: ['🩸', 'Bleeding'], stun: ['💫', 'Stunned'], weak: ['🔻', 'Weakened'], guard: ['🛡', 'Guarded'], rage: ['🔥', 'Enraged'] };
 const fxChips = f => Object.keys(FX_N).filter(s => f.fx[s]).map(s => `<span class="fx" title="${FX_N[s][1]}">${FX_N[s][0]} ${FX_N[s][1]}</span>`).join('');
 const balls = list => list.map(f => `<i class="${f.ko ? 'ko' : ''}"></i>`).join('');
@@ -485,9 +491,10 @@ function vSquad() {
     <div class="slot" data-ufile style="cursor:pointer"><img src="sprites/uquna.webp" alt=""><div class="grow"><b>Uquna</b> <small class="muted">player · always in front</small><div class="small muted">${tIcon(W.HERO_TYPE)} ${W.HERO_TYPE} · ${esc(DATA.hero.ti)} · Lv ${st.lvl}</div><div class="abil">✦ ${esc(DATA.hero.a)} (${esc(DATA.hero.b)}): ${W.traitText(DATA.hero)}</div><div class="bar" style="margin-top:4px"><i style="width:${Math.round(st.xp / W.xpNeed(st.lvl) * 100)}%"></i></div></div></div>
     <div class="sq">${[0, 1, 2, 3].map(i => memberCard(st.team[i], i)).join('')}</div>
     <p class="small" style="margin:2px 0 8px">Squad abilities: ${(() => { const t = W.squadTraits(st); const out = Object.entries(t).filter(([, v]) => v).map(([k, v]) => W.TRAITS[k].d(v)); return out.length ? out.join(' · ') : 'none'; })()}. <span class="muted">Slot 1 leads and doubles its own ability.</span></p>
-    ${(() => { const bd = st.bud && W.byKey(st.bud.k); if (!bd) return `<div class="slot"><div class="grow muted">💞 No Buddy yet. Open a creature in the Collection and tap "Make Buddy". A Buddy walks next to Uquna, finds coins, cells and berries, and gains hearts when you check in and finish Incident Reports.</div></div>`;
+    ${(() => { const bd = st.bud && W.byKey(st.bud.k); if (!bd) return `<div class="slot"><div class="grow muted">💞 No Buddy yet. Open a creature in the Collection and tap "Make Buddy". A Buddy walks next to Uquna and with you: your real steps give it hearts, levels and finds (coins, cells, berries, even eggs).</div></div>`;
       const ti = W.buddyTier(st), next = W.BUDDY_TIERS[ti + 1], h = st.bud.hearts || 0;
       return `<div class="slot"><img src="${img(bd)}" alt="" class="${look(st.dex[bd.k])}"><div class="grow"><b>💞 ${esc(bd.n)}</b> <small class="muted">${W.BUDDY_TIERS[ti][1]}</small><div class="small"><span class="hearts">♥ ${h}</span> <span class="muted">${next ? `· ${next[0] - h} more to ${next[1]}` : '· max'} · found ${st.bud.found || 0} things</span></div>
+        ${(() => { const nx = WB.budNext(st), td = st.bud.today && st.bud.today.day === W.ymd(Date.now()) ? st.bud.today.steps : 0; return `<div class="small" style="margin-top:3px">👟 Walked ${nx.km.toFixed(1)} km together${td ? ` (${td.toLocaleString()} steps today)` : ''} · next ♥ in ${nx.heart.toLocaleString()} steps · next find in ${nx.find.toLocaleString()}</div>`; })()}
         <div class="bar" style="margin-top:4px"><i style="width:${next ? Math.round((h - W.BUDDY_TIERS[ti][0]) / (next[0] - W.BUDDY_TIERS[ti][0]) * 100) : 100}%;background:#ff6b9a"></i></div></div></div>`; })()}
     <div class="row-btns" style="display:flex;gap:8px;margin:6px 0 12px"><button class="btn" type="button" data-act="autopick">⚡ Best squad for ${esc(DATA.worlds[st.world])}</button></div>
     <div class="sec">Against ${esc(DATA.worlds[st.world])}</div><div class="ring" style="margin-bottom:8px">${types.map(t => { const p = Math.round(W.teamPow(st, t)); return `<span>${tIcon(t)} ${t}: <b>${p}</b></span>`; }).join('')}</div>
@@ -642,7 +649,12 @@ function vRegistry() {
 function vReports() {
   W.ensureDaily(st, Date.now());
   const d = st.daily, left = W.rerollsLeft(st);
-  let h = `<div class="sec">Incident Reports <small class="muted">new ones every day · ${left} reroll${left === 1 ? '' : 's'} left</small></div>`;
+  const wc = WB.weekly(st);
+  let h = `<div class="sec">Weekly challenge <small class="muted">${wc.daysLeft} day${wc.daysLeft > 1 ? 's' : ''} left · new one every Monday</small></div>
+    <div class="task" style="border-color:${wc.have >= wc.need && !wc.claimed ? '#ffd65a' : 'var(--line)'}"><span style="font-size:22px">${wc.claimed ? '✅' : wc.icon}</span><div class="grow"><b>${esc(wc.text)}</b><div class="small muted">🪙 500 · 🧪 3 · 🥚 a Dusk or Sun egg</div>
+      <div class="bar" style="margin-top:4px"><i style="width:${Math.round(wc.have / wc.need * 100)}%"></i></div><div class="small muted">${wc.have.toLocaleString()}/${wc.need.toLocaleString()}</div></div>
+      ${!wc.claimed && wc.have >= wc.need ? '<button class="btn" type="button" data-act="weekly">Claim</button>' : ''}</div>`;
+  h += `<div class="sec">Incident Reports <small class="muted">new ones every day · ${left} reroll${left === 1 ? '' : 's'} left</small></div>`;
   d.tasks.forEach((x, i) => { const rw = W.taskReward(x), done = x.have >= x.need;
     h += `<div class="task"><span style="font-size:22px">${x.claimed ? '✅' : done ? '📬' : '📋'}</span><div class="grow"><b>${esc(W.taskText(x))}</b><div class="small muted">🪙 ${rw.coins} · 🧪 ${rw.cells}</div>
       <div class="bar" style="margin-top:4px"><i style="width:${Math.round(Math.min(1, x.have / x.need) * 100)}%"></i></div><div class="small muted">${Math.min(x.have, x.need)}/${x.need}</div></div>
@@ -744,6 +756,12 @@ function vTrainer() {
   let h = `<div class="tcard"><h3>⚔️ Rival: ${WB.RIVAL}</h3><p class="small muted">A Foundation field agent who wants Uquna back in its cell. Battles you once a day with a team that grows with you. Record: ${rv.wins} won, ${rv.losses || 0} lost.</p>
     <div class="small" style="margin-bottom:8px">Today: ${team.length} creatures, about Lv ${team[0] ? team[0].lvl : '?'}${ready ? '' : ' · ✅ done for today'}</div>
     <button class="btn block" type="button" data-act="rival" ${ready && !fight ? '' : 'disabled'}>${ready ? 'Battle ' + WB.RIVAL : 'Back tomorrow'}</button></div>`;
+  { const g = WB.dunToday(st), ty = WB.dunType(), fl = g.state === 'won' ? WB.DUN_FLOORS : g.floor;
+    h += `<div class="tcard"><h3>🕳️ Daily dungeon <small class="muted">· ${W.TYPE_ICON[ty]} ${ty} day</small></h3><p class="small muted">Five floors, deeper is harder, a boss and a treasure chest at the bottom. Your HP carries over between floors. One run a day: if your squad gets knocked out, a new dungeon opens tomorrow.</p>
+      <div class="dirs">${[...Array(WB.DUN_FLOORS)].map((_, i) => `<div class="${i < fl ? 'ok' : g.state === 'open' && i === fl ? 'now' : ''}"><b>${i === WB.DUN_FLOORS - 1 ? '👑' : i < fl ? '✅' : '🕳️'}</b>${i === WB.DUN_FLOORS - 1 ? 'Boss' : 'Floor ' + (i + 1)}</div>`).join('')}</div>
+      ${g.state === 'open' ? `<button class="btn block" type="button" data-act="dun" ${fight ? 'disabled' : ''}>${g.floor ? `Go deeper: floor ${g.floor + 1}` : 'Enter the dungeon'}</button>`
+        : `<p class="small" style="margin-top:6px">${g.state === 'won' ? '🎁 Chest opened! Come back tomorrow for a new dungeon.' : `💥 Knocked out on floor ${g.floor + 1}. A new dungeon opens tomorrow.`}</p>`}
+      ${g.runs ? `<p class="small muted">Dungeons cleared: ${g.runs}</p>` : ''}</div>`; }
   const dir = st.dir || { champ: 0, best: 0 }, open = WB.dirOpen(st), stage = dir.run ? dir.run.stage : 0;
   h += `<div class="tcard"><h3>🏛️ The Directorate</h3><p class="small muted">Five Directors in a row. Your HP carries over between battles (with a small patch-up), so bring berries. Beat all five to become Director: +5% squad power for good (up to 3 times), plus a big prize.</p>
     <div class="dirs">${WB.DIRECTORS.map((d, i) => `<div class="${dir.run && i < stage ? 'ok' : open && i === stage ? 'now' : ''}" title="${esc(d.d)}"><b>${d.i}</b>${esc(d.n.replace('Director-General', 'D-G').replace('Director ', ''))}</div>`).join('')}</div>
@@ -787,7 +805,7 @@ function render() {
   const G = [['hunt', T('🌿', 'Hunt'), [['hunt', 'Hunt']]],
     ['team', T('🐾', 'Team'), [['squad', '🐾 Squad'], ['dex', '📖 Collection'], ['reg', '🏅 Registry']]],
     ['battle', T('⚔️', 'Battle', rivalDot || eggsReady ? true : 0), [['trainer', `🎒 Trainer${rivalDot ? ' ❗' : ''}${eggsReady ? ' 🥚' : ''}`], ['ring', '🧪 Ringer'], ['recon', `🔭 Recon${(st.sweeps || []).length ? ' ' + st.sweeps.length : ''}`]]],
-    ['reports', T('📋', 'Tasks', ready), [['reports', 'Reports']]],
+    ['reports', T('📋', 'Tasks', ready + (() => { const w = WB.weekly(st); return !w.claimed && w.have >= w.need ? 1 : 0; })()), [['reports', 'Reports']]],
     ...(festNow() ? [['fest', T(festNow().i, festNow().n.replace(/breach$/i, '')), [['fest', '']]]] : []),
     ['shop', T('🛒', 'Shop'), [['shop', '🛒 Shop'], ['log', '📜 Log']]]];
   const g = G.find(x => x[2].some(y => y[0] === tab)) || G[0];
@@ -808,6 +826,8 @@ document.addEventListener('click', e => {
   else if (d.bview) { bview = d.bview; render(); }
   else if (d.act === 'rival') startFight('rival');
   else if (d.act === 'dir') startFight('dir');
+  else if (d.act === 'dun') startFight('dun');
+  else if (d.act === 'weekly') { fresh(); const out = WB.weeklyClaim(st); if (out) { save(); sfx('catch'); K.toast('🗓 Weekly challenge done! ' + out.join(', ')); } render(); }
   else if (d.act === 'raid') startFight('raid');
   else if (d.act === 'dirquit') { if (confirm('Give up this Directorate run? You start again from the first Director.')) { fresh(); st.dir.run = null; save(); render(); } }
   else if (d.act === 'trade') { const v = K.$('#tradein').value, r = (fresh(), WB.receive(st, v)); if (r.err) K.toast(r.err); else { save(); buildSquad(); render(); banner(`🔁 ${r.c.n} arrived from ${r.from}!`); } }

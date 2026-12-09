@@ -59,6 +59,8 @@ function wildsInfo() {
   if (WB.streakEggReady(st) && eggs.length < WB.EGG_MAX) out.todo.push(['🔥', '7-day streak egg earned', goH, '#ffd65a']);
   if (WB.walkEggReady(st) && eggs.length < WB.EGG_MAX) out.todo.push(['🚶', '10,000-step egg earned', goH, '#ffd65a']);
   if (sum.tasksReady) out.todo.push(['📬', `${sum.tasksReady} Wilds report${sum.tasksReady > 1 ? 's' : ''} to claim`, goW, '#7fd6ff']);
+  { const wc = WB.weekly(st); if (!wc.claimed && wc.have >= wc.need) out.todo.push(['🗓', 'Weekly challenge done: claim your prize', goW, '#7fd6ff']); }
+  if (WB.dunToday(st).state === 'open' && st.team.length) out.todo.push(['🕳️', WB.dunToday(st).floor ? `Dungeon: floor ${WB.dunToday(st).floor + 1} is waiting` : `Daily dungeon is open (${WB.dunType()} day)`, goW, '#7fd6ff']);
   if (WB.rivalReady(st)) out.todo.push(['⚔️', `Daily battle with ${WB.RIVAL} is open`, goW, '#7fd6ff']);
   if (fest && fest.id === 'frost') {
     W.festState(st, fest); const tries = WB.raidTries(st), titan = st.fest.titan;
@@ -98,6 +100,7 @@ function render() {
     h += `<a class="game" href="../wilds/" style="--g:#7fd6ff"><span class="pic">${lead ? `<img src="../wilds/sprites/${lead.img}" alt="">` : '🌿'}</span><div class="grow"><b>Wilds</b>
       <div class="sub">${s.resting ? '💤 Resting in ' : '🌿 Roaming '}${esc(s.world)}</div>
       <div class="chips"><span class="chip">Lv ${s.lvl}</span><span class="chip">${s.caught}/${s.total} caught</span><span class="chip">🪙 ${n(w.st.coins)}</span>${s.tasksReady ? `<span class="chip hot">📬 ${s.tasksReady}</span>` : ''}${w.fest ? `<span class="chip hot">${w.fest.i} ${esc(w.fest.n)}</span>` : ''}</div>
+      ${w.st.bud && Wilds.byKey(w.st.bud.k) ? `<div class="sub" style="margin-top:4px">💞 Buddy ${esc(Wilds.byKey(w.st.bud.k).n)}: ${(WB.budNext(w.st).km).toFixed(1)} km walked together</div>` : ''}
       <div class="bar" title="${esc(s.goal.text)}"><i style="width:${Math.round(s.goal.pct * 100)}%"></i></div></div></a>`;
     h += `<a class="game" href="../hatch/" style="--g:#ffd65a"><span class="pic">🥚</span><div class="grow"><b>Hatchery</b>
       <div class="sub">${w.ready ? `${w.ready} ready to hatch!` : w.eggs.length ? `${w.eggs.length}/${WB.EGG_MAX} eggs warming up · ${n(w.steps)} steps today` : 'No eggs yet: take your free daily egg'}</div>

@@ -358,6 +358,7 @@
     const day = W.ymd(now()), cur = stepsOn(day), s = st.eggStep || { day, n: cur }; let add = 0;
     if (s.day === day) add = Math.max(0, cur - s.n); else add = Math.max(0, stepsOn(s.day) - s.n) + cur;
     st.eggStep = { day, n: cur };
+    budWalk(st, add);
     const out = []; if (!st.eggs || !st.eggs.length || !add) return out;
     for (const e of st.eggs) { if (e.ready || !e.inc) continue; const inc = st.incs.find(i => i.id === e.inc); if (!inc) { e.inc = ''; continue; }
       e.have = Math.min(e.need, e.have + Math.round(add * (inc.boost || 1))); if (e.have >= e.need) { e.ready = true; out.push(e); } }
@@ -447,6 +448,70 @@
     return out;
   }
 
+  /* ---------- 👟 Buddy walk: your Buddy walks with your real steps ---------- */
+  const BUD_HEART = 1500, BUD_FIND = 5000, BUD_LVL = 10000;
+  function budWalk(st, add) {
+    if (!st.bud || !st.dex[st.bud.k] || !(add > 0)) return;
+    const b = st.bud, d = st.dex[b.k], c = W.byKey(b.k), before = b.walk || 0, day = W.ymd(now()); b.walk = before + add;
+    if (!b.today || b.today.day !== day) b.today = { day, steps: 0 }; b.today.steps += add;
+    const cross = n => Math.floor(b.walk / n) - Math.floor(before / n);
+    const h = cross(BUD_HEART); if (h > 0) W.addHearts(st, h, now(), 'walking together');
+    const l = cross(BUD_LVL); if (l > 0 && c) { d.lvl = Math.min(100, (d.lvl || 1) + l); W.addLog(st, now(), `👟 ${c.n} grew to Lv ${d.lvl} from walking with you.`, 'catch'); }
+    const finds = []; for (let i = 0; i < Math.min(5, cross(BUD_FIND)); i++) { const r = Math.random();
+      if (r < 0.15) finds.push(dropEgg(st, st.maxWorld)); else if (r < 0.5) { st.coins += 60; finds.push('🪙 60'); } else if (r < 0.8) { st.cells += 2; finds.push('🧪 2 cells'); } else { st.berries += 1; finds.push('🫐 a berry'); } }
+    if (finds.length && c) { b.news = (b.news || []).concat(finds.map(f => ({ t: now(), f }))).slice(-8); W.addLog(st, now(), `🎒 On your walk, ${c.n} found ${finds.join(', ')}.`, 'catch'); }
+  }
+  const budNext = st => { const w = (st.bud && st.bud.walk) || 0; return { heart: BUD_HEART - w % BUD_HEART, find: BUD_FIND - w % BUD_FIND, lvl: BUD_LVL - w % BUD_LVL, km: w * 0.00075 }; };
+
+  /* ---------- 🕳️ Daily dungeon: 5 floors, one run a day, a chest at the bottom ---------- */
+  const DUN_FLOORS = 5, DUN_SIZE = [1, 2, 2, 3, 2];
+  function dunToday(st) { const day = W.ymd(now()); if (!st.dun || st.dun.day !== day) st.dun = { day, floor: 0, carry: null, state: 'open', best: (st.dun && st.dun.best) || 0, runs: (st.dun && st.dun.runs) || 0 }; return st.dun; }
+  const dunType = () => W.TYPES[hash('dun:' + W.ymd(now())) % W.TYPES.length];
+  function dunTeam(st, i) {
+    const day = W.ymd(now()), r = W.rng(hash('dun:' + st.seed + ':' + day + ':' + i)), type = dunType(), pool = D().roster.filter(c => c.w <= Math.max(1, st.maxWorld || 0));
+    const top = Object.values(st.dex).map(m => m.lvl).sort((a, b) => b - a).slice(0, 4), avg = top.length ? top.reduce((a, b) => a + b, 0) / top.length : st.lvl;
+    const lvl = Math.max(3, Math.round(Math.max(avg, st.lvl * 0.8)) - 4 + Math.round(i * 1.5)), typed = pool.filter(c => c.t === type), from = typed.length >= 3 ? typed : pool, team = [];
+    if (i === DUN_FLOORS - 1) { const big = pool.filter(c => c.r >= 2), c = (big.length ? big : pool)[Math.floor(r() * (big.length || pool.length))]; team.push({ k: c.k, lvl: lvl + 2, boss: true, tm: TEMP_KEYS[Math.floor(r() * TEMP_KEYS.length)], item: pick(Object.keys(ITEMS), r) }); }
+    let guard = 0; while (team.length < DUN_SIZE[i] && guard++ < 50) { const c = from[Math.floor(r() * from.length)]; if (!team.some(x => x.k === c.k)) team.push({ k: c.k, lvl, tm: TEMP_KEYS[Math.floor(r() * TEMP_KEYS.length)] }); }
+    return team;
+  }
+  function dunDone(st, i, won, carry) {
+    const g = dunToday(st), out = [];
+    if (!won) { g.state = 'lost'; g.carry = null; W.addLog(st, now(), `🕳️ Your squad got knocked out on dungeon floor ${i + 1}. A new dungeon opens tomorrow.`, 'lose'); return out; }
+    st.total.floors = (st.total.floors || 0) + 1; g.best = Math.max(g.best || 0, i + 1);
+    const c = 30 + 20 * i; st.coins += c; out.push(`🪙 ${c}`);
+    if (i < DUN_FLOORS - 1) { g.floor = i + 1; g.carry = carry; return out; }
+    g.state = 'won'; g.carry = null; g.runs = (g.runs || 0) + 1;
+    st.coins += 300; st.cells += 3; st.berries += 2; out.push('🎁 Chest: 🪙 300', '🧪 3 cells', '🫐 2 berries');
+    const r = Math.random(), e = addEgg(st, eggFor(st, st.maxWorld, r < 0.6 ? 2 : 3)); out.push(e ? `🥚 a ${eggKind(e).n}` : '🪙 100 (egg storage full)'); if (!e) st.coins += 100;
+    if (Math.random() < 0.4) { const id = pick(Object.keys(ITEMS)); addItem(st, id); out.push(`${ITEMS[id].i} ${ITEMS[id].n}`); }
+    W.addLog(st, now(), `🕳️ Cleared all ${DUN_FLOORS} dungeon floors and opened the chest!`, 'catch');
+    return out;
+  }
+
+  /* ---------- 🗓 Weekly challenge: one bigger goal a week ---------- */
+  const weekNo = t => { const d = new Date(t), dn = Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5); return Math.floor((dn + 3) / 7); };
+  const weekSteps = () => { const t = now(), d = new Date(t), back = (d.getDay() + 6) % 7; let n = 0; for (let i = 0; i <= back; i++) n += stepsOn(W.ymd(t - i * 864e5)); return n; };
+  const WEEKLY = [
+    { id: 'hatch', i: '🥚', t: n => `Hatch ${n} eggs`, need: [3, 4, 6], val: st => (st.total.hatched || 0) },
+    { id: 'new', i: '📖', t: n => `Add ${n} new creatures to your collection`, need: [2, 3, 5], val: st => Object.keys(st.dex).length },
+    { id: 'steps', i: '👟', t: n => `Walk ${n.toLocaleString()} steps this week`, need: [35000, 50000, 70000], val: () => weekSteps(), abs: true },
+    { id: 'floors', i: '🕳️', t: n => `Clear ${n} dungeon floors`, need: [8, 12, 16], val: st => (st.total.floors || 0) },
+    { id: 'rival', i: '⚔️', t: n => `Beat ${RIVAL} ${n} times`, need: [3, 4, 5], val: st => ((st.rival && st.rival.wins) || 0) },
+  ];
+  function weekly(st) {
+    const wk = weekNo(now()), h = hash('wch:' + st.seed + ':' + wk);
+    if (!st.weekly || st.weekly.wk !== wk) { const k = WEEKLY[h % WEEKLY.length]; st.weekly = { wk, id: k.id, need: k.need[(h >> 4) % 3], base: k.abs ? 0 : k.val(st), claimed: false }; }
+    const w = st.weekly, k = WEEKLY.find(x => x.id === w.id) || WEEKLY[0], d = new Date(now());
+    return { k, text: k.t(w.need), icon: k.i, need: w.need, have: Math.min(w.need, Math.max(0, k.val(st) - w.base)), claimed: w.claimed, daysLeft: 7 - ((d.getDay() + 6) % 7) };
+  }
+  function weeklyClaim(st) {
+    const w = weekly(st); if (w.claimed || w.have < w.need) return null; st.weekly.claimed = true;
+    const out = []; st.coins += 500; st.cells += 3; out.push('🪙 500', '🧪 3 cells');
+    const e = addEgg(st, eggFor(st, st.maxWorld, Math.random() < 0.5 ? 2 : 3)); out.push(e ? `🥚 a ${eggKind(e).n}` : '🪙 100'); if (!e) st.coins += 100;
+    W.addLog(st, now(), `🗓 Weekly challenge done: ${w.text}!`, 'catch'); return out;
+  }
+
   /* ---------- trade codes ---------- */
   const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64 = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
@@ -465,6 +530,6 @@
   /* sprites with attack and knocked-out poses (wilds/sprites/pose/NAME_atk.webp and NAME_ko.webp) */
   const POSES = ["anhero", "anigari", "ano", "blackbird", "caspic", "chaser", "conquer", "copyright", "dethtech", "devic", "doghunter", "dollion", "doommaster", "envival", "eyianix", "felodese", "flick", "furnace", "glacier", "glitch", "gloom", "goodbye", "hemo", "hole", "hole_devil", "hush", "ixis", "izumi", "kuikya", "limit", "lycion", "marrowline", "mothermushroom", "painter", "parda", "radiant", "rainbowripper", "redwalker", "reflux", "renku", "ronin", "seam", "serpentine", "sna", "snavo", "soundemon", "stitchheart", "tangler", "tomb", "toon", "tulu", "unbreakable", "uquna", "veinripper", "vor", "walker", "weepingangel", "whorl", "xainbow"];
   window.WB = { POSES, TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
-    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, EGG_KIND, eggKind, eggTier, eggRar, incs, freeInc, addEgg, eggFor, setInc, hatch, dailyEggReady, walkEggReady, claimEgg, eggWeek, stepStreak, STREAK_STEPS, streakEggReady, INC_PRICE, buyInc, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
+    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, EGG_KIND, eggKind, eggTier, eggRar, incs, freeInc, addEgg, eggFor, setInc, hatch, dailyEggReady, walkEggReady, claimEgg, budNext, BUD_HEART, BUD_FIND, DUN_FLOORS, dunToday, dunType, dunTeam, dunDone, weekly, weeklyClaim, eggWeek, stepStreak, STREAK_STEPS, streakEggReady, INC_PRICE, buyInc, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
     DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive, RAID_TURNS, RAID_TRIES, RAID_MARKS, TITAN, raidTries, raidStart, raidDone, formMoves };
 })();

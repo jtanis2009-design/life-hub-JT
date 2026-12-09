@@ -953,6 +953,8 @@ function drawPlan() {
   try { const w = Wilds.summary(); $('#wi-main').textContent = `Lv ${w.lvl} · ${w.caught}/${w.total} caught`;
     $('#wi-sub').textContent = (w.resting ? '💤 Resting in ' : '🌿 Roaming ') + w.world + (w.tasksReady ? ` · 📬 ${w.tasksReady} report${w.tasksReady > 1 ? 's' : ''} to claim` : '') + (w.event ? ` · ${w.event.i} ${w.event.n}` : '') + (w.last ? ' · ' + w.last.m : '');
     try { const st = Wilds.run().st, eg = st.eggs || [], rd = eg.filter(e => e.ready).length, gift = (st.eggGift || {}).day !== Wilds.ymd(Date.now()) && eg.length < 9;
+      const bd = st.bud && Wilds.byKey(st.bud.k), bt = bd && st.bud.today && st.bud.today.day === ymd() ? st.bud.today.steps : 0;
+      if (bd) $('#wi-sub').textContent = `💞 ${bd.n} walked ${bt ? (bt * 0.00075).toFixed(1) + ' km with you today' : 'with you: ' + (((st.bud.walk || 0) * 0.00075).toFixed(1)) + ' km'} · ` + $('#wi-sub').textContent;
       if (rd || gift) $('#wi-sub').textContent = (rd ? `🥚 ${rd} egg${rd > 1 ? 's' : ''} ready to hatch` : '🎁 Free egg waiting in the Hatchery') + ' · ' + $('#wi-sub').textContent; } catch (e) {}
     $('#wi-squad').innerHTML = w.team.map(k => { const c = Wilds.byKey(k); return c ? `<img src="wilds/sprites/${c.img}" alt="" title="${c.n}" style="width:30px;height:30px;object-fit:contain">` : ''; }).join('');
     $('#wi-goal').style.width = Math.round(w.goal.pct * 100) + '%'; $('#wi-goal').parentNode.title = 'Next: ' + w.goal.text; } catch (e) {}
