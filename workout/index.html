@@ -3778,7 +3778,7 @@ function geminiCall(msgs,opts){
     var contents=msgs.map(function(m){ return {role:m.role==='assistant'?'model':'user',parts:m.parts||[{text:String(m.content)}]}; });
     b64.forEach(function(d,i){ var ty=String(((opts.images||[])[i]||{}).type||'');
       contents[contents.length-1].parts.push({inline_data:{mime_type:/^image\/(png|jpeg|webp|heic|heif)$/.test(ty)?ty:'image/jpeg',data:d}}); });
-    var ctl=typeof AbortController!=='undefined'?new AbortController():null, tm=setTimeout(function(){ if(ctl) ctl.abort(); },35000);
+    var ctl=typeof AbortController!=='undefined'?new AbortController():null, tm=setTimeout(function(){ if(ctl) ctl.abort(); },25000);
     var body={contents:contents}; body.generationConfig=opts.json?{responseMimeType:'application/json'}:{};
     if(!noThink(model)) body.generationConfig.thinkingConfig={thinkingBudget:0};   /* answer straight away: much faster */
     if(nlOn()) body.systemInstruction={parts:[{text:NL_AI}]};
@@ -3817,7 +3817,7 @@ function geminiCall(msgs,opts){
         return once(m,b64).catch(function(e){
           var auth=e.status===401||e.status===403&&!/model/i.test(e.message)||(e.status===400&&/api key|API_KEY/i.test(e.message));
           if(auth||e.net) throw e;                          /* a bad key or no signal will not get better on another model */
-          if(e.slow&&++slow>=3) throw e;                    /* slow: try another model, up to 3 */
+          if(e.slow&&++slow>=2) throw e;                    /* slow: try one other model, then give up */
           if(e.status===404||/no longer available|not found|deprecated|retired|is not supported|not available to new/i.test(e.message)) gemMarkDead(m);
           try{ if(localStorage.getItem('wl_aimodel')===m) localStorage.removeItem('wl_aimodel'); }catch(x){}
           if(tried.length>=5) throw e;
@@ -4494,6 +4494,62 @@ function cleanEx(s){
     .replace(/\b(\d+) ?(x|sets? of) ?(\d+(?:-\d+)?)( reps)?\b/,' ').replace(/\b(at|@) ?\d+(\.\d+)? ?kg\b/,' ')
     .replace(/^\s*(the|my|a|an|some)\s+/,'').replace(/[.!?,]+$/,'').replace(/\s+/g,' ').trim();
 }
+/* "add 2 low row sets", "2 more sets of bench", "one extra set on curls", "remove a set from leg press":
+   change the number of sets of one exercise, in the workout you are doing (or today's plan) */
+var NUMW={a:1,an:1,one:1,two:2,three:3,four:4,five:5,another:1,een:1,twee:2,drie:3,vier:4};
+function parseSetCount(raw){
+  var l=String(raw||'').toLowerCase().replace(/[’']/g,"'").replace(/[.!?]+$/,'').trim(), m, n='', ex='', sign=1;
+  var N='(\\d+|a|an|one|two|three|four|five|another)';
+  l=l.replace(/^(?:can you |could you |please |pls |i want to |i wanna |let me |i'll )+/,'');
+  if(/\b\d+ ?(x|×) ?\d+\b|\bkg\b|\bsets? of \d/.test(l)) return null;            /* "add 3x10 bench" is a new exercise or a log */
+  if((m=l.match(new RegExp('^(add|do|give me|remove|drop|take off|take away|delete|cut)\\s+'+N+'\\s+(?:more |extra |additional )?(?:sets?)\\s+(?:to|on|for|of|from|off)\\s+(?:the |my )?(.+)$'))))
+    { sign=/^(add|do|give)/.test(m[1])?1:-1; n=m[2]; ex=m[3]; }
+  else if((m=l.match(new RegExp('^(add|do|give me|remove|drop|take off|delete|cut)\\s+'+N+'\\s+(?:more |extra |additional )?(.+?)\\s+sets?$'))))
+    { sign=/^(add|do|give)/.test(m[1])?1:-1; n=m[2]; ex=m[3]; }
+  else if((m=l.match(new RegExp('^'+N+'\\s+(more|extra|additional|less|fewer)\\s+sets?\\s+(?:to|on|for|of|from)\\s+(?:the |my )?(.+)$'))))
+    { sign=/less|fewer/.test(m[2])?-1:1; n=m[1]; ex=m[3]; }
+  else if((m=l.match(new RegExp('^(?:(.+?)\\s*[:,-]?\\s+)?'+N+'\\s+(more|extra|additional|less|fewer)\\s+sets?(?:\\s+(?:of|on|for)\\s+(?:the |my )?(.+))?$'))))
+    { sign=/less|fewer/.test(m[3])?-1:1; n=m[2]; ex=m[4]||m[1]||''; }
+  else return null;
+  var cnt=/^\d+$/.test(n)?+n:NUMW[n]; if(!cnt||cnt>10) return null;
+  var dm=l.match(DAYWORD);
+  ex=cleanEx(ex.replace(DAYWORD,' ')); if(!ex) return null;
+  return {n:cnt*sign,ex:ex,date:dm?dayToDate(dm[1]):ymd()};
+}
+function setCountChange(p){
+  var today=ymd(), s=active(), word=function(k){ return Math.abs(k)+' set'+(Math.abs(k)===1?'':'s'); };
+  var q=exLib(p.ex)||!exLib(fixTypos(p.ex))?p.ex:fixTypos(p.ex);
+  /* 1. the workout in progress */
+  if(s&&p.date===today){
+    var i=anchorIdx(s.ex,q);
+    if(i>=0&&s.ex[i].kind!=='protocol'){
+      var before=JSON.parse(JSON.stringify(s)), e=s.ex[i], st=e.sets||(e.sets=[]);
+      if(p.n>0){ var last=st[st.length-1]||{kg:'0',reps:''}; for(var k=0;k<p.n;k++) st.push({kg:last.kg,reps:last.reps,rir:'',done:false}); }
+      else { var open=st.filter(function(x){ return !x.done; }).length, cut=Math.min(-p.n,open);
+        if(!cut) return 'All sets of **'+e.name+'** are already ticked off, so there is nothing to remove.';
+        for(var c=0;c<cut;c++){ for(var j=st.length-1;j>=0;j--){ if(!st[j].done){ st.splice(j,1); break; } } }
+        p.n=-cut; }
+      put('sessions',s,true); UNDO={label:'sets',items:[{coll:'sessions',id:s.id,before:before}]};
+      try{ render(); }catch(x){}
+      return (p.n>0?'Added ':'Removed ')+'**'+word(p.n)+'** '+(p.n>0?'to':'from')+' **'+e.name+'** in your workout. It now has '+st.length+' set'+(st.length===1?'':'s')+'.\n\nSay "undo" to put it back.';
+    }
+  }
+  /* 2. the plan for that day */
+  var t=upcomingDocs('date',p.date)[0];
+  if(t){
+    var src=t.doc||t.virtual, list=JSON.parse(JSON.stringify(src.exercises||[])), i2=anchorIdx(list,q);
+    if(i2>=0&&list[i2].kind!=='protocol'){
+      var e2=list[i2], was=Math.round(num(e2.sets))||3, now=Math.max(1,Math.min(15,was+p.n)); e2.sets=String(now);
+      var doc;
+      if(t.virtual){ doc={id:uid(),name:src.name,date:src.date,note:src.note||'',exercises:list,source:'coach'}; UNDO={label:'sets',items:[{coll:'days',id:doc.id,before:null}]}; }
+      else { UNDO={label:'sets',items:[{coll:t.coll,id:t.doc.id,before:JSON.parse(JSON.stringify(t.doc))}]}; doc=JSON.parse(JSON.stringify(t.doc)); doc.exercises=list; }
+      put(t.coll,doc,true);
+      var when=p.date===today?'today':fromYmd(p.date).toLocaleDateString(LOC(),{weekday:'long'});
+      return '**'+e2.name+'** '+when+': '+was+' → **'+now+' sets**.\n\nSay "undo" to put it back.';
+    }
+  }
+  return 'I could not find **'+titleCase(p.ex)+'** in '+(s&&p.date===today?'your workout':p.date===today?'today\'s plan':'the plan for that day')+'. Check the name, or say "add '+p.ex+' to today" to put it in as a new exercise.';
+}
 function exerciseCommand(raw){
   var q=String(raw||'').trim(), l=q.toLowerCase().replace(/[’']/g,"'");
   if(/^(undo|revert|take that back|put it back|undo that)\b/.test(l)){
@@ -4556,6 +4612,7 @@ function exerciseCommand(raw){
   if(action==='add'){
     if(/\b(session|workout|day|rest)\b/.test(to)||!toClean) return null;
     var wd=dm?dm[1]:'';
+    if(!wd&&(active()||((plannedFor(ymd())||{}).exercises||[]).length)) wd='today';
     if(!wd) return 'Which day should **'+titleCase(toClean)+'** go on? Say for example "add '+toClean+' to Thursday".';
     var isDate=/today|tonight|tomorrow/.test(wd)||SCOPEONE.test(l)||/\bthis\b/.test(l);
     var r=changeExercise({action:'add',new_exercise:toClean,when:isDate?'date':'all',date:dayToDate(wd),weekday:wd,
@@ -4890,6 +4947,7 @@ function ruleCoach(text){
     return 'Your trend weight is **'+fmt(b1.kg)+' kg**'+(b1.ready?', '+(b1.rate>0?'+':'')+fmt(b1.rate)+' kg a week ('+(b1.pct>0?'+':'')+fmt(b1.pct)+'%)':'')+'.\n\n'+b1.note
       +(b1.ready&&b1.phase==='cutting'?'\n\nWhile you lose, I hold a weight for one more session before adding to it, and I count a held lift as a win.':'');
   }
+  var scp=parseSetCount(text); if(scp) return setCountChange(scp);
   var isCmd=/\b(swap|replace|switch|instead of|remove|drop|move|reschedule|between)\b|\badd\b.*\b(to|on)\s+(today|tomorrow|mon|tue|wed|thu|fri|sat|sun)|\b(add|put|insert)\b.*\b(after|before)\b|^\s*(after|before)\b/.test(lt);
   var setMsg=isCmd?null:parseSetMessage(text);
   if(setMsg&&setMsg.some(function(e){ return isMuscleWord(e.name); })) return ABS_MSG+' Which one did you do? For example "abdominal crunches 25x12 25x10".';
@@ -5091,6 +5149,7 @@ function routeOf(text){
   try{ if(parseCaf(tx)) return 'caf'; }catch(e){}
   try{ if(parseReorder(tx)) return 'reorder'; }catch(e){}
   try{ if(parseClear(tx)) return 'clear'; }catch(e){}
+  try{ if(parseSetCount(tx)) return 'setcount'; }catch(e){}
   var pm=null; try{ pm=/\b(swap|replace|switch|instead of|remove|drop|move|between|after|before)\b/i.test(tx)?null:parseSetMessage(tx); }catch(e){}
   if(pm) return 'sets';
   return aiKey()?'gemini':'rules';
