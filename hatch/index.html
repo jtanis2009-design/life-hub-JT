@@ -36,6 +36,9 @@
   .gift .grow { flex: 1; min-width: 0; } .gift b { display: block; } .gift small { color: var(--muted); }
   .guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
   .guide div { display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px; font-size: 12px; } .guide .egg { width: 30px; height: 38px; }
+  .hist { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .hist div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 4px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .hist img { width: 56px; height: 56px; object-fit: contain; } .hist b { font-size: 11.5px; } .hist small { font-size: 10.5px; color: var(--muted); }
   .r0 { color: #9aa0a8 } .r1 { color: #4cd964 } .r2 { color: #2fa8ff } .r3 { color: #ffb300 }
   .pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin-top: 8px; }
   .pool div { text-align: center; font-size: 10px; } .pool img { width: 56px; height: 56px; object-fit: contain; } .pool .no img { filter: brightness(0) opacity(.45); }
@@ -70,8 +73,8 @@
 /* 🥚 Hatchery: a walking-and-hatching minigame on top of Wilds.
    Your eggs live in your Wilds save; what hatches joins your Wilds collection. */
 const { esc } = K, W = Wilds, DATA = W.data(), SP = '../wilds/sprites/';
-let st = W.run().st;
-const save = () => W.save(st), fresh = () => (st = W.run().st);
+let st = W.run().st, histAll = false;
+const save = () => { W.save(st); try { K.syncNativeSoon && K.syncNativeSoon(); } catch (e) {} }, fresh = () => (st = W.run().st);
 const eggHtml = (e, cls) => { const k = WB.eggKind(e); return `<span class="egg ${cls || ''}" style="--c1:${k.c1};--c2:${k.c2}"></span>`; };
 const n = x => Math.round(x).toLocaleString();
 
@@ -90,16 +93,21 @@ function sfx(kind) {
 function walk() { try { K.readSteps && K.readSteps(); } catch (e) {} const out = WB.walkEggs(st); save(); if (out.length) { sfx('tap'); K.toast(`🥚 ${out.length > 1 ? out.length + ' eggs are' : 'An egg is'} ready to hatch!`); } }
 
 function render() {
-  const eggs = st.eggs || [], incs = WB.incs(st), today = W.ymd(Date.now()), steps = WB.stepsOn(today), ready = eggs.filter(e => e.ready);
+  const eggs = st.eggs || [], incs = WB.incs(st), today = W.ymd(Date.now()), steps = WB.stepsOn(today), ready = eggs.filter(e => e.ready); const streak = WB.stepStreak(), wk = WB.eggWeek(Date.now());
   let h = K.header('Hatchery', 'egg');
   h += `<div class="stats4"><div><b class="num">${n(steps)}</b><small>steps today</small></div><div><b class="num">${eggs.length}/${WB.EGG_MAX}</b><small>eggs</small></div>
-    <div><b class="num">${st.total.hatched || 0}</b><small>hatched</small></div><div><b class="num">🪙 ${n(st.coins)}</b><small>coins</small></div></div>`;
+    <div><b class="num">🔥 ${streak}</b><small>day streak</small></div><div><b class="num">🪙 ${n(st.coins)}</b><small>coins</small></div></div>`;
   if (!steps && !(K.get('steps', {}) || {}).hist && !(K.get('watch', null) || {}).days) h += `<p class="note">Eggs need your steps. Turn on step counting on the Today page (Android app or Garmin).</p>`;
   /* gifts */
   const gd = WB.dailyEggReady(st), gw = WB.walkEggReady(st), walked = ((st.eggGift || {}).walk === today);
   h += `<div class="gift"><span style="font-size:26px">🎁</span><div class="grow"><b>Daily egg</b><small>${gd ? 'A free egg is waiting for you.' : 'Come back tomorrow for the next one.'}</small></div><button class="btn" type="button" data-claim="day" ${gd && eggs.length < WB.EGG_MAX ? '' : 'disabled'}>${gd ? 'Take it' : '✓'}</button></div>
     <div class="gift"><span style="font-size:26px">🚶</span><div class="grow"><b>10,000-step egg</b><small>${walked ? 'Earned today. Nice walking!' : `Walk 10,000 steps today for a better egg (no Moss eggs). ${n(Math.min(steps, 10000))}/10,000`}</small>
       ${walked ? '' : `<div class="bar" style="margin-top:5px"><i style="width:${Math.min(100, steps / 100)}%"></i></div>`}</div><button class="btn" type="button" data-claim="walk" ${gw && eggs.length < WB.EGG_MAX ? '' : 'disabled'}>${walked ? '✓' : 'Take it'}</button></div>`;
+  { const gs = WB.streakEggReady(st), had = (st.eggGift || {}).streak, wait = had ? Math.max(0, 7 - Math.round((Date.parse(today + 'T12:00') - Date.parse(had + 'T12:00')) / 864e5)) : 0;
+    h += `<div class="gift"><span style="font-size:26px">🔥</span><div class="grow"><b>Streak egg</b><small>${gs ? 'You walked 5,000+ steps 7 days in a row: a Dusk or Sun egg is yours!'
+      : wait ? `Got it! The next one comes after another 7-day streak (in ${wait} day${wait > 1 ? 's' : ''} at the earliest).` : `Walk 5,000+ steps 7 days in a row for a rare egg. ${Math.min(streak, 7)}/7 days`}</small>
+      ${gs || wait ? '' : `<div class="bar" style="margin-top:5px"><i style="width:${Math.min(100, streak / 7 * 100)}%"></i></div>`}</div><button class="btn" type="button" data-claim="streak" ${gs && eggs.length < WB.EGG_MAX ? '' : 'disabled'}>Take it</button></div>`; }
+  h += `<div class="gift" style="border-color:#b48cff66"><span style="font-size:26px">${wk.icon}</span><div class="grow"><b>Egg week: ${esc(wk.type)}</b><small>${esc(wk.type)}-type creatures hatch 3× as often from new eggs. ${wk.daysLeft} day${wk.daysLeft > 1 ? 's' : ''} left.</small></div></div>`;
   /* incubators */
   h += `<div class="sec">Incubators<small>${ready.length ? `${ready.length} ready: tap to hatch!` : 'only eggs in here count your steps'}</small></div><div class="incs">`;
   for (const inc of incs) {
@@ -115,6 +123,13 @@ function render() {
   h += `<div class="sec">Egg storage<small>${waiting.length ? 'tap an egg to warm it up' : 'every egg is in an incubator'}</small></div>`;
   h += waiting.length ? `<div class="store">${waiting.map(e => `<button type="button" data-egg="${e.id}">${eggHtml(e)}<b style="font-size:11.5px">${esc(WB.eggKind(e).n)}</b><small>${n(e.need)} steps</small></button>`).join('')}</div>` : '';
   if (!eggs.length) h += `<p class="note">No eggs yet. Take today's free egg above, or find them in Wilds: wild battles, ${WB.RIVAL}, the Directorate and Frostbreach.</p>`;
+  /* what you've hatched */
+  const hl = st.hatchLog || [];
+  h += `<div class="sec">Hatched so far<small>${st.total.hatched || 0} total</small></div>`;
+  h += hl.length ? `<div class="hist">${hl.slice(0, histAll ? 150 : 12).map(x => { const c = W.byKey(x.k); if (!c) return ''; const d = new Date(x.t);
+      return `<div><img class="${x.look === 'sh' ? 'shimg' : x.breach ? 'brimg' : x.frost ? 'frimg' : ''}" src="${SP + c.img}" alt="" loading="lazy"><b>${esc(c.n)}</b><small>${x.look === 'sh' ? '✨ Shiny · ' : x.breach ? '⚠ Breach · ' : x.isNew ? 'NEW · ' : ''}${esc(x.egg)}<br>${d.getDate()} ${K.MONTHS[d.getMonth()].slice(0, 3)}</small></div>`; }).join('')}</div>
+      ${hl.length > 12 && !histAll ? `<button class="btn block" type="button" data-histall style="margin-top:8px">Show all ${hl.length}</button>` : ''}`
+    : `<p class="note">Nothing hatched yet${st.total.hatched ? ' since this list started' : ''}. Your first hatch shows up here.</p>`;
   /* guide */
   h += `<div class="sec">What's inside?<small>you only find out when it hatches</small></div><div class="guide">${WB.EGG_KIND.map((k, i) => `<div data-guide="${i}">${eggHtml({ need: WB.EGG_STEPS[i] })}<span><b>${esc(k.n)}</b><br>${n(WB.EGG_STEPS[i])} steps · <span class="r${i}">${W.RARITY[i]}</span></span></div>`).join('')}
     <div data-guide="f">${eggHtml({ frost: 1, need: 3000 })}<span><b>Frozen egg</b><br>3,000 steps · any rarity, hatches Frostbitten</span></div></div>
@@ -169,6 +184,7 @@ document.addEventListener('click', e => {
     if (egg.ready) return hatchScene(egg);
     if (!egg.inc) { const f = WB.freeInc(st); if (f) { WB.setInc(st, egg.id, f.id); save(); sfx('tap'); K.toast(`${WB.eggKind(egg).n} is warming up in the ${f.n}`); return render(); } }
     eggSheet(egg); }
+  else if (d.histall !== undefined) { histAll = true; render(); }
   else if (d.claim) { fresh(); const egg = WB.claimEgg(st, d.claim); if (egg) { save(); sfx('pop'); K.toast(`🥚 You got a ${WB.eggKind(egg).n}!`); } render(); }
   else if (d.buyinc != null) { fresh(); if (WB.buyInc(st)) { save(); sfx('tap'); K.toast('New Super incubator'); const f = WB.freeInc(st), w = (st.eggs || []).find(x => !x.inc && !x.ready); if (f && w) { WB.setInc(st, w.id, f.id); save(); } } render(); }
   else if (d.guide != null) poolSheet(d.guide === 'f' ? [0, 1, 2, 3] : [+d.guide], d.guide === 'f' ? 'Frozen egg' : WB.EGG_KIND[+d.guide].n);

@@ -5,5 +5,6 @@
     <TextView android:id="@+id/w_alarm" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="⏰ No alarm" />
     <TextView android:id="@+id/w_bus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ff8a95" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:paddingTop="4dp" android:text="" />
     <TextView android:id="@+id/w_steps" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#9BE7B0" android:textSize="14sp" android:maxLines="1" android:paddingTop="4dp" android:text="" />
+    <TextView android:id="@+id/w_eggs" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFD65A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:paddingTop="4dp" android:text="" />
     <TextView android:id="@+id/w_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFD36B" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" android:paddingTop="4dp" android:text="" />
 </LinearLayout>

@@ -16,7 +16,7 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 11; }
+    @JavascriptInterface public int version() { return 12; }
 
     /** 🥤 the "+1 Monster" home-screen widget: what it shows, and the taps made while Uquna was closed */
     @JavascriptInterface public void setMonster(String json) { Store.prefs(a).edit().putString("monster", json).apply(); MonsterWidget.draw(a); }

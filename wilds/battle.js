@@ -324,10 +324,23 @@
     if (st.autoInc !== false) { const f = freeInc(st); if (f) e.inc = f.id; }
     return e;
   }
+  /* 🗓 egg week: one creature type hatches more often, changes every Monday */
+  function eggWeek(t) { const d = new Date(t), dn = Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5), wk = Math.floor((dn + 3) / 7), type = W.TYPES[hash('eggweek:' + wk) % W.TYPES.length];
+    return { type, icon: W.TYPE_ICON[type], daysLeft: 7 - ((dn + 3) % 7) }; }
+  /* 🔥 step streak: days in a row with 5,000+ steps (today counts once you get there) */
+  const STREAK_STEPS = 5000;
+  function stepStreak() { const t = now(); let n = 0, d = W.ymd(t); if (stepsOn(d) >= STREAK_STEPS) n++;
+    for (let i = 1; i < 400; i++) { d = W.ymd(t - i * 864e5); if (stepsOn(d) >= STREAK_STEPS) n++; else break; } return n; }
+  const daysSince = d => Math.round((new Date(W.ymd(now()) + 'T12:00').getTime() - new Date(d + 'T12:00').getTime()) / 864e5);
+  const streakEggReady = st => stepStreak() >= 7 && (!(st.eggGift || {}).streak || daysSince(st.eggGift.streak) >= 7);
   function eggFor(st, world, rar) {
     const pool = D().roster.filter(c => c.w <= Math.max(world || 0, st.maxWorld || 0)), r = Math.random();
     if (rar == null) rar = r < 0.5 ? 0 : r < 0.8 ? 1 : r < 0.95 ? 2 : 3;
-    const opts = pool.filter(c => c.r === rar), c = pick(opts.length ? opts : pool); return { k: c.k, need: EGG_STEPS[c.r] };
+    const opts = pool.filter(c => c.r === rar), from = opts.length ? opts : pool, wk = eggWeek(now()).type;
+    /* this week's egg type hatches 3× as often */
+    const tot = from.reduce((a, c) => a + (c.t === wk ? 3 : 1), 0); let x = Math.random() * tot, c = from[from.length - 1];
+    for (const o of from) { x -= o.t === wk ? 3 : 1; if (x < 0) { c = o; break; } }
+    return { k: c.k, need: EGG_STEPS[c.r] };
   }
   function dropEgg(st, world) {
     const e = addEgg(st, eggFor(st, world)); if (!e) { st.coins += 50; return '🪙 50 (egg storage full)'; }
@@ -363,6 +376,7 @@
     st.eggs = st.eggs.filter(x => x !== e);
     /* the freed incubator takes the next waiting egg */
     if (st.autoInc !== false) { const f = freeInc(st), next = st.eggs.find(x => !x.inc && !x.ready); if (f && next) next.inc = f.id; }
+    st.hatchLog = st.hatchLog || []; st.hatchLog.unshift({ k: c.k, t: now(), egg: eggKind(e).n, look: look || '', breach: breach ? 1 : 0, frost: e.frost ? 1 : 0, isNew: res === 'new' ? 1 : 0 }); if (st.hatchLog.length > 150) st.hatchLog.length = 150;
     W.addLog(st, now(), `🐣 An egg hatched: ${look === 'sh' ? '✨ Shiny ' : ''}${breach ? '⚠ Breach ' : ''}${c.n}!`, breach || look === 'sh' ? 'breach' : 'catch');
     return { c, res, breach, look, frost: !!e.frost, lvl: st.dex[c.k].lvl, tm: st.dex[c.k].tm, kind: eggKind(e) };
   }
@@ -371,9 +385,10 @@
   const walkEggReady = st => stepsOn(W.ymd(now())) >= 10000 && (st.eggGift || {}).walk !== W.ymd(now());
   function claimEgg(st, which) {
     const d = W.ymd(now()); st.eggGift = st.eggGift || {};
-    if (which === 'walk' ? !walkEggReady(st) : !dailyEggReady(st)) return null;
-    const r = Math.random(), e = addEgg(st, eggFor(st, st.maxWorld, which === 'walk' ? (r < 0.5 ? 1 : r < 0.85 ? 2 : 3) : null)); if (!e) return null;
-    if (which === 'walk') st.eggGift.walk = d; else st.eggGift.day = d; return e;
+    if (which === 'walk' ? !walkEggReady(st) : which === 'streak' ? !streakEggReady(st) : !dailyEggReady(st)) return null;
+    const r = Math.random(), rar = which === 'walk' ? (r < 0.5 ? 1 : r < 0.85 ? 2 : 3) : which === 'streak' ? (r < 0.6 ? 2 : 3) : null;
+    const e = addEgg(st, eggFor(st, st.maxWorld, rar)); if (!e) return null;
+    st.eggGift[which] = d; return e;
   }
   const INC_PRICE = 600;
   function buyInc(st) { if (st.coins < INC_PRICE) return false; st.coins -= INC_PRICE; incs(st).push({ id: 's' + Math.random().toString(36).slice(2, 6), n: 'Super incubator', uses: 3, boost: 1.5 }); return true; }
@@ -450,6 +465,6 @@
   /* sprites with attack and knocked-out poses (wilds/sprites/pose/NAME_atk.webp and NAME_ko.webp) */
   const POSES = ["anhero", "anigari", "ano", "blackbird", "caspic", "chaser", "conquer", "copyright", "dethtech", "devic", "doghunter", "dollion", "doommaster", "envival", "eyianix", "felodese", "flick", "furnace", "glacier", "glitch", "gloom", "goodbye", "hemo", "hole", "hole_devil", "hush", "ixis", "izumi", "kuikya", "limit", "lycion", "marrowline", "mothermushroom", "painter", "parda", "radiant", "rainbowripper", "redwalker", "reflux", "renku", "ronin", "seam", "serpentine", "sna", "snavo", "soundemon", "stitchheart", "tangler", "tomb", "toon", "tulu", "unbreakable", "uquna", "veinripper", "vor", "walker", "weepingangel", "whorl", "xainbow"];
   window.WB = { POSES, TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
-    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, EGG_KIND, eggKind, eggTier, eggRar, incs, freeInc, addEgg, eggFor, setInc, hatch, dailyEggReady, walkEggReady, claimEgg, INC_PRICE, buyInc, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
+    env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, EGG_KIND, eggKind, eggTier, eggRar, incs, freeInc, addEgg, eggFor, setInc, hatch, dailyEggReady, walkEggReady, claimEgg, eggWeek, stepStreak, STREAK_STEPS, streakEggReady, INC_PRICE, buyInc, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
     DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive, RAID_TURNS, RAID_TRIES, RAID_MARKS, TITAN, raidTries, raidStart, raidDone, formMoves };
 })();

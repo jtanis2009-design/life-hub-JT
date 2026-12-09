@@ -56,6 +56,7 @@ function wildsInfo() {
   const goW = '../wilds/', goH = '../hatch/';
   if (ready) out.todo.push(['🥚', `${ready} egg${ready > 1 ? 's' : ''} ready to hatch`, goH, '#ffd65a']);
   if (WB.dailyEggReady(st) && eggs.length < WB.EGG_MAX) out.todo.push(['🎁', 'Free daily egg waiting', goH, '#ffd65a']);
+  if (WB.streakEggReady(st) && eggs.length < WB.EGG_MAX) out.todo.push(['🔥', '7-day streak egg earned', goH, '#ffd65a']);
   if (WB.walkEggReady(st) && eggs.length < WB.EGG_MAX) out.todo.push(['🚶', '10,000-step egg earned', goH, '#ffd65a']);
   if (sum.tasksReady) out.todo.push(['📬', `${sum.tasksReady} Wilds report${sum.tasksReady > 1 ? 's' : ''} to claim`, goW, '#7fd6ff']);
   if (WB.rivalReady(st)) out.todo.push(['⚔️', `Daily battle with ${WB.RIVAL} is open`, goW, '#7fd6ff']);
