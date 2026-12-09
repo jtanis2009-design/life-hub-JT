@@ -1621,7 +1621,8 @@ function startSession(dayId){
   if(active()){ S.parked=false; S.preview=null; S.view='today'; render();
     toast('You already have a workout in progress'); return; }
   S.view='today'; S.showReview=null; S.preview=null; S.parked=false;
-  put('sessions',buildSessionMode(d),true);
+  var ns=buildSessionMode(d), tb=tbudGet(), tmsg=tb?trimToBudget(ns,tb):'';
+  put('sessions',ns,true); if(tmsg) setTimeout(function(){ toast(tmsg); },300);
 }
 /* log a workout you already did, on its real date */
 function logPast(dayId,dstr){
@@ -1661,8 +1662,26 @@ function startRest(exName){
   var n=(exName&&exRest(exName))||modeRest();
   if(n<=0){ S.rest=null; paintRest(); nativeRestStop(); return; }
   S.rest={until:Date.now()+n*1000,rung:false,from:Date.now(),hrT:hrTarget()};
-  saveRest(); paintRest(); nativeRest(n,exName);
+  saveRest(); paintRest(); nativeRest(n,restLabel(exName));
 }
+/* "Seated Low Row\nNext: set 3 · 65 kg × 8" for the lock-screen countdown */
+function restLabel(exName){
+  try{ var s=active(); if(!s) return exName||'Rest';
+    var cur=null, nx=null; s.ex.forEach(function(e){ if(!cur&&e.kind!=='protocol'&&nextSetIdx(e)>=0&&exKey(e.name)===exKey(exName||'')) cur=e; });
+    if(!cur) s.ex.some(function(e){ if(e.kind!=='protocol'&&nextSetIdx(e)>=0){ cur=e; return true; } return false; });
+    if(!cur) return (exName||'Rest')+'\nLast set done: finish your workout';
+    var i=nextSetIdx(cur), st=cur.sets[i]||{};
+    return (exName||cur.name)+'\nNext: '+(exKey(cur.name)===exKey(exName||'')?'':cur.name+', ')+'set '+(i+1)+(st.kg||st.reps?' · '+(st.kg?st.kg+' kg':'')+(st.reps?' × '+st.reps:''):'');
+  }catch(e){ return exName||'Rest'; }
+}
+/* the lock-screen buttons (+30 s, Skip) change the end time natively: follow them */
+function syncNativeRest(){
+  try{ if(!S.rest||!window.LifeHubNative||!LifeHubNative.restEnd) return; var v=Number(LifeHubNative.restEnd());
+    if(v===-1){ S.rest=null; saveRest(); return; }
+    if(v>0&&Math.abs(v-S.rest.until)>1500){ S.rest.until=v; S.rest.rung=false; saveRest(); }
+  }catch(e){}
+}
+function hrAutoOn(){ try{ return localStorage.getItem('wl_hrauto')!=='0'; }catch(e){ return true; } }
 /* ❤️ live heart rate during rest (Bluetooth, see lib/hrlive.js): "ready" once you are back down */
 function hrTarget(){
   var W=watchData()||{}, days=W.days||{}, rhr=(days[ymd()]||{}).rhr;
@@ -1675,7 +1694,7 @@ function restHr(){
   if(!KHR.bpm){ if(!KHR.ok()&&!window.LifeHubNative) return '';
     return '<button data-act="hr-connect" title="Live heart rate from your watch" style="white-space:nowrap">'+(KHR.state==='connecting'||KHR.state==='retry'?'❤️ …':'❤️ live')+'</button>'; }
   var t=S.rest&&S.rest.hrT||hrTarget(), ok=KHR.bpm<=t;
-  return '<div style="text-align:center;line-height:1.1;min-width:54px"><b style="font-size:18px;color:'+(ok?'#34d399':'#ff6b6b')+'">❤️ '+KHR.bpm+'</b><br><small>'+(ok?'ready':'→ '+t)+'</small></div>';
+  return '<div data-act="hr-auto" title="Tap: end rest by itself when your heart rate is down" style="text-align:center;line-height:1.1;min-width:54px;cursor:pointer"><b style="font-size:18px;color:'+(ok?'#34d399':'#ff6b6b')+'">❤️ '+KHR.bpm+'</b><br><small>'+(ok?'ready':'→ '+t)+(hrAutoOn()?' · auto':'')+'</small></div>';
 }
 function hrConnect(){
   if(!window.KHR) return;
@@ -1701,22 +1720,25 @@ function paintRest(){
   var n=0, go=function(){ if(!S.ready){ if(++n<60) setTimeout(go,250); return; } S.view='coach'; S.showReview=null; render(); coachSend(q); };
   setTimeout(go,300); })();
 try{ S.lastNudge=num(localStorage.getItem('wl_nudge'))||0; }catch(e){}
+(function gw(n){ if(!S.ready){ if(n<40) setTimeout(function(){ gw(n+1); },500); return; } try{ checkGym(); }catch(e){} })(0);
 setInterval(function(){ try{ checkNudge(); }catch(e){} },60000);
 setTimeout(function(){ try{ S.notif=notifyState(); }catch(e){} },500);
 
 setInterval(function(){
   if(!S.rest) return;
+  syncNativeRest(); if(!S.rest){ paintRest(); return; }
   var left=S.rest.until-Date.now();
   if(left<=0&&!S.rest.rung){ S.rest.rung=true; beep(); restDone(); saveRest(); }
   /* heart rate back down before the timer ends: say so once (only after 30 s, so the set's own peak has passed) */
-  if(window.KHR&&KHR.bpm&&!S.rest.hrReady&&left>5000&&Date.now()-(S.rest.from||0)>30000&&KHR.bpm<=(S.rest.hrT||hrTarget())){ S.rest.hrReady=true; beep(); toast('❤️ Heart rate is down to '+KHR.bpm+': ready for your next set'); }
+  if(window.KHR&&KHR.bpm&&!S.rest.hrReady&&left>5000&&Date.now()-(S.rest.from||0)>30000&&KHR.bpm<=(S.rest.hrT||hrTarget())){ S.rest.hrReady=true; beep(); toast('❤️ Heart rate is down to '+KHR.bpm+': ready for your next set');
+    if(hrAutoOn()){ S.rest.until=Date.now()+3000; saveRest(); nativeRestStop(); } }
   if(left<-20000){ S.rest=null; saveRest(); }
   paintRest();
 },1000);
 try{ var rs0=JSON.parse(localStorage.getItem('wl_rest')||'null'); if(rs0&&rs0.until>Date.now()-20000) S.rest=rs0; }catch(e){}
 setInterval(function(){ try{ if(active()) wakeOn(); else wakeOff(); }catch(e){} },5000);
 document.addEventListener('visibilitychange',function(){
-  if(document.visibilityState==='visible'){ try{ paintRest(); wakeOn(); checkUpdate(); breakCheck(); repairJunkLogs(); }catch(e){} }
+  if(document.visibilityState==='visible'){ try{ paintRest(); wakeOn(); checkUpdate(); breakCheck(); repairJunkLogs(); }catch(e){} try{ checkGym(); }catch(e){} }
 });
 setTimeout(function(){ try{ breakCheck(); checkUpdate(); }catch(e){} },8000);
 setTimeout(function(){ try{ repairJunkLogs(); }catch(e){} },4000);
@@ -5611,12 +5633,31 @@ function gymLine(dstr){
   var h=gymDay(fromYmd(dstr).getDay());
   return h?h[0]+' to '+h[1]:'closed';
 }
+/* 📍 at the gym: when you open Workout near your saved gym with a workout planned, offer to start it */
+function gymPos(){ try{ return JSON.parse(localStorage.getItem('wl_gympos')||'null'); }catch(e){ return null; } }
+function gymDist(a,b){ var R=6371e3, r=Math.PI/180, dLa=(b.lat-a.lat)*r, dLo=(b.lon-a.lon)*r, x=Math.sin(dLa/2)*Math.sin(dLa/2)+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)*Math.sin(dLo/2); return 2*R*Math.asin(Math.sqrt(x)); }
+function gymTodayPlan(){ var p=plannedFor(ymd()); return p&&(p.exercises||[]).length&&!sessionOn(ymd())&&!active()?p:null; }
+function checkGym(){
+  var g=gymPos(); if(!g||!navigator.geolocation||!gymTodayPlan()) return;
+  try{ if(localStorage.getItem('wl_gymask')===ymd()) return; }catch(e){}
+  if(S._gymChk&&Date.now()-S._gymChk<120000) return; S._gymChk=Date.now();
+  navigator.geolocation.getCurrentPosition(function(p){
+    var here={lat:p.coords.latitude,lon:p.coords.longitude}, d=gymDist(g,here);
+    var was=!!S.atGym; S.atGym=d<=250; if(S.atGym!==was&&S.view==='today') render();
+  },function(){},{maximumAge:120000,timeout:15000,enableHighAccuracy:false});
+}
+function gymHereCard(){
+  var p=gymTodayPlan(); if(!S.atGym||!p) return '';
+  try{ if(localStorage.getItem('wl_gymask')===ymd()) return ''; }catch(e){}
+  return '<div class="card" style="border-color:#34d399"><div class="card-b" style="padding-top:13px"><b>📍 You are at the gym</b><div class="hint" style="margin:4px 0 8px">Start '+esc(p.name||'today\'s workout')+' now?</div><div class="duo">'
+    + '<button class="btn p" data-act="start" data-id="'+esc(p.id)+'">Start '+esc(p.name||'workout')+'</button><button class="btn g" data-act="gym-later">Not now</button></div></div></div>';
+}
 function gymCard(){
   var st=gymStatus(), tight=st.open&&st.left<=75;
   return '<div class="card" style="margin-bottom:12px"><div class="card-b" style="padding-top:13px;display:flex;gap:10px;align-items:baseline">'
     + '<span style="font-size:13.5px;font-weight:700;flex:1;min-width:0">'+esc(gym().name)+'</span>'
     + '<span style="font-size:12.5px;font-weight:700;color:'+(st.open?(tight?'#ffb020':'#38e2a8'):'var(--mut2)')+'">'
-    + esc(st.text)+'</span></div></div>';
+    + esc(st.text)+'</span></div>'+(gymPos()?'':'<div class="card-b" style="padding-top:0"><button class="btn g" data-act="gym-here" style="font-size:12.5px">📍 At the gym now? Remember this place</button><div class="hint" style="margin:4px 0 0">Then Workout offers to start your workout when you open it there.</div></div>')+'</div>';
 }
 /* minutes spent on one exercise, from its start and end stamps */
 function exMins(e){
@@ -8285,6 +8326,76 @@ function testWeekCard(){
     + '<div class="hint" style="margin:4px 0 0">Keep training (it helps you focus and sleep), but shorter: first 4 lifts, 60 s rest, done in about 35 minutes.</div>'
     + (quick?'<div class="hint" style="margin:6px 0 0;color:#34d399">Quick mode is on ✓</div>':'<button class="btn g" style="margin-top:8px" data-act="mode-set" data-m="quick">Use Quick mode this week</button>')+'</div></div>';
 }
+/* 🔋 readiness check-in: 3 taps before a workout (sleep, soreness, energy) */
+var RDY_Q=[['sleep','😴 Sleep',['Bad','OK','Good']],['sore','💢 Soreness',['Very','A bit','None']],['energy','⚡ Energy',['Low','OK','High']]];
+function rdyGet(){ try{ var o=JSON.parse(localStorage.getItem('wl_rdy')||'{}'); return o.date===ymd()?o:{date:ymd()}; }catch(e){ return {date:ymd()}; } }
+function rdyCard(){
+  var r=rdyGet(), done=RDY_Q.every(function(q){ return r[q[0]]!=null; });
+  if(r.hide) return '';
+  var h='<div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:14px"><div style="display:flex;align-items:center"><b style="flex:1;font-size:13px">🔋 How do you feel?</b><button data-act="rdy-hide" style="background:none;border:0;color:var(--mut2);font:inherit;font-size:12px">hide</button></div>';
+  RDY_Q.forEach(function(q){
+    h+='<div style="display:flex;align-items:center;gap:6px;margin-top:8px"><span style="width:92px;font-size:12.5px">'+q[1]+'</span>'
+      + q[2].map(function(l,i){ return '<button data-act="rdy" data-k="'+q[0]+'" data-v="'+i+'" style="flex:1;padding:7px 0;border-radius:10px;border:1px solid '+(r[q[0]]===i?'var(--acc)':'var(--line)')+';background:'+(r[q[0]]===i?'var(--acc)':'transparent')+';color:'+(r[q[0]]===i?'#111':'inherit')+';font:inherit;font-size:12.5px;font-weight:700">'+l+'</button>'; }).join('')+'</div>';
+  });
+  if(done){
+    var sc=r.sleep+r.sore+r.energy, cm=curMode().id;
+    if(sc<=2) h+='<div class="hint" style="margin:10px 0 0">Low battery today. A lighter session still counts: keep the weights, fewer sets, stop 3 reps short.</div>'+(cm!=='recovery'?'<button class="btn g" style="margin-top:8px" data-act="mode-set" data-m="recovery">Use Recovery mode today</button>':'');
+    else if(sc>=5) h+='<div class="hint" style="margin:10px 0 0;color:#34d399">You are fresh. Good day to push for a PR on your first lift.</div>';
+    else h+='<div class="hint" style="margin:10px 0 0">Normal day. Train as planned.</div>';
+  }
+  return h+'</div>';
+}
+/* ⏱ time budget: "I have 40 min" trims the workout when you start it */
+function tbudGet(){ try{ var o=JSON.parse(localStorage.getItem('wl_tbud')||'{}'); return o.date===ymd()?o.min|0:0; }catch(e){ return 0; } }
+function setMinutes(e){ var rest=(exRest(e.name)||modeRest()); return (40+rest)/60; }
+function sesMinutes(ses){ var m=0; (ses.ex||[]).forEach(function(e){ if(e.kind==='protocol'){ m+=5; return; } m+=(e.sets||[]).filter(function(x){ return !x.done; }).length*setMinutes(e); }); return Math.round(m); }
+function budgetChips(d){
+  var b=tbudGet(), est=0; try{ est=Math.round((d.exercises||[]).reduce(function(a,e){ return a+(e.kind==='protocol'?5:(Math.round(num(e.sets))||3)*setMinutes(e)); },0)); }catch(x){}
+  return '<div style="margin-top:14px;font-size:12.5px;font-weight:800">Time today'+(est?' <span style="font-weight:600;color:var(--mut2)">· full workout ≈ '+est+' min</span>':'')+'</div><div class="mchips">'
+    + [0,30,45,60].map(function(v){ return '<button class="'+(b===v?'on':'')+'" data-act="tbud" data-v="'+v+'">'+(v?v+' min':'Full')+'</button>'; }).join('')+'</div>';
+}
+function trimToBudget(ses,min){
+  if(!min) return '';
+  var list=(ses.ex||[]).filter(function(e){ return e.kind!=='protocol'&&(e.sets||[]).length; }), cut=0, dropped=[];
+  for(var guard=0;guard<60&&sesMinutes(ses)>min;guard++){
+    var big=list.slice().reverse().filter(function(e){ return e.sets.length>2; })[0];
+    if(big){ big.sets.pop(); cut++; continue; }
+    var last=list.pop(); if(!last||!list.length){ break; }
+    ses.ex.splice(ses.ex.indexOf(last),1); dropped.push(last.name);
+  }
+  return cut||dropped.length?'⏱ Fit to '+min+' min: '+(cut?cut+' set'+(cut===1?'':'s')+' fewer':'')+(cut&&dropped.length?', ':'')+(dropped.length?'skipped '+dropped.join(', '):''):'';
+}
+/* 📅 missed workout: the last planned day you skipped, with one-tap fixes */
+function missedInfo(){
+  var today=ymd();
+  for(var i=1;i<=3;i++){ var ds=shiftYmd(today,-i), p=plannedFor(ds);
+    if(!p||!(p.exercises||[]).length||sessionOn(ds)||skipOn(ds)) continue;
+    try{ if(localStorage.getItem('wl_missdone')===ds) return null; }catch(e){}
+    /* trained since? then it's history */
+    for(var j=i-1;j>=1;j--) if(sessionOn(shiftYmd(today,-j))) return null;
+    return {date:ds,plan:p};
+  }
+  return null;
+}
+function missedCard(){
+  var m=missedInfo(); if(!m||sessionOn(ymd())||active()) return '';
+  var tp=plannedFor(ymd()), busy=tp&&(tp.exercises||[]).length;
+  return '<div class="card" style="border-color:#e5b73b"><div class="card-b" style="padding-top:13px"><b>📅 You missed '+esc(m.plan.name||'a workout')+'</b> · '+esc(niceDate(m.date))
+    + '<div class="hint" style="margin:4px 0 8px">'+(busy?'Today is '+esc(tp.name)+'. Add the first two lifts of '+esc(m.plan.name)+' to it, so nothing gets left behind?':'Today is free. Do it today instead?')+'</div><div class="duo">'
+    + (busy?'<button class="btn p" data-act="miss-merge" data-d="'+m.date+'">Add 2 lifts to today</button>':'<button class="btn p" data-act="miss-move" data-d="'+m.date+'">Do it today</button>')
+    + '<button class="btn g" data-act="miss-skip" data-d="'+m.date+'">Let it go</button></div></div></div>';
+}
+function missedMerge(from){
+  var mp=plannedFor(from), lifts=(mp.exercises||[]).filter(function(e){ return e.kind!=='protocol'; }).slice(0,2), r=[];
+  lifts.forEach(function(e){ try{ r.push(changeExercise({action:'add',new_exercise:e.name,when:'date',date:ymd(),sets:'2',reps:e.reps||'8-12',kg:e.kg||null}).to); }catch(x){} });
+  return r;
+}
+/* 📉 a stuck lift, said right where you lift it */
+function stuckLine(name){
+  try{ if(!S._plat||Date.now()-S._platT>60000){ S._plat=plateaus(); S._platT=Date.now(); }
+    var p=S._plat.filter(function(x){ return exKey(x.name)===exKey(name); })[0];
+    return p?'<div class="prog" style="color:#e5b73b">📉 No progress for '+p.weeks+' weeks. '+esc(p.fix)+'</div>':''; }catch(e){ return ''; }
+}
 function plateauCard(){
   var pl=[]; try{ pl=plateaus(); }catch(e){ return ''; } if(!pl.length) return '';
   return '<div class="card"><div class="card-h"><div style="flex:1;font-weight:800">📉 Stuck lifts</div></div><div class="card-b">'
@@ -8346,12 +8457,14 @@ function proteinSpread(d){
 }
 
 /* ================= TODAY LAYOUT ================= */
-var TODAY_CARDS=[['next','Today\'s workout or status',true],['week','This week',true],['stats','Week numbers',true],['tip','Coach tip',true],
+var TODAY_CARDS=[['next','Today\'s workout or status',true],['missed','Missed workout',true],['week','This week',true],['stats','Week numbers',true],['tip','Coach tip',true],
   ['watch','Garmin watch',true],['chal','Weekly challenge',true],['supp','Supplements',true],['recov','Recovery',true],['plat','Stuck lifts',true],['tw','Test week',true],['musc','Sets per muscle',true],['season','Season',true],['protein','Protein left today',false],['water','Water today',false],['caf','Caffeine today',false],['gym','Gym opening hours',true],['body','Body weight trend',true],['coming','Coming up',true]];
 function todayLayout(){
   var saved=S.profile.todayLayout||[], out=[], seen={};
   saved.forEach(function(x){ var d=TODAY_CARDS.filter(function(c){ return c[0]===x.id; })[0]; if(d&&!seen[x.id]){ seen[x.id]=1; out.push({id:x.id,on:x.on!==false,label:d[1]}); } });
-  TODAY_CARDS.forEach(function(c){ if(!seen[c[0]]) out.push({id:c[0],on:c[2],label:c[1]}); });
+  TODAY_CARDS.forEach(function(c){ if(seen[c[0]]) return;
+    var it={id:c[0],on:c[2],label:c[1]}, nx=out.map(function(o){ return o.id; }).indexOf('next');
+    if(c[0]==='missed'&&nx>=0) out.splice(nx+1,0,it); else out.push(it); });   /* new: right under today's workout */
   return out;
 }
 function homeBody(){
@@ -8835,6 +8948,7 @@ function briefCard(d,isToday){
     h+='<div style="margin-top:14px;font-size:12.5px;font-weight:800">Coach mode</div>'+modeChips(false);
     if(nd) h+='<div class="lbar" style="margin-top:8px"><span>'+esc(nd.text)+'</span><button data-act="mode-set" data-m="'+nd.id+'">Switch</button></div>';
   }
+  if(isToday) h+=budgetChips(d)+rdyCard();
   if(isToday) h+='<button class="btn g" style="margin-top:14px" data-act="warmup" data-id="'+esc(d.id)+'">🔥 5-minute warm-up for this workout</button>';
   h+='<button class="btn p" style="margin-top:'+(isToday?'8':'16')+'px" data-act="start" data-id="'+esc(d.id)+'">Start this workout'+(isToday&&curMode().id!=='normal'?' · '+esc(curMode().name):'')+'</button>';
   if(S.skipFor===d.date){
@@ -8863,7 +8977,7 @@ function viewToday(){
   var today=ymd(), p=plannedFor(today), doneToday=sessionOn(today), sk=skipOn(today), h='';
   var bt=bodyState(), M={};
   M.gym=function(){ return gymCard(); };
-  M.watch=watchCard; M.chal=chalCard; M.supp=suppCard; M.recov=recoveryCard; M.plat=plateauCard; M.tw=testWeekCard; M.musc=muscleWeekCard; M.season=seasonCard;
+  M.watch=watchCard; M.chal=chalCard; M.supp=suppCard; M.recov=recoveryCard; M.plat=plateauCard; M.missed=function(){ return gymHereCard()+missedCard(); }; M.tw=testWeekCard; M.musc=muscleWeekCard; M.season=seasonCard;
   M.body=function(){ return bt.ready&&bt.phase!=='steady'?'<div class="hint" style="margin:-4px 2px 12px">Body weight '+fmt(bt.kg)+' kg, '+(bt.rate>0?'+':'')+fmt(bt.rate)+' kg a week. '
     + (bt.phase==='cutting'?'Weights are held a session longer while you lose.':'Weights go up as soon as you hit your reps.')+'</div>':''; };
   M.week=function(){ return a?'':weekCardToday(); };
@@ -9083,7 +9197,16 @@ function addWarmups(ses,ei){
   put('sessions',ses); toast('Added 2 warm-up sets: '+fmt(r(.5))+' × 10 and '+fmt(r(.7))+' × 5');
 }
 /* 4 · machine busy: one tap to the best swap */
-function busySwap(ses,ei){ var s=liveSuggest(ses,ei)||[]; if(!s.length) return toast('No swap found. Use Change to type one.'); liveSwap(ei,s[0]); toast('Busy → '+s[0]); }
+function busySwap(ses,ei){ var s=liveSuggest(ses,ei)||[]; if(!s.length) return toast('No swap found. Use Change to type one.');
+  if(S.busyPick&&S.busyPick.ei===ei){ S.busyPick=null; render(); return; }
+  S.busyPick={ei:ei,opts:s.slice(0,3)}; render(); }
+/* the row of swaps under an exercise, after 🔄 busy */
+function busyRow(ei){
+  var b=S.busyPick; if(!b||b.ei!==ei) return '';
+  return '<div style="margin:8px 0 2px;padding:10px;border:1px dashed var(--line);border-radius:12px"><div style="font-size:12.5px;color:var(--mut2);margin-bottom:6px">Machine taken? Swap to:</div><div class="chips" style="margin:0">'
+    + b.opts.map(function(n,i){ var h=historyFor(n)[0]; return '<button data-act="busy-pick" data-ei="'+ei+'" data-n="'+i+'">'+esc(n)+(h?' <small style="opacity:.7">· done before</small>':'')+'</button>'; }).join('')
+    + '<button data-act="busy-pick" data-ei="'+ei+'" data-n="-1">✕</button></div></div>';
+}
 /* 5 · sets per muscle this week, with Gamer Gains as forearm sets */
 function gainsSetsThisWeek(){ try{ var ws=weekStart().getTime(); return Math.round(((JSON.parse(localStorage.getItem('hub.owgains')||'{}').log)||[]).filter(function(x){ return x.at>=ws; }).reduce(function(a,x){ return a+(+x.reps||0); },0)/15); }catch(e){ return 0; } }
 function muscleWeekCard(){
@@ -9321,6 +9444,7 @@ function liveView(ses){
     h+=machLine(e,ei);
     if(e.note) h+='<div class="fo-box">'+esc(e.note)+'</div>';
     if(e.hint) h+='<div class="prog">'+esc(e.hint)+'</div>';
+    if(e.kind!=='protocol'&&!(e.sets||[]).some(function(x){ return x.done; })) h+=stuckLine(e.name);
     if(e.cue) h+='<div class="prog" style="color:var(--acc)">'+esc(e.cue)+'</div>';
     var em=exMins(e);
     h+='<div class="trow">'
@@ -9360,7 +9484,7 @@ function liveView(ses){
         h+='<button class="btn g onetap" data-act="tick-next" data-ei="'+ei+'">✓ Set '+(nsi+1)+(ps.warm?' (warm-up)':'')+': '+(isTimed(e)?esc(ps.reps||'?')+' s':esc(ps.kg||'?')+' kg × '+esc(ps.reps||'?'))+'</button>'; }
       h+='<div class="mini"><button data-act="add-set" data-ei="'+ei+'">add set</button>'+(isTimed(e)?'':(function(){ var wk=(e.sets||[]).filter(function(x){ return !x.warm; }), ff=wk.filter(function(x){ return x.fail; }).length; return '<button data-act="ex-fail" data-ei="'+ei+'"'+(ff?' style="color:#ff6b6b;border-color:#ff6b6b;font-weight:800"':'')+'>💀 '+(!ff?'to failure':ff>=wk.length?'all to failure ✓':ff+' to failure · all?')+'</button>'; })())+(isTimed(e)?'':'<button data-act="plates" data-ei="'+ei+'">🏋️ plates</button>'+((e.sets||[]).some(function(x){ return x.warm||x.done; })?'':'<button data-act="warmups" data-ei="'+ei+'">🔥 warm-up</button>')+'<button data-act="busy" data-ei="'+ei+'">🔄 busy</button>'+'<button data-act="mnote" data-ei="'+ei+'">📝 '+(machOf(e.name).note?esc(String(machOf(e.name).note).slice(0,22)):'machine')+'</button>')
           +(isTimed(e)||nextSetIdx(e)<0?'':'</div><div class="mini kgq">'+[-5,-2.5,2.5,5].map(function(d){ return '<button data-act="kgq" data-ei="'+ei+'" data-d="'+d+'">'+(d>0?'+':'−')+fmt(Math.abs(d))+'</button>'; }).join('')+(lastAllHit(e)&&!(e.sets||[]).some(function(x){ return x.done; })?'<button data-act="bump" data-ei="'+ei+'" style="color:#34d399">⬆️ all hit last time: +'+fmt(machStep(e.name)||2.5)+' kg</button>':''))
-        + ((e.sets||[]).length>1?'<button data-act="del-set" data-ei="'+ei+'">remove set</button>':'')+'</div>';
+        + ((e.sets||[]).length>1?'<button data-act="del-set" data-ei="'+ei+'">remove set</button>':'')+'</div>'+busyRow(ei);
     }
     h+='<input data-fkey="ec'+ei+'" data-in="ex-comment" data-ei="'+ei+'" value="'+esc(e.comment||'')+'" placeholder="note on this exercise (optional)" style="font-size:13px;margin:2px 0 4px"></div>';
   });
@@ -9759,6 +9883,18 @@ document.addEventListener('click',function(ev){
   if(act==='add-ex'){ addEx(t.dataset.id,'strength'); return; }
   if(act==='add-pro'){ addEx(t.dataset.id,'protocol'); return; }
   if(act==='start'){ startSession(t.dataset.id); return; }
+  if(act==='rdy'){ var rd=rdyGet(); rd[t.dataset.k]=+t.dataset.v; try{ localStorage.setItem('wl_rdy',JSON.stringify(rd)); }catch(e){} render(); return; }
+  if(act==='rdy-hide'){ var rh=rdyGet(); rh.hide=1; try{ localStorage.setItem('wl_rdy',JSON.stringify(rh)); }catch(e){} render(); return; }
+  if(act==='tbud'){ try{ localStorage.setItem('wl_tbud',JSON.stringify({date:ymd(),min:+t.dataset.v})); }catch(e){} render(); return; }
+  if(act==='miss-move'){ try{ moveWorkout(t.dataset.d,ymd()); toast('Moved to today'); }catch(e){ toast(e.message); } render(); return; }
+  if(act==='miss-merge'){ var mm=missedMerge(t.dataset.d); try{ localStorage.setItem('wl_missdone',t.dataset.d); }catch(e){} toast(mm.length?'Added '+mm.join(' and ')+' to today':'Nothing to add'); render(); return; }
+  if(act==='gym-later'){ try{ localStorage.setItem('wl_gymask',ymd()); }catch(e){} render(); return; }
+  if(act==='gym-here'){ if(!navigator.geolocation) return toast('No location on this device');
+    toast('📍 Finding your location…');
+    navigator.geolocation.getCurrentPosition(function(p){ try{ localStorage.setItem('wl_gympos',JSON.stringify({lat:p.coords.latitude,lon:p.coords.longitude})); }catch(e){}
+      toast('📍 Saved. Workout will offer to start when you are here'); render(); },function(){ toast('Could not get your location'); },{enableHighAccuracy:true,timeout:20000});
+    return; }
+  if(act==='miss-skip'){ try{ localStorage.setItem('wl_missdone',t.dataset.d); }catch(e){} render(); return; }
   if(act==='toggle-day'){ var i2=t.dataset.id; S.openDay[i2]=!S.openDay[i2]; render(); return; }
   if(act==='toggle-ses'){ var j2=t.dataset.id; S.openSes[j2]=!S.openSes[j2]; render(); return; }
   if(act==='close-review'){ S.showReview=null; S.reviewText=''; S.rvDraft=''; S.view='history'; render(); return; }
@@ -10041,7 +10177,8 @@ document.addEventListener('click',function(ev){
   }
   if(act==='prog-ex'){ S.progEx=t.dataset.n; render(); return; }
   if(act==='log-past'){ logPast(t.dataset.id,t.dataset.d); return; }
-  if(act==='rest-add'){ if(S.rest){ S.rest.until=Math.max(Date.now(),S.rest.until)+30000; S.rest.rung=false; saveRest(); paintRest(); } return; }
+  if(act==='rest-add'){ if(S.rest){ S.rest.until=Math.max(Date.now(),S.rest.until)+30000; S.rest.rung=false; saveRest(); paintRest(); nativeRest((S.rest.until-Date.now())/1000,restLabel(((active()||{}).ex||[]).filter(function(e){ return nextSetIdx(e)>=0; }).map(function(e){ return e.name; })[0]||'')); } return; }
+  if(act==='hr-auto'){ try{ localStorage.setItem('wl_hrauto',hrAutoOn()?'0':'1'); }catch(e){} toast(hrAutoOn()?'❤️ Rest ends by itself once your heart rate is down':'❤️ Rest keeps the full timer'); paintRest(); return; }
   if(act==='hr-connect'){ hrConnect(); return; }
   if(act==='warmup'){ primeAudio&&primeAudio(); startWarmup(t.dataset.id); return; }
   if(act==='rest-skip'){ S.rest=null; saveRest(); paintRest(); return; }
@@ -10138,6 +10275,7 @@ document.addEventListener('click',function(ev){
   if(act==='bump'){ bumpAll(c2,ei,1); return; }
   if(act==='mnote'){ machNoteEdit(c2.ex[ei].name); return; }
   if(act==='busy'){ busySwap(c2,ei); return; }
+  if(act==='busy-pick'){ var bp=S.busyPick, ni=parseInt(t.dataset.n,10); S.busyPick=null; if(bp&&ni>=0&&bp.opts[ni]){ liveSwap(ei,bp.opts[ni]); toast('Swapped to '+bp.opts[ni]); } else render(); return; }
   if(act==='add-set'){ var st=c2.ex[ei].sets,l=st[st.length-1]||{kg:'0',reps:''};
     st.push({kg:l.kg,reps:l.reps,rir:'',done:false}); put('sessions',c2); return; }
   if(act==='del-set'){ if(c2.ex[ei].sets.length>1){ c2.ex[ei].sets.pop(); put('sessions',c2); } return; }

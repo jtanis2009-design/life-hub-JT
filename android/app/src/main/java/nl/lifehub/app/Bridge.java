@@ -16,7 +16,7 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 13; }
+    @JavascriptInterface public int version() { return 14; }
 
     /* ❤️ live heart rate over Bluetooth (HrBle) */
     @JavascriptInterface public boolean hrOk() { return HrBle.available(a); }
@@ -186,24 +186,10 @@ final class Bridge {
     /** what the home screen widget shows (Uquna sends it whenever things change) */
     @JavascriptInterface public void setWidget(String json) { Store.prefs(a).edit().putString("widget", json).apply(); HubWidget.draw(a); }
     /* ---------- ⏱️ rest timer on the lock screen ---------- */
-    @JavascriptInterface public void restTimer(int sec, String label) {
-        long end = System.currentTimeMillis() + sec * 1000L;
-        NotificationManager nm = a.getSystemService(NotificationManager.class);
-        android.app.NotificationChannel ch = new android.app.NotificationChannel("rest", "Rest timer", NotificationManager.IMPORTANCE_LOW); ch.setShowBadge(false); nm.createNotificationChannel(ch);
-        android.app.PendingIntent open = android.app.PendingIntent.getActivity(a, 9, new Intent(a, MainActivity.class).putExtra("url", Store.HOME + "workout/").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
-        nm.cancel(78);
-        nm.notify(77, new android.app.Notification.Builder(a, "rest").setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Rest · " + label)
-            .setUsesChronometer(true).setChronometerCountDown(true).setWhen(end).setShowWhen(true).setOngoing(true).setOnlyAlertOnce(true)
-            .setVisibility(android.app.Notification.VISIBILITY_PUBLIC).setContentIntent(open).setTimeoutAfter(sec * 1000L + 1500).build());
-        android.app.AlarmManager am = a.getSystemService(android.app.AlarmManager.class);
-        android.app.PendingIntent done = android.app.PendingIntent.getBroadcast(a, 76, new Intent(a, RestReceiver.class).putExtra("label", label), android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
-        try { am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, end, done); } catch (SecurityException e) { am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, end, done); }
-    }
-    @JavascriptInterface public void restStop() {
-        a.getSystemService(NotificationManager.class).cancel(77);
-        android.app.PendingIntent done = android.app.PendingIntent.getBroadcast(a, 76, new Intent(a, RestReceiver.class), android.app.PendingIntent.FLAG_NO_CREATE | android.app.PendingIntent.FLAG_IMMUTABLE);
-        if (done != null) { a.getSystemService(android.app.AlarmManager.class).cancel(done); done.cancel(); }
-    }
+    @JavascriptInterface public void restTimer(int sec, String label) { RestReceiver.start(a, System.currentTimeMillis() + sec * 1000L, label); }
+    @JavascriptInterface public void restStop() { RestReceiver.stop(a); Store.prefs(a).edit().putLong("restend", 0).apply(); }
+    /** when the rest ends, as changed from the notification: 0 = none, -1 = skipped there */
+    @JavascriptInterface public long restEnd() { return Store.prefs(a).getLong("restend", 0); }
 
     @JavascriptInterface public void testAlarm() {
         try { org.json.JSONObject t = new org.json.JSONObject().put("id", "snooze-test" + System.currentTimeMillis()).put("at", System.currentTimeMillis() + 10000).put("label", "Test alarm").put("group", "test").put("snooze", 5);
