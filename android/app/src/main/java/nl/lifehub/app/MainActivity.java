@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { Steps.stop(this); super.onPause(); }
     private android.webkit.PermissionRequest camReq;
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { super.onRequestPermissionsResult(r, p, g); if (r == 9) Steps.listen(this);
+        if (r == HrBle.PERM) HrBle.permResult(this);
         if (r == 11 && camReq != null) { if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) camReq.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE}); else camReq.deny(); camReq = null; } }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onActivityResult(int req, int res, Intent data) {

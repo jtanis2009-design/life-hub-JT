@@ -16,7 +16,14 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 12; }
+    @JavascriptInterface public int version() { return 13; }
+
+    /* ❤️ live heart rate over Bluetooth (HrBle) */
+    @JavascriptInterface public boolean hrOk() { return HrBle.available(a); }
+    @JavascriptInterface public void hrStart() { a.runOnUiThread(() -> HrBle.start(a)); }
+    @JavascriptInterface public void hrStop() { a.runOnUiThread(HrBle::stop); }
+    @JavascriptInterface public void hrForget() { HrBle.forget(a); }
+    @JavascriptInterface public String hrState() { return HrBle.json(); }
 
     /** 🥤 the "+1 Monster" home-screen widget: what it shows, and the taps made while Uquna was closed */
     @JavascriptInterface public void setMonster(String json) { Store.prefs(a).edit().putString("monster", json).apply(); MonsterWidget.draw(a); }
