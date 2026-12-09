@@ -3,6 +3,8 @@
 // (Transitous / OpenOV): each vehicle is placed along its route between the
 // stop it last left and the next stop, the same way most live trackers do it.
 (function () {
+  /* the map library didn't load (offline / weak signal): no map, but no crash either */
+  if (typeof L === "undefined") { window.LiveMapFailed = true; return; }
   const API = "https://api.transitous.org/api/v5";
   const TZ = "Europe/Amsterdam";
   const REFRESH_MS = 45_000;

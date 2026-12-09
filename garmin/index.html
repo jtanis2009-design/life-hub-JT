@@ -133,7 +133,7 @@ function body() {
   if (tab === 'workouts') {
     const wo = D.workouts || [];
     h += wo.length ? `<div class="card">${wo.slice(0, 40).map(w => `<div class="wo"><div class="t"><b>${esc(w.name)}</b><br><small>${esc(K.fmtDay(w.date))} ${w.start} · ${w.min} min${w.km ? ' · ' + w.km + ' km' : ''}${w.km && w.min ? ' · ' + pace(w.min / w.km) + ' /km' : ''}${w.kcal ? ' · ' + w.kcal + ' kcal' : ''}${w.hrAvg ? '<br>❤️ avg ' + w.hrAvg + ' · max ' + w.hrMax + ' bpm' : ''}</small></div></div>`).join('')}</div>
-      <p class="small muted">Add runs and walks to your training log from the ⌚ card in Workout.</p>` : `<div class="empty"><b>No watch workouts yet</b>Start an activity on your watch and it shows up here after Garmin Connect syncs.</div>`;
+      <p class="small muted">Add runs and walks to your training log from the ⌚ card in Workout.</p>` : `<div class="empty" data-i="⌚"><b>No watch workouts yet</b>Start an activity on your watch and it shows up here after Garmin Connect syncs.</div>`;
   }
   h += `<p class="small muted" style="margin-top:14px">Last sync ${K.fmtDay(K.ymd(new Date(D.at)))} ${K.hm(new Date(D.at))} · from Garmin Connect through Health Connect.${KW.can() ? ' <button type="button" data-act="perm" style="color:var(--ct)">Permissions</button>' : ''}</p>`;
   return h;

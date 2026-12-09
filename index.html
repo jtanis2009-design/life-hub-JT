@@ -76,13 +76,16 @@ a.card:active, button.card:active { transform: scale(.99); }
 .card .big { font-size: 21px; font-weight: 800; letter-spacing: -.01em; margin-top: 8px; }
 .card .sub { color: var(--muted); font-size: 13.5px; margin-top: 3px; }
 .card .sub b { color: var(--ink); font-weight: 700; }
-.card::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c, transparent); }
+.card::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: transparent; }
+.card.hot::before, #c-new::before, #c-now::before { background: var(--c, var(--accent)); }
+.card.hot { border-color: color-mix(in srgb, var(--c) 45%, #3a1a20) !important; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 9%, var(--surface)), var(--surface) 75%); }
 .late { color: var(--bad); font-weight: 700; }
 .ontime { color: var(--good); font-weight: 700; }
 .skel { display: inline-block; height: 1em; width: 9em; border-radius: 6px; background: var(--surface-2); vertical-align: middle; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .5; } }
 
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tiles { display: flex; gap: 10px; margin-bottom: 12px; } .tiles > .tile { flex: 1 1 0; min-width: 0; }
+.moreset { font-size: 12.5px; color: var(--muted); margin: -2px 2px 14px; line-height: 1.7; } .moreset a { color: var(--ink); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .tile { display: block; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; min-width: 0; }
 .tile .k { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .tile .v { font-size: 19px; font-weight: 800; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -121,6 +124,14 @@ a.card:active, button.card:active { transform: scale(.99); }
 .glance .gi { position: absolute; right: 8px; top: 7px; font-size: 17px; } .glance b { font-size: 19px; font-weight: 800; padding-right: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glance small { color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glance .gb { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); } .glance .gb i { display: block; height: 100%; background: var(--c); }
+.tiles.allhid { display: none; }
+.fhide { display: none !important; }
+.focusbar { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); margin: -4px 2px 12px; }
+.focusbar span { flex: 1; min-width: 0; }
+.glance a:last-child:nth-child(odd) { grid-column: span 2; } .focusbar b { color: var(--ink); }
+.focusbar button, .focusmore { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.focusmore { display: block; width: 100%; padding: 11px; margin: 0 0 14px; color: var(--muted); }
+.tgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .setmenu { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .setmenu a { display: flex; gap: 12px; align-items: center; padding: 13px 14px; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
 .setmenu a:first-child { border-top: 0; } .setmenu a[hidden] { display: none; }
@@ -182,7 +193,8 @@ body { background: radial-gradient(ellipse at 50% -10%, #2a080d 0%, var(--bg) 55
 body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; opacity: .3;
   background-image: linear-gradient(rgba(255,59,78,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,59,78,.06) 1px, transparent 1px); background-size: 32px 32px;
   -webkit-mask-image: linear-gradient(#000, transparent 60%); mask-image: linear-gradient(#000, transparent 60%); }
-#greet { font-family: Orbitron, Inter, sans-serif; letter-spacing: .06em; color: var(--accent); text-shadow: 0 0 16px rgba(255,59,78,.45); }
+#greet { font-family: Orbitron, Inter, sans-serif; letter-spacing: .05em; font-size: 20px; color: var(--accent); text-shadow: 0 0 12px rgba(255,59,78,.35); }
+#hdr-wx { color: var(--ink); font-weight: 700; }
 .card { border-color: #3a1a20; }
 .card:hover { border-color: #5a2129; }
 .sec { font-family: Orbitron, Inter, sans-serif; letter-spacing: .14em; }
@@ -191,7 +203,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="hi"><h1 id="greet">Hi</h1><div class="date" id="today-date"></div></div>
+    <div class="hi"><h1 id="greet">Hi</h1><div class="date"><span id="today-date"></span><span id="hdr-wx"></span></div></div>
     <button class="iconbtn" id="lockBtn" type="button" aria-label="Lock now" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
     </button>
@@ -296,7 +308,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <img src="wilds/sprites/uquna.webp" alt="" style="width:58px;height:58px;object-fit:contain;flex:none">
       <div style="flex:1;min-width:0"><div class="k"><span class="dot"></span><span>Wilds</span><span class="go">›</span></div>
       <div class="big" id="wi-main"><span class="skel"></span></div>
-      <div class="sub" id="wi-sub">&nbsp;</div>
+      <div class="sub" id="wi-sub" style="color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">&nbsp;</div><div class="sub" id="wi-sub2" style="margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span id="wi-squad" style="display:flex;gap:2px"></span><span style="flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden"><i id="wi-goal" style="display:block;height:100%;width:0;background:#7fd6ff"></i></span></div></div>
     </a>
 
@@ -612,6 +624,7 @@ function route() {
   document.querySelectorAll('nav.bottom a[data-v]').forEach(a => { if (a.dataset.v === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const titles = { apps: 'All apps', settings: 'Settings' };
   if (view === 'today') greet(); else { $('#greet').textContent = titles[view]; $('#today-date').textContent = ''; }
+  $('#hdr-wx').hidden = view !== 'today';
   let grp = null;
   if (view === 'settings') {
     const el = part && (document.getElementById('g-' + part) || document.getElementById('s-' + part));
@@ -627,6 +640,7 @@ function route() {
 }
 addEventListener('hashchange', route);
 
+try { addEventListener('DOMContentLoaded', () => { const w = get('hub.wx.icon', ''); if (w && $('#hdr-wx') && !$('#hdr-wx').textContent) $('#hdr-wx').textContent = w; }); } catch (e) {}
 function greet() {
   if ((location.hash.slice(1) || 'today') !== 'today' && document.getElementById('v-today').hidden) return;   /* other screens keep their own title */
   const h = new Date().getHours();
@@ -652,6 +666,8 @@ async function loadWeather() {
     if (!r.ok) throw new Error(r.status);
     const w = await r.json();
     const c = w.current;
+    { const k = c.weather_code, ic = k === 0 ? (new Date().getHours() >= 6 && new Date().getHours() < 18 ? '☀️' : '🌙') : k <= 2 ? '⛅' : k === 3 ? '☁️' : k <= 48 ? '🌫️' : k <= 67 || (k >= 80 && k <= 82) ? '🌧️' : k <= 86 ? '❄️' : '⛈️';
+      $('#hdr-wx').textContent = ` · ${ic} ${Math.round(c.temperature_2m)}°`; set('hub.wx.icon', $('#hdr-wx').textContent); }
     $('#w-now').innerHTML = `${Math.round(c.temperature_2m)}° <span style="font-weight:600;font-size:16px;color:var(--muted)">${esc(WMO[c.weather_code] || '')}</span>`;
     const now = Date.now(), H = w.hourly;
     try { set('hub.wx', { at: now, h: H.time.map((t, i) => [new Date(t).getTime(), H.temperature_2m ? H.temperature_2m[i] : c.temperature_2m, H.precipitation_probability[i] || 0, H.precipitation[i] || 0]).filter(x => x[0] > now - 36e5 && x[0] < now + 30 * 36e5) }); } catch (e) {}
@@ -664,10 +680,15 @@ async function loadWeather() {
     }
     const lo = Math.round(w.daily.temperature_2m_min[0]), hi = Math.round(w.daily.temperature_2m_max[0]);
     const rainTxt = rain ? (rain.t.getTime() <= now ? `<b>Raining now</b>` : `<b>Rain likely around ${hm(rain.t)}</b> (${rain.p}%)`) : 'No rain expected in the next 12 hours';
+    $('#c-weather').classList.toggle('hot', !!rain && rain.t.getTime() - now < 2 * 36e5);
     $('#w-sub').innerHTML = `${rainTxt} · ${lo}° to ${hi}° · feels ${Math.round(c.apparent_temperature)}°` + rainSoon(w);
+    set('hub.wx.last', { at: now, place: p.name, now: $('#w-now').innerHTML, sub: `${lo}° to ${hi}° · feels ${Math.round(c.apparent_temperature)}°` });
   } catch (e) {
-    $('#w-now').textContent = 'Weather unavailable';
-    $('#w-sub').textContent = navigator.onLine ? 'Couldn’t reach the weather service.' : 'You’re offline.';
+    /* no connection: show the last weather we had (up to a day old) instead of an error */
+    const L = get('hub.wx.last', null), age = L ? Date.now() - L.at : 1e12;
+    if (L && L.place === p.name && age < 864e5) { const h = Math.floor(age / 36e5), m = Math.round(age / 6e4);
+      $('#w-now').innerHTML = L.now; $('#w-sub').textContent = `${L.sub} · updated ${m < 60 ? m + ' min' : h + ' h'} ago${navigator.onLine ? '' : ' (offline)'}`; }
+    else { $('#w-now').innerHTML = '–° <span style="font-weight:600;font-size:16px;color:var(--muted)">no weather right now</span>'; $('#w-sub').textContent = navigator.onLine ? 'The weather service didn’t answer. It tries again soon.' : 'You’re offline.'; }
   }
 }
 
@@ -813,7 +834,7 @@ async function loadHome() {
     $('#h-main').innerHTML = `${line} ${hm(dep)} <span style="font-weight:600;font-size:16px;color:var(--muted)">· home ${hm(new Date(it.endTime))}</span>`;
     const status = delay > 0 ? `<span class="late">+${delay} min late</span>` : r1 && r1.realTime ? '<span class="ontime">On time</span>' : '';
     $('#h-sub').innerHTML = [`School ends ${end}`, `leave ${hm(new Date(it.startTime))}`, r1 && r1.from ? esc(r1.from.name) : '', status, its[1] ? `then ${hm(new Date(its[1].startTime))}` : ''].filter(Boolean).join(' · ');
-  } catch { $('#h-main').textContent = 'Times unavailable'; $('#h-sub').textContent = `School ends ${end}.`; }
+  } catch { $('#h-main').innerHTML = '– <span style="font-weight:600;font-size:16px;color:var(--muted)">no live times</span>'; $('#h-sub').textContent = `School ends ${end}.`; }
 }
 async function loadTrip() {
   if (busCard()) { if (window.LHBus) LHBus.check().then(busCard); return; }
@@ -842,9 +863,10 @@ async function loadTrip() {
     const status = cancelled ? '<span class="late">Cancelled</span>' : delay > 0 ? `<span class="late">+${delay} min late</span>` : r1 && r1.realTime ? '<span class="ontime">On time</span>' : 'Timetable';
     const next = its[1] ? ` · then ${hm(new Date(its[1].startTime))}` : '';
     $('#t-sub').innerHTML = `${line} · ${status} · arrive ${hm(arrive)}${next}`;
+    $('#c-trip').classList.toggle('hot', cancelled || delay > 0 || leave - Date.now() < 20 * 60000);
   } catch (e) {
-    $('#t-main').textContent = 'Times unavailable';
-    $('#t-sub').textContent = navigator.onLine ? 'Couldn’t reach the journey planner.' : 'You’re offline.';
+    $('#t-main').innerHTML = '– <span style="font-weight:600;font-size:16px;color:var(--muted)">no live times</span>';
+    $('#t-sub').textContent = navigator.onLine ? 'The journey planner didn’t answer. Tap to open Travel.' : 'You’re offline. Tap to open Travel.';
   }
 }
 
@@ -951,11 +973,14 @@ function drawPlan() {
 
   /* Wilds: Uquna's roaming, played up to now */
   try { const w = Wilds.summary(); $('#wi-main').textContent = `Lv ${w.lvl} · ${w.caught}/${w.total} caught`;
-    $('#wi-sub').textContent = (w.resting ? '💤 Resting in ' : '🌿 Roaming ') + w.world + (w.tasksReady ? ` · 📬 ${w.tasksReady} report${w.tasksReady > 1 ? 's' : ''} to claim` : '') + (w.event ? ` · ${w.event.i} ${w.event.n}` : '') + (w.last ? ' · ' + w.last.m : '');
+    /* line 1: the one thing worth doing now; line 2: where Uquna is */
+    let top = w.tasksReady ? `📬 ${w.tasksReady} report${w.tasksReady > 1 ? 's' : ''} to claim` : '';
     try { const st = Wilds.run().st, eg = st.eggs || [], rd = eg.filter(e => e.ready).length, gift = (st.eggGift || {}).day !== Wilds.ymd(Date.now()) && eg.length < 9;
       const bd = st.bud && Wilds.byKey(st.bud.k), bt = bd && st.bud.today && st.bud.today.day === ymd() ? st.bud.today.steps : 0;
-      if (bd) $('#wi-sub').textContent = `💞 ${bd.n} walked ${bt ? (bt * 0.00075).toFixed(1) + ' km with you today' : 'with you: ' + (((st.bud.walk || 0) * 0.00075).toFixed(1)) + ' km'} · ` + $('#wi-sub').textContent;
-      if (rd || gift) $('#wi-sub').textContent = (rd ? `🥚 ${rd} egg${rd > 1 ? 's' : ''} ready to hatch` : '🎁 Free egg waiting in the Hatchery') + ' · ' + $('#wi-sub').textContent; } catch (e) {}
+      top = rd ? `🥚 ${rd} egg${rd > 1 ? 's' : ''} ready to hatch!` : top || (gift ? '🎁 Free egg waiting in the Hatchery' : bd ? `💞 ${bd.n} walked ${((bt || st.bud.walk || 0) * 0.00075).toFixed(1)} km with you${bt ? ' today' : ''}` : ''); } catch (e) {}
+    $('#wi-sub').textContent = top || (w.event ? `${w.event.i} ${w.event.n}` : '');
+    $('#c-wilds').classList.toggle('hot', /ready to hatch|to claim/.test(top));
+    $('#wi-sub2').textContent = (w.resting ? '💤 Resting in ' : '🌿 Roaming ') + w.world + (top && w.event ? ` · ${w.event.i} ${w.event.n}` : '');
     $('#wi-squad').innerHTML = w.team.map(k => { const c = Wilds.byKey(k); return c ? `<img src="wilds/sprites/${c.img}" alt="" title="${c.n}" style="width:30px;height:30px;object-fit:contain">` : ''; }).join('');
     $('#wi-goal').style.width = Math.round(w.goal.pct * 100) + '%'; $('#wi-goal').parentNode.title = 'Next: ' + w.goal.text; } catch (e) {}
   /* to-do tile */
@@ -999,6 +1024,32 @@ function drawPlan() {
   const need = K.shop.all().filter(x => !x.done);
   $('#sh-v').innerHTML = `${need.length}<small> items</small>`;
   $('#sh-s').textContent = need.length ? need.slice(0, 3).map(x => x.name).join(', ') : 'list is empty';
+  tidyTiles();
+}
+/* 🧹 hide tiles you don't use (and the to-do tile, which At a glance already shows); list them in one small line instead */
+function tidyTiles() {
+  const L = layout(), off = [], tile = id => $('#' + id).closest('.tile');
+  const rules = [['td-v', !L.hidden.includes('sum'), null], ['hb-v', !K.habits.all().some(h => !h.archived), ['Habits', 'habits/']], ['cd-v', !K.countdowns.all().length, ['Countdown', 'countdowns/']],
+    ['al-v', !K.nextAlarm(), ['Alarm', 'alarm/']], ['mu-v', !(K.get('music', {}) || {}).source, ['Music', 'music/']], ['an-v', !K.anime.all().length, ['Anime', 'anime/']],
+    ['mo-v', !K.money.all().length, ['Money', 'money/']], ['sh-v', !K.shop.all().length, ['Shopping', 'shopping/']]];
+  for (const [id, hide, add] of rules) { const t = tile(id); if (!t) continue; t.hidden = hide; if (hide && add) off.push(add); }
+  /* water / protein / caffeine only once you log them in Workout */
+  const usesBody = (K.raw('wl_water', []) || []).length > 0, body = $('[data-block="body"]'), note = $('[data-block-note]');
+  if (body) body.querySelectorAll('.tile').forEach(t => t.hidden = !usesBody);
+  if (!usesBody) off.push(['Water & food', 'workout/']); if (note) note.hidden = !usesBody || L.hidden.includes('body');
+  /* all visible tiles share one 3-column grid, so a row with one tile left doesn't stretch */
+  const rows = [...document.querySelectorAll('#v-today .tiles[data-block]')], firstOn = rows.find(r => !L.hidden.includes(r.dataset.block));
+  let g = $('#tileGrid'); if (!g) { g = document.createElement('div'); g.id = 'tileGrid'; g.className = 'tgrid'; }
+  if (firstOn) firstOn.before(g);
+  for (const r of rows) [...r.querySelectorAll('.tile')].forEach(t => { t.dataset.row = r.dataset.block; g.appendChild(t); });
+  g.querySelectorAll('.tile').forEach(t => { if (L.hidden.includes(t.dataset.row)) t.hidden = true; });
+  document.querySelectorAll('#v-today .tiles').forEach(r => r.classList.toggle('allhid', ![...r.children].some(t => !t.hidden)));
+  g.hidden = ![...g.children].some(t => !t.hidden);
+  let m = $('#moreSet'); if (!m) { m = document.createElement('div'); m.id = 'moreSet'; m.className = 'moreset'; }
+  $('#v-today').appendChild(m); m.hidden = !off.length || !!get('hub.moreset.off', false);
+  m.innerHTML = `Not using yet: ${off.map(([n, h]) => `<a href="${h}">${n}</a>`).join(' · ')} <button type="button" id="moreSetX" style="color:var(--muted);font-size:12px;margin-left:4px" aria-label="Hide this line">✕</button>`;
+  $('#moreSetX').onclick = () => { set('hub.moreset.off', true); m.hidden = true; };
+  applyFocus();
 }
 
 /* ---------- backup reminder ---------- */
@@ -1062,12 +1113,12 @@ const APPS = [
   { id: 'shopping', name: 'Shopping', sub: 'Groceries & wishlist', c: '#ff9478', href: 'shopping/' },
   { id: 'money', name: 'Money', sub: 'Budget & savings', c: '#ff8a80', href: 'money/' },
   { id: 'notes', name: 'Notes', sub: 'Notes & journal', c: '#e0656f', href: 'notes/' },
-  { id: 'tomorrow', name: 'Plan tomorrow', sub: 'Two minutes in the evening: lessons, bus, to-dos, alarm', c: '#a78bfa', href: 'tomorrow/' },
+  { id: 'tomorrow', name: 'Tomorrow', sub: 'Two minutes in the evening: lessons, bus, to-dos, alarm', c: '#a78bfa', href: 'tomorrow/' },
   { id: 'challenge', name: 'Challenge', sub: 'Weekly steps and workouts against friends', c: '#ffb020', href: 'challenge/' },
   { id: 'add', name: 'Quick add', sub: 'Type anything, it goes to the right app', c: '#ff3b4e', href: 'add/' },
   { id: 'garmin', name: 'Garmin', sub: 'Your watch: steps, sleep, heart rate', c: '#ff4d6d', href: 'garmin/' },
   { id: 'deals', name: 'Deals', sub: 'Best prices, new & second-hand', c: '#ff5c3d', href: 'deals/' },
-  { id: 'coach', name: 'Money Coach', sub: 'Tips & ask AI', c: '#f06a6a', href: 'adviser/' },
+  { id: 'coach', name: 'Coach', sub: 'Tips & ask AI', c: '#f06a6a', href: 'adviser/' },
   { id: 'alarm', name: 'Alarms', sub: 'Night mode & school', c: '#d6304a', href: 'alarm/' },
   { id: 'music', name: 'Music', sub: 'Spotify stats', c: '#ff1f5a', href: 'music/' },
   { id: 'anime', name: 'Anime', sub: 'Your watch list', c: '#ff5e8a', href: 'anime/' },
@@ -1502,7 +1553,32 @@ function layout() { const l = get('hub.layout', null) || {}; const order = (l.or
 function applyLayout() {
   const L = layout(), su = $('#c-setup'); main = $('#v-today'), note = main.querySelector('[data-block-note]');
   for (const k of L.order) { const el = main.querySelector(`[data-block="${k}"]`); if (!el) continue; main.appendChild(el); el.hidden = L.hidden.includes(k) || (k === 'setup' && (el.dataset.all === '1' || !$('#su-list').innerHTML)) || ((k === 'home' || k === 'news' || k === 'gains' || k === 'steps' || k === 'morning' || k === 'now') && el.dataset.off === '1'); if (k === 'body' && note) { main.appendChild(note); note.hidden = el.hidden; } }
+  if ($('#tileGrid')) tidyTiles();
+  applyFocus();
 }
+/* 🎯 focus mode: Today shows what matters for this part of the day; everything else is one tap away */
+const FOCUS = {
+  morning: ['🌅', 'Morning', ['now', 'morning', 'setup', 'ask', 'weather', 'trip', 'sum', 'plan', 'watch']],
+  day: ['🏫', 'Afternoon', ['now', 'setup', 'ask', 'sum', 'plan', 'home', 'trip', 'workout', 'gains', 'tiles']],
+  evening: ['🌆', 'Evening', ['now', 'setup', 'ask', 'sum', 'plan', 'workout', 'wilds', 'level', 'tiles', 'steps', 'watch', 'news', 'gains']],
+  night: ['🌙', 'Night', ['now', 'sum', 'morning', 'tiles', 'ask']] };
+const focusPart = (h = new Date().getHours()) => h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'day' : h >= 17 && h < 22 ? 'evening' : 'night';
+function applyFocus() {
+  const main = $('#v-today'); if (!main) return;
+  const on = get('hub.focus', true), part = focusPart(), F = FOCUS[part], ok = new Set(F[2]); let n = 0;
+  main.querySelectorAll('[data-block]').forEach(el => { const k = el.dataset.block, tile = el.classList.contains('tiles'), hide = on && !(tile ? ok.has('tiles') : ok.has(k));
+    el.classList.toggle('fhide', hide); if (hide && !el.hidden && !(tile && el.classList.contains('allhid'))) n++; });
+  for (const id of ['#tileGrid', '#moreSet']) { const el = $(id); if (el) { const hide = on && !ok.has('tiles'); el.classList.toggle('fhide', hide); if (hide && id === '#tileGrid' && !el.hidden) n++; } }
+  const note = main.querySelector('[data-block-note]'); if (note) note.classList.toggle('fhide', on && !ok.has('tiles'));
+  let bar = $('#focusBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'focusBar'; bar.className = 'focusbar'; }
+  const first = main.querySelector('[data-block]'); if (first) first.before(bar);
+  bar.innerHTML = on ? `<span>${F[0]} <b>${F[1]} focus</b></span><button type="button" data-focus="0">Show all${n ? ' (' + n + ' more)' : ''}</button>`
+    : `<span>Showing everything</span><button type="button" data-focus="1">🎯 Focus</button>`;
+  let more = $('#focusMore'); if (!more) { more = document.createElement('button'); more.type = 'button'; more.id = 'focusMore'; more.className = 'focusmore'; more.dataset.focus = '0'; }
+  main.appendChild(more); more.hidden = !on || !n; more.textContent = `Show ${n} more card${n === 1 ? '' : 's'}`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-focus]'); if (!b) return; set('hub.focus', b.dataset.focus === '1'); applyFocus(); if (b.dataset.focus === '1') window.scrollTo({ top: 0, behavior: 'smooth' }); });
+setInterval(() => { if (!$('#v-today').hidden) applyFocus(); }, 5 * 60000);   /* the part of the day changes while the app is open */
 function drawLayout() {
   const L = layout();
   $('#layPanel').innerHTML = L.order.map((k, i) => { const b = BLOCKS.find(x => x[0] === k), off = L.hidden.includes(k);
@@ -1616,6 +1692,7 @@ function drawLevel() {
 function refreshAll() { greet(); drawWatch(); drawWorkout(); drawPlan(); drawBackupBanner(); loadTrip(); loadHome(); drawNews(); drawGains(); drawSteps(); drawMorning(); drawNow(); drawSummary(); drawLevel(); loadWeather(); drawSetup(); planMornings(); }
 /* the bus-based school morning, so the alarm tile and brief are right */
 async function planMornings() { if (!K.alarms.all().some(a => a.smart && a.on) && !K.briefCfg().on) return; const d = K.nextSchoolDay(); if (d && await K.planMorning(d)) drawPlan(); }
+if (!get('hub.tidy1', false)) { const L0 = layout(); if (!L0.hidden.includes('steps')) L0.hidden.push('steps'); set('hub.layout', L0); set('hub.tidy1', true); }
 drawApps(); applyLayout(); route(); refreshAll(); drawSettings(); drawLayout(); drawPins();
 setTimeout(() => { try { Trophies.announce(); } catch (e) {} }, 2500);
 setInterval(() => { if (document.visibilityState === 'visible' && window.LifeHubNative) drawSteps(); }, 10000);   /* steps count live while the app is open */

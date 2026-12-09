@@ -60,7 +60,7 @@ function groceries(g) {
   const recent = (K.get('shop.recent', []) || []).filter(n => !have.has(n.toLowerCase())).slice(0, 10);
   if (recent.length) html += `<div class="chips">${recent.map(n => `<button type="button" data-re="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`;
   const open = g.filter(x => !x.done), done = g.filter(x => x.done);
-  if (!g.length) return html + `<div class="empty"><b>Your list is empty</b>Type what you need. It’s sorted by aisle automatically.</div>`;
+  if (!g.length) return html + `<div class="empty" data-i="🛒"><b>Your list is empty</b>Type what you need. It’s sorted by aisle automatically.</div>`;
   const groups = {}; open.forEach(x => (groups[x.cat] = groups[x.cat] || []).push(x));
   const order = CATS.map(c => c[0]).concat('🛒 Other');
   for (const c of Object.keys(groups).sort((a, b) => order.indexOf(a) - order.indexOf(b)))
@@ -90,7 +90,7 @@ function editGrocery(x) {
 
 function wishlist(w) {
   const open = w.filter(x => !x.bought).sort((a, b) => (b.prio || 0) - (a.prio || 0)), got = w.filter(x => x.bought);
-  if (!w.length) return `<div class="empty"><b>Things you want to buy</b>Add them here with a price. Track how much you’ve saved for each one.</div>`;
+  if (!w.length) return `<div class="empty" data-i="🎁"><b>Things you want to buy</b>Add them here with a price. Track how much you’ve saved for each one.</div>`;
   const total = open.reduce((a, x) => a + K.num(x.price), 0), saved = open.reduce((a, x) => a + Math.min(K.num(x.saved), K.num(x.price) || Infinity), 0);
   let html = `<div class="grid2"><div class="stat"><div class="k">Wishlist total</div><div class="v num">${K.eur(total)}</div><div class="s">${K.plural(open.length, 'item')}</div></div>
     <div class="stat"><div class="k">Saved so far</div><div class="v num" style="color:var(--good)">${K.eur(saved)}</div><div class="s">${total ? Math.round(saved / total * 100) : 0}% of it</div></div></div>`;

@@ -67,7 +67,7 @@ function render() {
   let html = K.header('Alarms', 'alarm');
   html += `<div class="card hl"><div class="k">Next alarm</div>${nx ? `<div class="big num">${K.fmtDay(K.ymd(new Date(nx.at)))} ${K.hm(new Date(nx.at))}</div><div class="muted small">in ${until(nx.at)} · ${esc(nx.a.label || 'Alarm')}${nx.a.smart ? ' · school alarm' : ''}</div>` : `<div class="big">No alarms on</div>`}
     ${K.native ? '' : `<div class="row-btns" style="margin-top:12px"><button class="btn primary" type="button" data-act="night">🌙 Start night mode</button>${nx ? `<button class="btn" type="button" data-sys="${nx.a.id}">⏰ Set in Clock app</button>` : ''}</div>`}</div>`;
-  if (!list.length) html += `<div class="empty"><b>No alarms yet</b>Tap + for a normal alarm, or add a smart school alarm that follows your timetable.<br><br><button class="btn primary" type="button" data-act="school">🎓 Add school alarm</button></div>`;
+  if (!list.length) html += `<div class="empty" data-i="⏰"><b>No alarms yet</b>Tap + for a normal alarm, or add a smart school alarm that follows your timetable.<br><br><button class="btn primary" type="button" data-act="school">🎓 Add school alarm</button></div>`;
   else html += `<div class="list">${list.map(a => {
     const d = a.smart ? nextDayWith(a) : null, t = a.smart ? K.alarmTime(a, d) : a.time, mp = a.smart && K.morningPlan(d);
     const how = a.smart ? (mp ? `🚌 ${K.fmtDay(d)}: ${mp.line || 'bus'} ${mp.bus ? mp.bus.stopTime : mp.leave}${mp.earlier ? ` (${mp.earlier} before the last one, ${mp.lastBus})` : ''} · at school ${mp.arrive}` : '🎓 follows your first lesson') : daysText(a.days);

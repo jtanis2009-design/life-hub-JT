@@ -47,7 +47,7 @@ function render() {
   if (wl.tight.length) h += `<div class="card" style="border-color:var(--warn)"><div class="k">⚖️ Busy week</div>${wl.tight.map(d => `<div class="small" style="margin-top:6px"><b>${esc(K.fmtDay(d.s))}</b>: ${d.free <= 0 ? 'no free time' : `only ${d.free} h free`} · ${[d.school ? 'school ' + Math.round(d.school) + ' h' : '', d.work ? 'work ' + Math.round(d.work * 10) / 10 + ' h' : '', d.study ? 'study ' + Math.round(d.study * 10) / 10 + ' h' : '', d.hw ? 'homework' : '', d.gym ? 'gym' : ''].filter(Boolean).join(', ')} + ${d.sleep} h sleep</div>`).join('')}
       <p class="small muted" style="margin:8px 0 0">Something has to give: move a shift, study earlier in the week, or make that day a rest day. Sleep is the last thing to cut.</p></div>`;
   h += list.length ? `<div class="list">${list.map(s => `<button class="item" type="button" data-sh="${s.id}" style="width:100%"><span class="bar"></span><span class="body"><span class="title">${K.fmtDay(s.date)} · ${s.start}–${s.end}</span><span class="meta"><span>${K.shiftHours(s).toFixed(2).replace(/\.?0+$/, '')} h${s.brk ? ` (${s.brk} min break)` : ''}</span>${s.note ? `<span>${esc(s.note)}</span>` : ''}</span></span><span class="right">${K.eur(K.shiftPay(s))}</span></button>`).join('')}</div>`
-    : `<div class="empty"><b>No shifts in ${mName(month)}</b>Tap + to add one, or send a photo of your rota.</div>`;
+    : `<div class="empty" data-i="💼"><b>No shifts in ${mName(month)}</b>Tap + to add one, or send a photo of your rota.</div>`;
   h += `<p class="hint" style="margin-top:12px">Gross pay before tax. Under the tax-free amount most of it comes back if you file a tax return (belastingaangifte) after the year.</p>`;
   K.$('#app').innerHTML = h;
 }

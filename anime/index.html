@@ -53,7 +53,7 @@ function render() {
     if (tab === 'done') list.sort((a, b) => (b.score || 0) - (a.score || 0) || (b.finishedAt || 0) - (a.finishedAt || 0));
     const airing = all.filter(a => a.status === 'watching' && K.animeAirsToday(a));
     if (tab === 'watching' && airing.length) html += `<div class="card hl"><div class="k">New episode today</div><div class="big" style="font-size:17px">${airing.map(a => esc(a.title)).join(', ')}</div><div class="muted small">${airing.map(a => a.airTime ? `${esc(a.title.split(':')[0])} at ${a.airTime}` : '').filter(Boolean).join(' · ')}</div></div>`;
-    html += list.length ? `<div class="list">${list.map(row).join('')}</div>` : `<div class="empty"><b>${{ watching: 'Not watching anything', plan: 'Nothing planned yet', done: 'Nothing finished yet', other: 'Nothing paused or dropped' }[tab]}</b>Tap + to search for an anime.</div>`;
+    html += list.length ? `<div class="list">${list.map(row).join('')}</div>` : `<div class="empty" data-i="🎬"><b>${{ watching: 'Not watching anything', plan: 'Nothing planned yet', done: 'Nothing finished yet', other: 'Nothing paused or dropped' }[tab]}</b>Tap + to search for an anime.</div>`;
   }
   K.$('#app').innerHTML = html;
   K.$('#fab').hidden = tab === 'stats';

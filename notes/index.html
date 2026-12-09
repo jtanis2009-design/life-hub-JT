@@ -52,8 +52,8 @@ function notesHtml() {
   let html = `<input class="search" id="search" type="search" placeholder="Search notes" value="${esc(q)}" aria-label="Search notes">`;
   const ql = q.toLowerCase();
   const list = all.filter(n => !ql || (n.title + ' ' + n.body + ' ' + (n.tags || []).join(' ')).toLowerCase().includes(ql)).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updated - a.updated);
-  if (!all.length) return html + `<div class="empty"><b>No notes yet</b>Tap + to write one. Tip: tap the 🎤 on your keyboard to talk instead of typing.</div>`;
-  if (!list.length) return html + `<div class="empty"><b>Nothing found</b>No note has “${esc(q)}”.</div>`;
+  if (!all.length) return html + `<div class="empty" data-i="📝"><b>No notes yet</b>Tap + to write one. Tip: tap the 🎤 on your keyboard to talk instead of typing.</div>`;
+  if (!list.length) return html + `<div class="empty" data-i="🔍"><b>Nothing found</b>No note has “${esc(q)}”.</div>`;
   const pinned = list.filter(n => n.pinned), rest = list.filter(n => !n.pinned);
   const cards = l => `<div class="notes">${l.map(n => `<button class="note" type="button" data-edit="${n.id}" style="${n.color ? `--nc:${n.color}` : ''}">
       ${n.title ? `<h3>${esc(n.title)}</h3>` : ''}<p>${esc(preview(n.body))}</p><div class="when">${n.pinned ? '📌 ' : ''}${ago(n.updated)}${(n.tags || []).map(t => ' · #' + esc(t)).join('')}</div></button>`).join('')}</div>`;

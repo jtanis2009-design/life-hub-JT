@@ -49,7 +49,7 @@ function render() {
   const hs = H.all().filter(h => !h.archived), today = K.ymd();
   let html = K.header('Habits', 'habits', K.notifyOn() ? '' : `<button class="iconbtn" id="bell" type="button" aria-label="Turn on habit reminders">${svg('bell')}</button>`);
   if (!hs.length) {
-    html += `<div class="empty"><b>Build your first habit</b>Pick one to start, or tap + to make your own.</div><div class="list">${IDEAS.map(([e, n, a], i) => `<button class="item" type="button" data-idea="${i}" style="width:100%"><span style="font-size:22px">${e}</span><span class="body title">${esc(n)}</span>${a ? '<span class="tag">ticks itself</span>' : ''}<span class="muted">+</span></button>`).join('')}</div>`;
+    html += `<div class="empty" data-i="🌱"><b>Build your first habit</b>Pick one to start, or tap + to make your own.</div><div class="list">${IDEAS.map(([e, n, a], i) => `<button class="item" type="button" data-idea="${i}" style="width:100%"><span style="font-size:22px">${e}</span><span class="body title">${esc(n)}</span>${a ? '<span class="tag">ticks itself</span>' : ''}<span class="muted">+</span></button>`).join('')}</div>`;
     K.$('#app').innerHTML = html; return;
   }
   const due = hs.filter(h => !h.goal || h.goal === 'daily' ? K.habitDueOn(h, today) : true);

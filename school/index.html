@@ -155,8 +155,8 @@ function weekHtml() {
   html += `<div class="row-btns" style="margin:-2px 0 12px"><button class="btn sm" type="button" data-act="import">📥 Import timetable</button></div>`;
   html += `<div class="tabs">${[1, 2, 3, 4, 5, 6, 0].filter(d => d >= 1 && d <= 5 || sc.lessons.some(l => +l.day === d)).map(d => `<button type="button" data-day="${d}" aria-pressed="${day === d}">${K.DAYS_SHORT[d]}<span class="n">${sc.lessons.filter(l => +l.day === d).length || ''}</span></button>`).join('')}</div>`;
   const ls = sc.lessons.filter(l => +l.day === day).sort((a, b) => a.start < b.start ? -1 : 1);
-  if (!sc.lessons.length) return html + `<div class="empty"><b>Add your timetable</b>Tap + to add your first lesson. It repeats every week.<br><br><button class="btn primary" data-act="addLesson" type="button">Add a lesson</button></div>`;
-  if (!ls.length) return html + `<div class="empty"><b>No lessons on ${K.DAYS[day]}</b>Tap + to add one.</div>`;
+  if (!sc.lessons.length) return html + `<div class="empty" data-i="🏫"><b>Add your timetable</b>Tap + to add your first lesson. It repeats every week.<br><br><button class="btn primary" data-act="addLesson" type="button">Add a lesson</button></div>`;
+  if (!ls.length) return html + `<div class="empty" data-i="📚"><b>No lessons on ${K.DAYS[day]}</b>Tap + to add one.</div>`;
   const isToday = new Date().getDay() === day;
   html += `<div class="list">` + ls.map((l, i) => {
     const prev = ls[i - 1];
@@ -181,7 +181,7 @@ function feedWeekHtml() {
   html += `<div class="tabs">${days.map(d => { const n = K.lessonsOn(d).length; return `<button type="button" data-date="${d}" aria-pressed="${selDate === d}">${K.DAYS_SHORT[K.fromYmd(d).getDay()]} ${K.fromYmd(d).getDate()}<span class="n">${n || ''}</span></button>`; }).join('')}</div>`;
   const all = K.isHoliday(selDate) ? [] : K.lessonsOn(selDate, true), hol = K.isHoliday(selDate);
   if (hol) html += `<div class="empty"><b>🌴 ${esc(hol.name || 'No school')}</b></div>`;
-  else if (!all.length) html += `<div class="empty"><b>No lessons on ${esc(K.fmtDay(selDate, true))}</b>${selDate > f.to ? 'Your imported timetable doesn’t reach this far yet.' : ''}</div>`;
+  else if (!all.length) html += `<div class="empty" data-i="📚"><b>No lessons on ${esc(K.fmtDay(selDate, true))}</b>${selDate > f.to ? 'Your imported timetable doesn’t reach this far yet.' : ''}</div>`;
   else html += `<div class="list">` + all.map((l, i) => {
     const prev = all.slice(0, i).reverse().find(x => !x.cancelled), gap = prev && !l.cancelled && l.start > prev.end ? `<div class="gap">Break · ${minsBetween(prev.end, l.start)} min</div>` : '';
     const st = l.cancelled ? 'past' : selDate === K.ymd() ? (l.end <= nowHm ? 'past' : l.start <= nowHm ? 'now' : '') : '';
@@ -360,7 +360,7 @@ function hwHtml() {
   /* 📚 study plan for the coming week */
   const sessions = []; for (let i = 0; i < 8; i++) sessions.push(...K.studyOn(K.addDays(today, i)));
   if (sessions.length) html += `<div class="sec">📚 Study plan<button class="act" type="button" data-act="studycfg">Settings</button></div><div class="list">${sessions.map(x => `<div class="item ${x.done ? 'done' : ''}"><button class="check" type="button" data-study="${x.test.id}|${x.date}" aria-pressed="${x.done}" aria-label="Done" style="width:28px;height:28px;border-radius:9px;border:2px solid ${K.subjectColor(x.test.subject)};background:${x.done ? K.subjectColor(x.test.subject) : 'transparent'};color:#0b0607;font-weight:900;flex:none">${x.done ? '✓' : ''}</button><span class="body"><span class="title">${esc(x.test.subject || x.test.title)}: ${x.min} min</span><span class="meta"><span class="${x.date === today ? 'soon' : ''}">${x.date === today ? 'Today' : K.fmtDay(x.date)}</span><span>session ${x.n} of ${x.of}</span><span>test ${K.fmtDay(x.test.due)}</span></span></span>${x.done ? '' : `<button class="btn" type="button" data-pomo="${x.test.id}|${x.date}|${x.min}" style="flex:none;padding:7px 11px">▶ Start</button>`}</div>`).join('')}</div>`;
-  if (!open.length) html += `<div class="empty"><b>All homework done 🎉</b>Tap + to add homework, a test or an assignment.</div>`;
+  if (!open.length) html += `<div class="empty" data-i="🎒"><b>All homework done 🎉</b>Tap + to add homework, a test or an assignment.</div>`;
   const groups = [['Overdue', h => h.due && h.due < today], ['Today', h => h.due === today], ['Tomorrow', h => h.due === K.addDays(today, 1)],
     ['This week', h => h.due > K.addDays(today, 1) && h.due <= K.addDays(today, 7)], ['Later', h => h.due > K.addDays(today, 7)], ['No date', h => !h.due]];
   for (const [name, fn] of groups) { const l = open.filter(fn); if (l.length) html += `<div class="sec">${name}</div><div class="list">${l.map(hwItem).join('')}</div>`; }
@@ -415,7 +415,7 @@ function avgOf(gs) { const w = gs.reduce((s, g) => s + (+g.weight || 1), 0); ret
 function needNext(l, target = 5.5, w = 1) { const W = l.reduce((a, g) => a + (+g.weight || 1), 0), S = l.reduce((a, g) => a + K.num(g.grade) * (+g.weight || 1), 0); return (target * (W + w) - S) / w; }
 function gradesHtml() {
   const gs = K.grades.all();
-  if (!gs.length) return `<div class="empty"><b>No grades yet</b>Tap + to add a grade. You’ll see your average per subject and what you need on the next test.</div>`;
+  if (!gs.length) return `<div class="empty" data-i="📊"><b>No grades yet</b>Tap + to add a grade. You’ll see your average per subject and what you need on the next test.</div>`;
   const by = {}; gs.forEach(g => (by[g.subject || 'Other'] = by[g.subject || 'Other'] || []).push(g));
   const subjAvg = Object.entries(by).map(([s, l]) => [s, avgOf(l), l]);
   const overall = subjAvg.reduce((a, x) => a + x[1], 0) / subjAvg.length;

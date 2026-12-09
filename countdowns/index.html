@@ -66,7 +66,7 @@ function render() {
   const all = C.all();
   let html = K.header('Countdowns', 'countdown');
   if (!all.length) {
-    html += `<div class="empty"><b>Count down to something</b>Holidays, exams, a trip, a birthday. Pick one or tap +.</div><div class="list">${IDEAS.map(([e, n], i) => `<button class="item" type="button" data-idea="${i}" style="width:100%"><span style="font-size:22px">${e}</span><span class="body title">${esc(n)}</span><span class="muted">+</span></button>`).join('')}</div>`;
+    html += `<div class="empty" data-i="⏳"><b>Count down to something</b>Holidays, exams, a trip, a birthday. Pick one or tap +.</div><div class="list">${IDEAS.map(([e, n], i) => `<button class="item" type="button" data-idea="${i}" style="width:100%"><span style="font-size:22px">${e}</span><span class="body title">${esc(n)}</span><span class="muted">+</span></button>`).join('')}</div>`;
     K.$('#app').innerHTML = html; return;
   }
   const up = all.filter(c => nextDate(c) >= K.ymd()).sort((a, b) => nextDate(a) < nextDate(b) ? -1 : 1);

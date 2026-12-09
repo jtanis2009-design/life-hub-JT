@@ -174,7 +174,7 @@ function card(c, n) {
 }
 function stats(cnt, cans) {
   const log = LOG.all();
-  if (!log.length) return `<div class="empty"><b>No cans yet</b>Tap +1 on a can after drinking one, and your stats show up here.</div>`;
+  if (!log.length) return `<div class="empty" data-i="🥤"><b>No cans yet</b>Tap +1 on a can after drinking one, and your stats show up here.</div>`;
   let html = '';
   const top = cans.filter(c => cnt[c.id]).sort((a, b) => cnt[b.id] - cnt[a.id]).slice(0, 5);
   html += `<div class="card"><div class="k">Your favourites</div>${top.map((c, i) => `<div style="display:flex;align-items:center;gap:10px;margin-top:8px"><b style="width:18px">${i + 1}</b><span style="flex:1">${esc(c.name)}</span><b class="num">${cnt[c.id]}×</b></div>`).join('')}</div>`;

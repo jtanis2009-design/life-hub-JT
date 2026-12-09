@@ -110,7 +110,10 @@ input[type="color"] { padding: 2px; height: 42px; }
 
 /* empty state */
 .empty { text-align: center; color: var(--muted); padding: 34px 16px; }
-.empty b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+.empty > b:first-child { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+.empty b { color: var(--ink); }
+.empty::before { content: attr(data-i); display: block; font-size: 46px; line-height: 1; margin-bottom: 12px; opacity: .9; }
+.empty:not([data-i])::before { display: none; }
 
 /* bottom sheet form */
 .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 80; display: flex; align-items: flex-end; justify-content: center; animation: fade .15s; }

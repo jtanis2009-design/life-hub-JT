@@ -89,7 +89,7 @@ function todayHtml() {
   const items = C.all().filter(i => !i.retired), today = O.all().find(o => o.date === K.ymd());
   if (today && !pick.size) today.items.forEach(id => pick.add(id));
   let html = `<div class="card"><div class="k">Weather today</div><div class="muted" style="margin-top:4px">${weather ? esc(advice()) : 'Loading…'}</div></div>`;
-  if (!items.length) return html + `<div class="empty"><b>Add your clothes first</b>Go to Wardrobe and tap + to add your favourite items, with a photo if you like. Then log what you wear each day.</div>`;
+  if (!items.length) return html + `<div class="empty" data-i="👕"><b>Add your clothes first</b>Go to Wardrobe and tap + to add your favourite items, with a photo if you like. Then log what you wear each day.</div>`;
   html += `<div class="sec">${today ? 'You’re wearing' : 'What are you wearing today?'}<button class="act" type="button" data-act="suggest">✨ Suggest</button></div>`;
   const order = TYPES.map(t => t[0]);
   html += `<div class="grid">${items.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type)).map(i => card(i, pick.has(i.id))).join('')}</div>`;
@@ -102,7 +102,7 @@ function wardrobeHtml() {
   const all = C.all().filter(i => !i.retired);
   let html = `<div class="tabs">${[['', 'All']].concat(TYPES).map(([k, l]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div>`;
   const list = all.filter(i => !filter || i.type === filter);
-  if (!all.length) return html + `<div class="empty"><b>Your wardrobe is empty</b>Tap + to add clothes. A photo makes picking outfits easier.</div>`;
+  if (!all.length) return html + `<div class="empty" data-i="👕"><b>Your wardrobe is empty</b>Tap + to add clothes. A photo makes picking outfits easier.</div>`;
   const dirty = all.filter(i => i.dirty).length;
   if (dirty) html += `<div class="row-btns" style="margin-bottom:10px"><span class="small muted" style="align-self:center">🧺 ${dirty} in the wash</span><button class="btn sm" type="button" data-act="clean">Laundry done</button></div>`;
   html += list.length ? `<div class="grid">${list.map(i => card(i)).join('')}</div>` : '<div class="empty">Nothing here.</div>';
@@ -110,13 +110,13 @@ function wardrobeHtml() {
 }
 function historyHtml() {
   const os = O.all().sort((a, b) => a.date < b.date ? 1 : -1);
-  if (!os.length) return `<div class="empty"><b>No outfits logged yet</b>Pick what you wear on the Today tab.</div>`;
+  if (!os.length) return `<div class="empty" data-i="🪞"><b>No outfits logged yet</b>Pick what you wear on the Today tab.</div>`;
   return `<div class="list">${os.slice(0, 60).map(o => `<div class="day"><b>${esc(K.fmtDay(o.date, true))}</b>${o.note ? ` <span class="small muted">${esc(o.note)}</span>` : ''}
     <div class="outfit" style="margin-top:8px">${(o.items || []).map(id => C.byId(id)).filter(Boolean).map(i => `<div class="ph" data-photo="${i.photo || ''}" title="${esc(i.name)}">${ICON[i.type] || '👕'}</div>`).join('')}</div></div>`).join('')}</div>`;
 }
 function statsHtml() {
   const all = C.all().filter(i => !i.retired);
-  if (!all.length) return `<div class="empty"><b>No clothes yet</b></div>`;
+  if (!all.length) return `<div class="empty" data-i="👕"><b>No clothes yet</b></div>`;
   const withW = all.map(i => ({ i, n: wears(i).length, last: lastWorn(i) }));
   const most = withW.filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
   const forgotten = withW.filter(x => !x.last || x.last < K.addDays(K.ymd(), -60)).filter(x => !x.i.added || x.i.added < K.addDays(K.ymd(), -14));

@@ -90,7 +90,7 @@ function listHtml() {
     const part = dayHtml(s, false);
     if (part) { html += part; any = true; }
   }
-  return any ? html : `<div class="empty"><b>Nothing in the next 30 days</b>Tap + to add an event.</div>`;
+  return any ? html : `<div class="empty" data-i="📅"><b>Nothing in the next 30 days</b>Tap + to add an event.</div>`;
 }
 
 const REMIND = [['', 'No reminder'], ['0', 'At the start'], ['10', '10 min before'], ['30', '30 min before'], ['60', '1 hour before'], ['1440', '1 day before']];

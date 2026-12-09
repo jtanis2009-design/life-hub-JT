@@ -51,13 +51,13 @@ function render() {
 
   if (view === 'today') {
     const late = open.filter(t => t.due && t.due < today), now = open.filter(t => t.due === today), none = open.filter(t => !t.due);
-    if (!late.length && !now.length) html += `<div class="empty"><b>Nothing due today 🎉</b>Add something above, or check Upcoming.</div>`;
+    if (!late.length && !now.length) html += `<div class="empty" data-i="☀️"><b>Nothing due today 🎉</b>Add something above, or check Upcoming.</div>`;
     if (late.length) html += `<div class="sec">Overdue</div>` + listHtml(sortT(late));
     if (now.length) html += `<div class="sec">Today</div>` + listHtml(sortT(now));
     if (none.length) html += `<div class="sec">No date</div>` + listHtml(sortT(none));
   } else if (view === 'upcoming') {
     const up = sortT(open.filter(t => t.due > today));
-    if (!up.length) html += `<div class="empty"><b>Nothing planned yet</b>To-dos with a date after today show up here.</div>`;
+    if (!up.length) html += `<div class="empty" data-i="🗓️"><b>Nothing planned yet</b>To-dos with a date after today show up here.</div>`;
     const groups = {}; up.forEach(t => (groups[t.due] = groups[t.due] || []).push(t));
     for (const d of Object.keys(groups).sort()) html += `<div class="sec">${esc(K.fmtDay(d, true))} <span class="muted small">${K.daysUntil(d) > 6 ? K.fmtDate(d) : ''}</span></div>` + listHtml(groups[d]);
   } else if (view === 'all') {
@@ -66,11 +66,11 @@ function render() {
     const groups = {};
     open.filter(t => !listFilter || (t.list || 'Inbox') === listFilter).forEach(t => (groups[t.list || 'Inbox'] = groups[t.list || 'Inbox'] || []).push(t));
     const names = Object.keys(groups).sort((a, b) => ls.indexOf(a) - ls.indexOf(b));
-    if (!names.length) html += `<div class="empty"><b>No open to-dos</b>${listFilter ? 'Nothing in this list.' : ''}</div>`;
+    if (!names.length) html += `<div class="empty" data-i="✅"><b>No open to-dos</b>${listFilter ? 'Nothing in this list.' : ''}</div>`;
     for (const n of names) html += `<div class="sec">${esc(n)}</div>` + listHtml(sortT(groups[n]));
   } else {
     const done = all.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-    if (!done.length) html += `<div class="empty"><b>Nothing finished yet</b>Ticked-off to-dos land here.</div>`;
+    if (!done.length) html += `<div class="empty" data-i="🏁"><b>Nothing finished yet</b>Ticked-off to-dos land here.</div>`;
     else html += `<div class="sec">Finished<button class="act" id="clearDone" type="button">Clear all</button></div>` + listHtml(done.slice(0, 100));
   }
   html += `<p class="hint" style="margin-top:14px">Tip: type dates and times in your to-do: <b>today</b>, <b>tomorrow 7am</b>, <b>friday</b>, <b>28/11</b>, <b>every monday</b>, <b>#school</b>, <b>!!</b> for important. Dutch words work too.</p>`;

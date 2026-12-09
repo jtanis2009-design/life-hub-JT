@@ -619,7 +619,7 @@ async function load({ append = false } = {}) {
     if (state.mode === "now" && its[0]) state.nextByTrip[trip.id] = its[0];
   } catch (e) {
     if (seq !== loadSeq) return;
-    state.error = e.message || "Network error.";
+    state.error = !navigator.onLine ? "You're offline." : /json|fetch|network|failed/i.test(e.message || "") ? "The journey planner didn't answer." : (e.message || "Something went wrong.");
   } finally {
     if (seq === loadSeq) { state.loading = false; render(); }
   }
@@ -784,6 +784,7 @@ function setView(v, fromHash) {
   document.body.classList.toggle("map-mode", view === "map");
   if (!fromHash) { try { history.replaceState(null, "", view === "map" ? "#map" : location.pathname + location.search); } catch {} }
   const start = () => {
+    if (window.LiveMapFailed) { if (view === "map" && !$("#mapFail")) $("#mapView").insertAdjacentHTML("afterbegin", `<div id="mapFail" class="state err" style="margin:12px 0"><strong>The map can't load right now.</strong><br>You may be offline. Your trips still work in the Trips tab.</div>`); return; }
     if (!window.LiveMap || !window.L) return setTimeout(start, 100);
     if (view === "map") {
       window.LiveMap.setMyLines(myLineNames());
