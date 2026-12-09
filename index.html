@@ -115,6 +115,13 @@ a.card:active, button.card:active { transform: scale(.99); }
 .lay.off b { color: var(--muted-2); text-decoration: line-through; }
 .lay button { width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 800; }
 .lay button:disabled { opacity: .3; }
+.setmenu { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.setmenu a { display: flex; gap: 12px; align-items: center; padding: 13px 14px; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
+.setmenu a:first-child { border-top: 0; } .setmenu a[hidden] { display: none; }
+.setmenu .si { font-size: 22px; width: 30px; text-align: center; } .setmenu .st { flex: 1; min-width: 0; } .setmenu b { display: block; font-size: 15px; }
+.setmenu small { display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .setmenu .sa { color: var(--muted); font-size: 20px; }
+.sgrp.one > .sec:first-of-type { display: none; }
+.setback { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 700; font-size: 14px; text-decoration: none; margin: 2px 0 4px; }
 .jump { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 6px; padding: 0 16px 4px; }
 .jump::-webkit-scrollbar { display: none; }
 .jump a { flex: none; padding: 8px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: none; }
@@ -346,10 +353,13 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
 
   <!-- SETTINGS -->
   <main id="v-settings" hidden>
-    <div class="jump" aria-label="Go to">
-      <a href="#settings:account">👤 Account</a><a href="#settings:ai">🤖 AI key</a><a href="#settings:brief">☀️ Morning brief</a><a href="#settings:remind">🔔 Reminders</a><a href="#settings:sync">☁️ Sync</a><a href="#settings:bar">📱 Bottom bar</a><a href="#settings:backup">💾 Backup</a>
-    </div>
-    <div class="sec" style="margin-top:4px" id="s-account">Account</div>
+    <input id="setSearch" class="appsearch" type="search" placeholder="Search settings…" aria-label="Search settings" autocomplete="off">
+    <div class="setmenu" id="setMenu"><a href="#settings:acct" data-k="account &amp; privacy account login log in pin lock privacy password"><span class="si">👤</span><span class="st"><b>Account &amp; privacy</b><small id="sm-acct"></small></span><span class="sa">›</span></a><a href="#settings:look" data-k="look &amp; layout bottom bar today screen cards layout weather location look icon theme"><span class="si">🎨</span><span class="st"><b>Look &amp; layout</b><small id="sm-look"></small></span><span class="sa">›</span></a><a href="#settings:notify" data-k="notifications reminders notifications morning brief alarm closed test push"><span class="si">🔔</span><span class="st"><b>Notifications</b><small id="sm-notify"></small></span><span class="sa">›</span></a><a href="#settings:keys" data-k="ai keys ai assistant gemini groq tavily key deals"><span class="si">🤖</span><span class="st"><b>AI keys</b><small id="sm-keys"></small></span><span class="sa">›</span></a><a href="#settings:travel" data-k="bus &amp; travel bus travel location start place school trip ride"><span class="si">🚌</span><span class="st"><b>Bus &amp; travel</b><small id="sm-travel"></small></span><span class="sa">›</span></a><a href="#settings:data" data-k="sync &amp; backup cloud sync backup restore file firebase"><span class="si">💾</span><span class="st"><b>Sync &amp; backup</b><small id="sm-data"></small></span><span class="sa">›</span></a><a href="#settings:games" data-k="games games fun hub wilds hatchery eggs sound incubator"><span class="si">🎮</span><span class="st"><b>Games</b><small id="sm-games"></small></span><span class="sa">›</span></a><a href="#settings:whatsnew" data-k="what's new updates changes version"><span class="si">✨</span><span class="st"><b>What's new</b><small id="sm-whatsnew"></small></span><span class="sa">›</span></a></div>
+    <p class="note" id="setFoot">Weather from Open-Meteo · trips from Transitous (OpenOV). Uquna v1.</p>
+
+    <section class="sgrp" id="g-acct" data-t="Account &amp; privacy" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
+    <div class="sec" id="s-account">Account</div>
     <div class="panel" id="acct-in" hidden>
       <div class="row"><div class="t"><b id="acct-email">Logged in</b><small id="acct-sub">Everything syncs to all your devices.</small></div><button class="btn" id="acctOut" type="button">Log out</button></div>
     </div>
@@ -389,7 +399,9 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       </div>
     </div>
     <p class="note">The PIN keeps other people out of the app on your phone. It does not encrypt your data.</p>
-
+    </section>
+    <section class="sgrp" id="g-look" data-t="Look &amp; layout" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
     <div class="sec" id="s-bar">Bottom bar</div>
     <div class="panel" id="pinPanel"></div>
     <p class="note">The bar at the bottom of every page: Today, these three apps, and Apps for everything else.</p>
@@ -398,6 +410,68 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
     <div class="panel" id="layPanel"></div>
     <p class="note">Switch cards on or off and move them up or down.</p>
 
+    <div class="sec">Look</div>
+    <div class="panel">
+      <div class="row" hidden>
+        <div class="t"><b>Theme</b></div>
+        <select id="theme" aria-label="Theme"><option value="">Same as phone</option><option value="dark">Dark</option><option value="light">Light</option></select>
+      </div>
+      <div class="row" id="iconRow" hidden>
+        <div class="t"><b>App icon</b><span>Your home screen may take a moment to update</span></div>
+        <select id="appIcon" aria-label="App icon"><option value="B">Hub grid</option><option value="A">Reactor</option><option value="C">Uquna eye</option></select>
+      </div>
+    </div>
+    <div class="sec">Weather</div>
+    <div class="panel">
+      <div class="row">
+        <div class="t"><b>Location</b><small id="w-loc">Middelharnis</small></div>
+        <button class="btn" id="wHere" type="button">Use my location</button>
+      </div>
+      <div class="row" id="wResetRow" hidden>
+        <div class="t"><b>Back to Middelharnis</b></div>
+        <button class="btn" id="wReset" type="button">Reset</button>
+      </div>
+    </div>
+    </section>
+    <section class="sgrp" id="g-notify" data-t="Notifications" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
+    <div class="sec" id="s-brief">Morning brief</div>
+    <div class="panel">
+      <div class="row"><div class="t"><b>Morning brief</b><small>Your plan for the day: bus, lessons, tests, homework, work shift, study, to-dos, workout and habits.</small></div><input type="checkbox" id="brOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Morning brief on"></div>
+      <div class="row"><div class="t"><b>Right after my alarm</b><small>10 minutes after your first alarm of the day</small></div><input type="checkbox" id="brWake" style="width:22px;height:22px;accent-color:var(--accent)"></div>
+      <div class="row" id="brTimeRow"><div class="t"><b>At</b></div><input type="time" id="brTime" value="07:00" aria-label="Morning brief time"></div>
+      <div class="row"><div class="t"><b>On</b></div><select id="brDays" aria-label="Morning brief days"><option value="all">Every day</option><option value="weekdays">Weekdays</option><option value="school">School days only</option></select></div>
+      <div class="row"><div class="t"><b>See what it looks like</b><small id="br-sub">Comes even when Uquna is closed if “Reminders when closed” is on.</small></div><button class="btn" id="brPrev" type="button">Preview</button></div>
+    </div>
+
+    <div class="sec" id="s-remind">Reminders</div>
+    <div class="panel" id="notifToggles" style="margin-bottom:10px"></div>
+    <script>(function () { const box = document.getElementById('notifToggles'); const draw = () => { if (!window.K || !K.notifCfg) return setTimeout(draw, 300); const c = K.notifCfg();
+      box.innerHTML = '<div class="row"><div class="t"><b>Which reminders</b><small>On top of to-dos, homework, events, habits, bedtime and alarms.</small></div></div>' + K.NOTIFS.map(([k, l]) => `<label class="row" style="cursor:pointer"><div class="t"><b style="font-weight:600">${l}</b></div><input type="checkbox" data-nt="${k}" ${c[k] ? 'checked' : ''}></label>`).join('');
+      box.onchange = e => { const k = e.target.dataset.nt; if (!k) return; const c2 = K.notifCfg(); c2[k] = e.target.checked; K.put('notifcfg', c2); if (K.syncNativeSoon) K.syncNativeSoon(); }; }; draw(); })();</script>
+    <div class="panel" id="apkCard" style="margin-bottom:10px"><div class="row"><div class="t"><b>📱 Uquna Android app</b><small>Real alarms like the Clock app: full screen and loud, even when your phone is locked. Reminders as normal notifications.</small></div>
+      <a class="btn primary" href="https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk">Download</a></div></div>
+    <script>if (window.LifeHubNative) document.getElementById('apkCard').hidden = true;</script>
+    <div class="panel">
+      <div class="row">
+        <div class="t"><b id="nt-state">Notifications are off</b><small id="nt-sub">For to-dos, homework, tests, events, habits and countdowns.</small></div>
+        <button class="btn primary" id="ntOn" type="button">Turn on</button>
+      </div>
+      <div class="row" id="ntTestRow" hidden>
+        <div class="t"><b>Send a test notification</b><small id="nt-next">&nbsp;</small></div>
+        <button class="btn" id="ntTest" type="button">Test</button>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:-2px">
+      <div class="row">
+        <div class="t"><b id="pc-state">Reminders when Uquna is closed: off</b><small id="pc-sub">Sent by your private life-hub-bank job every 30 minutes, so they can be up to 30 minutes late. Needs cloud sync.</small></div>
+        <button class="btn" id="pcOn" type="button">Turn on</button>
+      </div>
+    </div>
+    <p class="note">While Uquna is open (or in the background) reminders come right on time. When it’s closed, the job sends them. Alarms don’t use this: use night mode or the Clock app for those.</p>
+    </section>
+    <section class="sgrp one" id="g-keys" data-t="AI keys" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
     <div class="sec" id="s-ai">AI assistant</div>
     <div class="panel" style="padding:14px 16px">
       <p style="margin:0 0 10px;color:var(--muted);font-size:13.5px" id="ai-state">Uquna (the assistant) and the Workout coach use a free Google Gemini key.</p>
@@ -426,16 +500,9 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="tavTest" type="button">Test</button><button class="btn danger" id="tavDel" type="button" hidden>Remove key</button></div>
       <p class="small" id="tav-msg" style="margin:8px 0 0"></p>
     </div>
-
-    <div class="sec" id="s-brief">Morning brief</div>
-    <div class="panel">
-      <div class="row"><div class="t"><b>Morning brief</b><small>Your plan for the day: bus, lessons, tests, homework, work shift, study, to-dos, workout and habits.</small></div><input type="checkbox" id="brOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Morning brief on"></div>
-      <div class="row"><div class="t"><b>Right after my alarm</b><small>10 minutes after your first alarm of the day</small></div><input type="checkbox" id="brWake" style="width:22px;height:22px;accent-color:var(--accent)"></div>
-      <div class="row" id="brTimeRow"><div class="t"><b>At</b></div><input type="time" id="brTime" value="07:00" aria-label="Morning brief time"></div>
-      <div class="row"><div class="t"><b>On</b></div><select id="brDays" aria-label="Morning brief days"><option value="all">Every day</option><option value="weekdays">Weekdays</option><option value="school">School days only</option></select></div>
-      <div class="row"><div class="t"><b>See what it looks like</b><small id="br-sub">Comes even when Uquna is closed if “Reminders when closed” is on.</small></div><button class="btn" id="brPrev" type="button">Preview</button></div>
-    </div>
-
+    </section>
+    <section class="sgrp one" id="g-travel" data-t="Bus &amp; travel" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
     <div class="sec" id="s-travel">Bus &amp; travel</div>
     <div class="panel">
       <div class="row"><div class="t"><b>Notice when I'm on a bus</b><small>Around your school trips, while Uquna is open, your location is compared with the live buses. Moving along with the same bus for 2 minutes = you're on it. Location stays on your phone.</small></div><input type="checkbox" id="rideOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Bus detection on"></div>
@@ -443,33 +510,9 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
       <div class="row"><div class="t"><b>Start place from my location</b><small>In the evening Uquna checks whether you're in Middelharnis or Oude-Tonge (or another trip's start) and plans the bus and school alarm from there.</small></div><input type="checkbox" id="orgOn" style="width:22px;height:22px;accent-color:var(--accent)" aria-label="Start place from location"></div>
       <div class="row"><div class="t"><b>Check now</b><small id="org-sub">Where am I tonight?</small></div><button class="btn" id="orgNow" type="button">Check</button></div>
     </div>
-
-    <div class="sec" id="s-remind">Reminders</div>
-    <div class="panel" id="notifToggles" style="margin-bottom:10px"></div>
-    <script>(function () { const box = document.getElementById('notifToggles'); const draw = () => { if (!window.K || !K.notifCfg) return setTimeout(draw, 300); const c = K.notifCfg();
-      box.innerHTML = '<div class="row"><div class="t"><b>Which reminders</b><small>On top of to-dos, homework, events, habits, bedtime and alarms.</small></div></div>' + K.NOTIFS.map(([k, l]) => `<label class="row" style="cursor:pointer"><div class="t"><b style="font-weight:600">${l}</b></div><input type="checkbox" data-nt="${k}" ${c[k] ? 'checked' : ''}></label>`).join('');
-      box.onchange = e => { const k = e.target.dataset.nt; if (!k) return; const c2 = K.notifCfg(); c2[k] = e.target.checked; K.put('notifcfg', c2); if (K.syncNativeSoon) K.syncNativeSoon(); }; }; draw(); })();</script>
-    <div class="panel" id="apkCard" style="margin-bottom:10px"><div class="row"><div class="t"><b>📱 Uquna Android app</b><small>Real alarms like the Clock app: full screen and loud, even when your phone is locked. Reminders as normal notifications.</small></div>
-      <a class="btn primary" href="https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk">Download</a></div></div>
-    <script>if (window.LifeHubNative) document.getElementById('apkCard').hidden = true;</script>
-    <div class="panel">
-      <div class="row">
-        <div class="t"><b id="nt-state">Notifications are off</b><small id="nt-sub">For to-dos, homework, tests, events, habits and countdowns.</small></div>
-        <button class="btn primary" id="ntOn" type="button">Turn on</button>
-      </div>
-      <div class="row" id="ntTestRow" hidden>
-        <div class="t"><b>Send a test notification</b><small id="nt-next">&nbsp;</small></div>
-        <button class="btn" id="ntTest" type="button">Test</button>
-      </div>
-    </div>
-    <div class="panel" style="margin-top:-2px">
-      <div class="row">
-        <div class="t"><b id="pc-state">Reminders when Uquna is closed: off</b><small id="pc-sub">Sent by your private life-hub-bank job every 30 minutes, so they can be up to 30 minutes late. Needs cloud sync.</small></div>
-        <button class="btn" id="pcOn" type="button">Turn on</button>
-      </div>
-    </div>
-    <p class="note">While Uquna is open (or in the background) reminders come right on time. When it’s closed, the job sends them. Alarms don’t use this: use night mode or the Clock app for those.</p>
-
+    </section>
+    <section class="sgrp" id="g-data" data-t="Sync &amp; backup" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
     <div class="sec" id="s-sync">Cloud sync</div>
     <div class="panel">
       <div class="row">
@@ -487,9 +530,6 @@ service cloud.firestore {
   }
 }</pre></div>
     <p class="note">Syncs everything in Uquna per item, so changes on two devices both survive. Your workouts sync through the Workout app. Receipt files and clothing photos stay on this device: they’re in the backup file.</p>
-
-    <div class="sec" id="s-news">What's new</div>
-    <div class="panel"><div id="newsAll" style="padding:6px 14px 12px"></div></div>
 
     <div class="sec" id="s-backup">Backup</div>
     <div class="panel">
@@ -510,31 +550,21 @@ service cloud.firestore {
       <div id="bkHealth" style="padding:4px 14px 12px"></div>
     </div>
     <p class="note">Your workouts also sync to the cloud when you're logged in to the Workout app (You tab). Cloud sync for the other apps comes with the next modules. The backup file leaves out your login and AI key.</p>
-
-    <div class="sec">Weather</div>
+    </section>
+    <section class="sgrp one" id="g-games" data-t="Games" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
+    <div class="sec" id="s-games">Games</div>
     <div class="panel">
-      <div class="row">
-        <div class="t"><b>Location</b><small id="w-loc">Middelharnis</small></div>
-        <button class="btn" id="wHere" type="button">Use my location</button>
-      </div>
-      <div class="row" id="wResetRow" hidden>
-        <div class="t"><b>Back to Middelharnis</b></div>
-        <button class="btn" id="wReset" type="button">Reset</button>
-      </div>
+      <a class="row" href="fun/" style="text-decoration:none;color:inherit"><div class="t"><b>🎮 Fun hub</b><small>All your games and what's waiting in each.</small></div><span class="muted">›</span></a>
+      <label class="row" style="cursor:pointer"><div class="t"><b>Game sounds</b><small>Sound effects in Wilds and the Hatchery.</small></div><input type="checkbox" id="gmSound" style="width:22px;height:22px;accent-color:var(--accent)"></label>
+      <label class="row" style="cursor:pointer"><div class="t"><b>Warm up new eggs by themselves</b><small>New eggs go straight into a free incubator in the Hatchery.</small></div><input type="checkbox" id="gmAutoInc" style="width:22px;height:22px;accent-color:var(--accent)"></label>
     </div>
-
-    <div class="sec">Look</div>
-    <div class="panel">
-      <div class="row" hidden>
-        <div class="t"><b>Theme</b></div>
-        <select id="theme" aria-label="Theme"><option value="">Same as phone</option><option value="dark">Dark</option><option value="light">Light</option></select>
-      </div>
-      <div class="row" id="iconRow" hidden>
-        <div class="t"><b>App icon</b><span>Your home screen may take a moment to update</span></div>
-        <select id="appIcon" aria-label="App icon"><option value="B">Hub grid</option><option value="A">Reactor</option><option value="C">Uquna eye</option></select>
-      </div>
-    </div>
-    <p class="note">Weather from Open-Meteo · trips from Transitous (OpenOV). Uquna v1.</p>
+    </section>
+    <section class="sgrp one" id="g-whatsnew" data-t="What's new" hidden>
+    <a class="setback" href="#settings">‹ All settings</a>
+    <div class="sec" id="s-news">What's new</div>
+    <div class="panel"><div id="newsAll" style="padding:6px 14px 12px"></div></div>
+    </section>
   </main>
 </div>
 
@@ -571,7 +601,15 @@ function route() {
   document.querySelectorAll('nav.bottom a[data-v]').forEach(a => { if (a.dataset.v === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const titles = { apps: 'All apps', settings: 'Settings' };
   if (view === 'today') greet(); else { $('#greet').textContent = titles[view]; $('#today-date').textContent = ''; }
-  if (view === 'settings') drawSettings();
+  let grp = null;
+  if (view === 'settings') {
+    const el = part && (document.getElementById('g-' + part) || document.getElementById('s-' + part));
+    grp = el && el.closest('.sgrp');
+    document.querySelectorAll('#v-settings .sgrp').forEach(g => g.hidden = g !== grp);
+    $('#setMenu').hidden = $('#setSearch').hidden = $('#setFoot').hidden = !!grp;
+    if (grp) $('#greet').innerHTML = grp.dataset.t;
+    drawSettings();
+  }
   const target = part && document.getElementById('s-' + part);
   if (target) setTimeout(() => { target.scrollIntoView({ block: 'start', behavior: 'smooth' }); target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash'); }, 60);
   else window.scrollTo(0, 0);
@@ -965,6 +1003,7 @@ const ICON = {
   notes: '<path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M14.5 3.5V8h4.5M9 12h6M9 16h6"/>',
   countdown: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
   monster: '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>',
+  fun: '<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="13.5" r=".6"/>',
   egg: '<path d="M12 3c-3.5 0-7 6-7 11a7 7 0 0 0 14 0c0-5-3.5-11-7-11z"/><path d="M8 13l2 1.5 2-2 2 2 2-1.5"/>',
   wilds: '<path d="M4 20c1-5 2-9 3-12M9 20c0-5 1-10 3-15M14 20c0-4 1-8 3-11M19 20c0-3 .5-5 1.5-7"/>',
   anime: '<rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8M10.5 9.5v5l4-2.5z"/>',
@@ -1012,10 +1051,11 @@ const APPS = [
   { id: 'shave', name: 'Shaving', sub: 'Days & blades', c: '#ff6f6f', href: 'shaving/' },
   { id: 'monster', name: 'Monster', sub: 'Cans & collection', c: '#ff3d00', href: 'monster/' },
   { id: 'wilds', name: 'Wilds', sub: 'Uquna roams 24/7', c: '#7fd6ff', href: 'wilds/' },
+  { id: 'fun', name: 'Fun hub', sub: 'All your games in one place', c: '#b48cff', href: 'fun/' },
   { id: 'egg', name: 'Hatchery', sub: 'Walk to hatch mystery eggs', c: '#ffd65a', href: 'hatch/' },
 ];
 const APP_GROUPS = [['Daily', ['add', 'tomorrow', 'ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-  ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['wilds', 'egg', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
+  ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['fun', 'wilds', 'egg', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
 function drawApps() {
   const q = ($('#appSearch') && $('#appSearch').value || '').trim().toLowerCase(), hidden = get('hub.apps.hidden', []) || [], use = get('hub.appuse', {}) || {};
   const tile = (a, hid) => `<a class="app${hid ? ' hid' : ''}" href="${a.href}" data-app="${a.id}" style="--c:${a.c}" title="${a.sub}">
@@ -1062,8 +1102,31 @@ function drawSettings() {
   $('#theme').value = get('hub.theme', '');
   const last = get('hub.lastBackup', 0);
   drawNotify(); drawSync(); drawPush(); drawBrief(); drawAccount(); drawAI(); drawHealth(); drawTravelCfg(); drawNewsAll();
+  drawGames(); drawSetMenu(); clearTimeout(drawSetMenu.t); drawSetMenu.t = setTimeout(drawSetMenu, 1500);
   $('#bk-last').textContent = last ? `Last backup: ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(last)}` : 'Everything from every app in one file. No backup made yet.';
 }
+/* the settings menu: one line per section with how it's set up now */
+function drawSetMenu() {
+  const t = (id, txt) => { const el = $('#sm-' + id); if (el) el.textContent = txt; }, txt = id => (($('#' + id) || {}).textContent || '').trim();
+  t('acct', ($('#acct-in').hidden ? 'Not logged in' : txt('acct-email')) + ' · ' + (Hub.hasPin() ? 'PIN on' : 'no PIN'));
+  t('look', 'Bottom bar, Today cards, weather: ' + txt('w-loc'));
+  t('notify', txt('nt-state') + ' · morning brief ' + (K.briefCfg().on ? 'on' : 'off'));
+  const keys = [[localStorage.getItem('wl_aikey'), 'Gemini'], [get('hub.groqkey', ''), 'Groq'], [get('hub.tavilykey', ''), 'Tavily']].filter(x => x[0]).map(x => x[1]);
+  t('keys', keys.length ? keys.join(', ') + ' key saved' : 'No AI key yet');
+  t('travel', 'Bus detection ' + ($('#rideOn').checked ? 'on' : 'off'));
+  t('data', txt('cs-state') + ' · ' + (txt('bk-last').startsWith('Last') ? txt('bk-last').toLowerCase() : 'no backup yet'));
+  t('games', 'Fun hub, sounds, Hatchery');
+  const c = (window.UQ_CHANGES || [])[0]; t('whatsnew', c ? c.title : 'Updates');
+}
+$('#setSearch').oninput = () => { const q = $('#setSearch').value.trim().toLowerCase();
+  document.querySelectorAll('#setMenu a').forEach(a => a.hidden = !!q && !q.split(/\s+/).every(w => (a.dataset.k + ' ' + a.textContent).toLowerCase().includes(w))); };
+/* games */
+function drawGames() {
+  $('#gmSound').checked = K.get('wilds.sound', true) !== false;
+  try { $('#gmAutoInc').checked = Wilds.run().st.autoInc !== false; } catch (e) { $('#gmAutoInc').disabled = true; }
+}
+$('#gmSound').onchange = e => { K.put('wilds.sound', e.target.checked); toast(e.target.checked ? 'Game sounds on' : 'Game sounds off'); };
+$('#gmAutoInc').onchange = e => { try { const st = Wilds.run().st; st.autoInc = e.target.checked; Wilds.save(st); toast(e.target.checked ? 'New eggs warm up by themselves' : 'New eggs wait in storage'); } catch (er) {} };
 async function askPin(why) {
   if (!Hub.hasPin()) return true;
   const pin = prompt(why + '\nEnter your current PIN:');
