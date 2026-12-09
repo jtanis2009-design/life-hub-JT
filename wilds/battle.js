@@ -97,12 +97,12 @@
     const m = isHero ? null : st.dex[k], lvl = lvlOverride || (isHero ? st.lvl : m ? m.lvl : 1);
     const tm = side === 'me' && m ? TEMPS[tempOf(st, k)] : extra && extra.tm ? TEMPS[extra.tm] : TEMPS.even;
     const mult = s => 1 + (tm.up === s ? 0.1 : 0) - (tm.down === s ? 0.1 : 0);
-    const boost = m ? (1 + 0.06 * W.stars(m.n)) * (m.breach ? 1.1 : 1) * (1 + W.ASC_POW * (m.asc || 0)) : (extra && extra.breach ? 1.2 : 1) * (extra && extra.boss ? 1.15 : 1);
+    const boost = m ? (1 + 0.06 * W.stars(m.n)) * (m.breach ? 1.1 : 1) * (m.shiny ? 1.05 : 1) * (1 + W.ASC_POW * (m.asc || 0)) : (extra && extra.breach ? 1.2 : 1) * (extra && extra.boss ? 1.15 : 1);
     const heroB = isHero ? 1.3 : 1, item = side === 'me' && m ? m.item || '' : (extra && extra.item) || '';
     const hpMax = Math.round((c.s[0] * (0.5 + 0.03 * lvl) + 10) * mult('hp') * (isHero ? 1.15 : 1) * (extra && extra.boss ? 1.3 : 1));
     return { k, c, n: c.n, t: c.t, lvl, side, hp: hpMax, hpMax, atk: c.s[1] * mult('atk') * boost * heroB, def: c.s[2] * mult('def') * boost, spd: c.s[3] * mult('spd') * (item === 'band' ? 1.25 : 1),
       moves: formMoves(c, evo).map(mv => Object.assign({}, mv, { left: mv.pp })), fx: { mark: 0, dot: 0, stun: 0, weak: 0, guard: 0, rage: 0, rageV: 0 }, item, strap: item === 'strap', ko: false,
-      breach: !!(m ? m.breach && m.showBr !== false : extra && extra.breach), tm: m ? tempOf(st, k) : (extra && extra.tm) || 'even' };
+      look: extra && extra.look || null, frost: !!(extra && extra.frost), breach: !!(m ? m.breach && m.showBr !== false : extra && extra.breach), tm: m ? tempOf(st, k) : (extra && extra.tm) || 'even' };
   }
 
   /* ---------- the battle ---------- */
@@ -228,7 +228,7 @@
       if (st.cells <= 0) return b; st.cells--;
       const w = { c: foe.c, lvl: foe.lvl, breach: foe.breach }, bonus = (1 - foe.hp / foe.hpMax) * 1.5 + (foe.fx.stun ? 0.3 : 0) + (foe.fx.mark || foe.fx.dot || foe.fx.weak ? 0.15 : 0);
       const ch = W.catchChance(st, w, bonus); b.lastChance = ch;
-      if (Math.random() < ch) { b.over = true; b.won = true; b.caught = true; const res = W.addToDex(st, foe.c, foe.lvl, now(), foe.breach); st.total.caught++; if (foe.breach) st.total.breach = (st.total.breach || 0) + 1;
+      if (Math.random() < ch) { b.over = true; b.won = true; b.caught = true; const res = W.addToDex(st, foe.c, foe.lvl, now(), foe.breach, foe.look || null); st.total.caught++; if (foe.breach) st.total.breach = (st.total.breach || 0) + 1;
         if (res === 'new') st.dex[foe.c.k].tm = st.dex[foe.c.k].tm || pick(TEMP_KEYS);
         b.catchRes = res; say(b, res === 'new' ? `Caught ${foe.breach ? 'a Breach ' : ''}${foe.n}! It joins your Registry (${TEMPS[tempOf(st, foe.c.k)].n}).` : `Caught another ${foe.n}. Bond grows (${st.dex[foe.c.k].n} caught).`);
         W.addLog(st, now(), `You caught ${foe.breach ? 'a ⚠ Breach ' : ''}${foe.n} (Lv ${foe.lvl}) in battle!`, foe.breach ? 'breach' : 'catch'); return b; }
@@ -243,7 +243,39 @@
     else { use(b, foe, A(b), foeMv); if (!A(b).ko && mine) use(b, A(b), foe, mine); }
     endOfTurn(b);
     if (foe.ko || A(b).ko) afterKo(st, b);
+    if (b.kind === 'raid' && !b.over && b.turn >= RAID_TURNS) { b.over = true; b.won = true; b.timeUp = true; say(b, '❄️ The Titan shakes everyone off. Time is up!'); }
     return b;
+  }
+
+  /* ---------- ❄️ Frostbreach raid: the Frost Titan ----------
+     One huge Titan for the whole festival. 3 tries a day, 6 turns each; the damage you do stays. Rewards at 25/50/75/100%. */
+  const RAID_TURNS = 6, RAID_TRIES = 3, TITAN = 'glacier';
+  const RAID_MARKS = [[0.25, '✨ Shiny lure (24h) + 30 shards'], [0.5, '🥚 Frozen egg'], [0.75, '🎗️ Focus Strap + 🔶 Power Charm + 50 shards'], [1, '✨❄️ A Shiny, Frostbitten Glacier + 1,500 coins']];
+  function raidTries(st) { const fs = st.fest, d = W.ymd(now()); if (!fs) return 0; return !fs.raid || fs.raid.day !== d ? RAID_TRIES : Math.max(0, RAID_TRIES - fs.raid.n); }
+  function raidStart(st) {
+    const f = W.festivalOn(now()); if (!f || f.id !== 'frost') return null; const fs = W.festState(st, f);
+    if (raidTries(st) <= 0 || (fs.titan && fs.titan.hp <= 0) || !W.byKey(TITAN)) return null;
+    const b = start(st, 'raid', [{ k: TITAN, lvl: Math.max(10, st.lvl + 8), boss: true, tm: 'sturdy', frost: 1, item: 'shell' }], { trainer: 'The Frost Titan' }), e = b.them[0];
+    if (!fs.titan) { let est = 0; for (const f2 of b.me) est += damage(f2, Object.assign({}, e, { fx: {}, item: '' }), { pow: 1.1, hits: 1, fx: {} }, b).d;
+      const max = Math.max(2000, Math.round(est / b.me.length * RAID_TURNS * 19 / 100) * 100); fs.titan = { max, hp: max, marks: [] }; }
+    e.hpMax = fs.titan.max; e.hp = fs.titan.hp; e.n = 'Frost Titan'; b.raidFrom = e.hp;
+    e.moves = e.moves.filter(mv => !mv.fx.heal && !mv.fx.drain && !mv.fx.guard); e.item = 'band';   /* no healing on a festival-sized HP bar */
+    const d = W.ymd(now()); fs.raid = fs.raid && fs.raid.day === d ? { day: d, n: fs.raid.n + 1 } : { day: d, n: 1 };
+    return b;
+  }
+  function raidDone(st, b) {
+    const fs = st.fest; if (!fs || !fs.titan) return { dmg: 0, out: [] };
+    const e = b.them[0], dmg = Math.max(0, b.raidFrom - e.hp), T = fs.titan, out = []; T.hp = Math.max(0, e.hp);
+    const sh = 5 + Math.round(dmg / T.max * 400); fs.shards += sh; fs.total += sh; out.push(`❄ ${sh} shards`);
+    const done = 1 - T.hp / T.max; T.marks = T.marks || [];
+    RAID_MARKS.forEach(([at], i) => { if (done >= at - 1e-9 && !T.marks.includes(i)) { T.marks.push(i);
+      if (i === 0) { fs.lure = Math.max(fs.lure || 0, now()) + 24 * 3600000; fs.shards += 30; out.push('✨ Shiny lure', '❄ 30'); }
+      if (i === 1) out.push(W.frozenEgg(st) ? '🥚 Frozen egg' : (fs.shards += 40, '❄ 40 (egg slots full)'));
+      if (i === 2) { addItem(st, 'strap'); addItem(st, 'charm'); fs.shards += 50; out.push('🎗️ Focus Strap', '🔶 Power Charm', '❄ 50'); }
+      if (i === 3) { const c = W.byKey(TITAN); W.addToDex(st, c, Math.max(10, st.lvl), now(), false, 'sh'); st.dex[TITAN].frost = 1; st.coins += 1500; fs.titanDown = true;
+        out.push('✨❄️ Shiny Frostbitten Glacier', '🪙 1500'); W.addLog(st, now(), '❄️ The Frost Titan is down! A Shiny, Frostbitten Glacier joined you.', 'breach'); } } });
+    W.addLog(st, now(), `❄️ Raid: ${dmg.toLocaleString()} damage to the Frost Titan (${Math.round(done * 100)}% down).`, 'world');
+    return { dmg, out };
   }
   /* how good is my move against this foe right now (for the buttons) */
   const effOf = (b, mv) => mv.status ? 0 : W.typeMult(A(b).t, E(b).t);
@@ -287,10 +319,11 @@
     for (const e of st.eggs) e.have = Math.min(e.need, e.have + add);
     for (const e of st.eggs.filter(x => x.have >= x.need)) {
       const c = W.byKey(e.k); if (!c) continue; const breach = Math.random() < 1 / 100;
-      const res = W.addToDex(st, c, Math.max(5, Math.round(W.worldLvl(st.maxWorld || 0) * 0.8)), now(), breach);
+      const res = W.addToDex(st, c, Math.max(5, Math.round(W.worldLvl(st.maxWorld || 0) * 0.8)), now(), breach, e.shiny ? 'sh' : undefined);
       if (res === 'new') st.dex[c.k].tm = pick(TEMP_KEYS);
+      if (e.frost && !st.dex[c.k].frost) { st.dex[c.k].frost = 1; if (st.fest) st.fest.frostCaught = (st.fest.frostCaught || 0) + 1; }
       st.dex[c.k].hatched = (st.dex[c.k].hatched || 0) + 1; st.total.caught++;
-      W.addLog(st, now(), `🐣 An egg hatched: ${breach ? '⚠ Breach ' : ''}${c.n}!`, breach ? 'breach' : 'catch'); out.push({ c, res, breach });
+      W.addLog(st, now(), `🐣 An egg hatched: ${breach ? '⚠ Breach ' : ''}${c.n}!`, breach ? 'breach' : 'catch'); out.push({ c, res, breach, shiny: !!e.shiny, frost: !!e.frost });
     }
     st.eggs = st.eggs.filter(x => x.have < x.need);
     return out;
@@ -369,5 +402,5 @@
   const POSES = ["anhero", "anigari", "ano", "blackbird", "caspic", "chaser", "conquer", "copyright", "dethtech", "devic", "doghunter", "dollion", "doommaster", "envival", "eyianix", "felodese", "flick", "furnace", "glacier", "glitch", "gloom", "goodbye", "hemo", "hole", "hole_devil", "hush", "ixis", "izumi", "kuikya", "limit", "lycion", "marrowline", "mothermushroom", "painter", "parda", "radiant", "rainbowripper", "redwalker", "reflux", "renku", "ronin", "seam", "serpentine", "sna", "snavo", "soundemon", "stitchheart", "tangler", "tomb", "toon", "tulu", "unbreakable", "uquna", "veinripper", "vor", "walker", "weepingangel", "whorl", "xainbow"];
   window.WB = { POSES, TEMPS, TEMP_KEYS, tempOf, tempText, ITEMS, giveItem, addItem, bag, parseMove, movesOf, moveLabel, fighter, start, turn, A, E, effOf,
     env, envWeight, envText, V6_FROM, EGG_STEPS, EGG_MAX, stepsOn, dropEgg, walkEggs, RIVAL, rivalLine, rivalTeam, rivalReady, rivalDone,
-    DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive, formMoves };
+    DIRECTORS, DIR_CL, dirOpen, dirTeam, dirDone, tradeCode, readTrade, receive, RAID_TURNS, RAID_TRIES, RAID_MARKS, TITAN, raidTries, raidStart, raidDone, formMoves };
 })();
