@@ -131,7 +131,7 @@ input[type="color"] { padding: 2px; height: 42px; }
 @keyframes up { from { transform: translateY(40px); opacity: .4; } }
 @keyframes fade { from { opacity: 0; } }
 
-.toast { position: fixed; left: 50%; bottom: calc(92px + var(--hubnav-h, env(safe-area-inset-bottom))); transform: translateX(-50%) translateY(20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 13.5px; opacity: 0; transition: .25s; pointer-events: none; z-index: 90; max-width: calc(100% - 32px); display: flex; gap: 12px; align-items: center; }
+.toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 13.5px; opacity: 0; transition: .25s; pointer-events: none; z-index: 90; max-width: calc(100% - 32px); display: flex; gap: 12px; align-items: center; }
 .toast.on { opacity: 1; transform: translateX(-50%); pointer-events: auto; }
 .toast button { color: var(--accent); font-weight: 800; }
 

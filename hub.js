@@ -159,6 +159,9 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     ['challenge', 'Challenge', 'challenge/', '#ffb020', '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'],
     ['add', 'Quick add', 'add/', '#ff3b4e', '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'],
     ['monster', 'Monster', 'monster/', '#ff3d00', '<path d="M8 3.5h8l1 2v13l-1 2H8l-1-2v-13z"/><path d="M7 8h10M7 16h10"/>'],
+    ['fun', 'Fun hub', 'fun/', '#b48cff', '<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="13.5" r=".6"/>'],
+    ['wilds', 'Wilds', 'wilds/', '#7fd6ff', '<path d="M4 20c1-5 2-9 3-12M9 20c0-5 1-10 3-15M14 20c0-4 1-8 3-11M19 20c0-3 .5-5 1.5-7"/>'],
+    ['egg', 'Hatchery', 'hatch/', '#ffd65a', '<path d="M12 3c-3.5 0-7 6-7 11a7 7 0 0 0 14 0c0-5-3.5-11-7-11z"/><path d="M8 13l2 1.5 2-2 2 2 2-1.5"/>'],
   ];
   var GRID = '<path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/>';
   function app(id) { for (var i = 0; i < APPS.length; i++) if (APPS[i][0] === id) return APPS[i]; return null; }
@@ -202,7 +205,7 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
     '.hub-apps .ed{display:block;text-align:center;margin-top:10px;font-size:13px;font-weight:700;font-family:inherit;color:var(--hn-acc);text-decoration:none}';
   /* page-specific room for the bar */
   var PAGE_CSS = {
-    workout: 'body{padding-bottom:calc(78px + var(--hubnav-h))!important}nav:not(.hub-nav){bottom:var(--hubnav-h)!important;padding-bottom:0!important}.rest{bottom:calc(72px + var(--hubnav-h))!important}.toast{bottom:calc(94px + var(--hubnav-h))!important}',
+    workout: 'body{padding-bottom:calc(78px + var(--hubnav-h))!important}nav:not(.hub-nav){bottom:var(--hubnav-h)!important;padding-bottom:0!important}.rest{bottom:calc(72px + var(--hubnav-h))!important}',
     travel: 'body{padding-bottom:calc(16px + var(--hubnav-h))!important}body.map-mode{padding-bottom:var(--hubnav-h)!important}',
   };
 
@@ -217,9 +220,14 @@ try { document.documentElement.dataset.theme = 'dark'; } catch (e) {}   /* Uquna
       '<button type="button" data-hub-apps' + (cur && items.indexOf(cur) < 0 ? ' aria-current="page" style="--c-app:' + here[3] + '"' : '') + '>' + icon(cur && items.indexOf(cur) < 0 ? here[4] : GRID) + '<span>' + (cur && items.indexOf(cur) < 0 ? escH(here[1]) : 'Apps') + '</span></button></div>';
     document.body.appendChild(nav);
     nav.querySelector('[data-hub-apps]').addEventListener('click', openApps);
+    /* on the home page, Today is only "current" on the Today view (not in Settings or All apps) */
+    if (cur === 'home') { var mark = function () { var v = (location.hash.slice(1) || 'today').split(':')[0], h = nav.querySelector('a'), b = nav.querySelector('[data-hub-apps]');
+      if (v === 'today') h.setAttribute('aria-current', 'page'); else h.removeAttribute('aria-current');
+      if (v === 'apps') b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); };
+      mark(); addEventListener('hashchange', mark); }
   }
   var GROUPS = [['Daily', ['add', 'tomorrow', 'ai', 'travel', 'todo', 'calendar', 'alarm', 'notes', 'shopping']], ['School & Work', ['school', 'work', 'focus']],
-    ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
+    ['Health', ['workout', 'garmin', 'sleep', 'habits', 'shave', 'monster']], ['Money', ['money', 'deals', 'coach']], ['Fun', ['fun', 'wilds', 'egg', 'ow', 'anime', 'music', 'chess', 'news', 'clothes']], ['Insights', ['review', 'challenge', 'countdown']]];
   function openApps() {
     var bg = document.createElement('div'); bg.className = 'hub-apps';
     var hidden = lsGet('hub.apps.hidden', []) || [], use = lsGet('hub.appuse', {}) || {};
