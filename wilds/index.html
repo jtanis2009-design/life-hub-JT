@@ -447,8 +447,11 @@ function vHunt() {
   if (fight) return vBattle();
   { const rc = W.rushCharges(st, Date.now()), next = st.rush && rc < W.RUSH_MAX ? W.RUSH_EVERY - (Date.now() - st.rush.t) : 0, lock = W.clearance(st) < 1;
     h += `<div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-bottom:12px"><button class="btn" type="button" data-act="explore">🌿 Search the grass yourself</button>
-      <button class="btn" type="button" data-act="rush" ${lock || !rc || resting() ? 'disabled' : ''} title="Fight ${W.RUSH_SIZE} encounters right now">${lock ? '🔒 Rush: Clearance 1' : `⚡ Rush ${rc}/${W.RUSH_MAX}${next ? ' · ' + dur(next) : ''}`}</button></div>`;
+      <button class="btn" type="button" data-act="rush" ${lock || !rc || resting() ? 'disabled' : ''} title="Fight ${W.RUSH_SIZE} encounters right now">${lock ? '🔒 Rush (Clr 1)' : `⚡ Rush ${rc}/${W.RUSH_MAX}${next ? ' · ' + dur(next) : ''}`}</button></div>`;
     const en = WB.envText(Date.now()); h += `<div class="small muted" style="margin:-4px 0 10px">${en.icon} ${esc(en.name)}${en.more ? ': more ' + esc(en.more) + ' in the grass right now' : ''}</div>`; }
+  { const eg = st.eggs || [], rd = eg.filter(e => e.ready).length, gift = WB.dailyEggReady(st) && eg.length < WB.EGG_MAX;
+    h += `<a class="evt" href="../hatch/" style="text-decoration:none;color:inherit;border-color:${rd || gift ? '#ffd65a' : 'var(--line)'}"><span class="i">🥚</span><div><span class="small muted">Hatchery · walk to hatch mystery eggs</span>
+      <b>${rd ? `${rd} egg${rd > 1 ? 's' : ''} ready to hatch!` : eg.length ? `${eg.length}/${WB.EGG_MAX} eggs warming up` : 'No eggs yet'}</b><span class="small">${gift ? '🎁 Your free daily egg is waiting. ' : ''}Tap to open →</span></div></a>`; }
   const ev = W.eventFor(W.ymd(Date.now()));
   h += `<div class="evt"><span class="i">${ev.i}</span><div><span class="small muted">Today's Containment Breach</span><b>${esc(ev.n)}</b><span class="small">${esc(ev.d)}</span></div></div>`;
   const wc = W.wardenOf(st.world), cleared = (st.clear || {})[st.world], meter = (st.wmeter || {})[st.world] || 0;
