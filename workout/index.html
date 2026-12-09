@@ -3737,6 +3737,9 @@ var GEM_AVOID=/embedding|image|tts|audio|live|vision|omni|computer|robotics|pro|
 try{ if(!localStorage.getItem('wl_aipref2')){ localStorage.removeItem('wl_aimodel'); localStorage.setItem('wl_aipref2','1'); } }catch(e){}
 function gemDead(){ try{ return JSON.parse(localStorage.getItem('wl_aidead')||'[]'); }catch(e){ return []; } }
 function gemMarkDead(m){ try{ var d=gemDead(); if(d.indexOf(m)<0){ d.push(m); localStorage.setItem('wl_aidead',JSON.stringify(d)); } }catch(e){} }
+/* models that answered slowly lately (12 s or more) go to the back of the line for 3 days */
+function gemSlow(){ try{ var o=JSON.parse(localStorage.getItem('wl_aislow')||'{}'), now=Date.now(), out=[]; Object.keys(o).forEach(function(k){ if(now-o[k]<3*864e5) out.push(k); }); return out; }catch(e){ return []; } }
+function gemMarkSlow(m,yes){ try{ var o=JSON.parse(localStorage.getItem('wl_aislow')||'{}'); if(yes) o[m]=Date.now(); else delete o[m]; localStorage.setItem('wl_aislow',JSON.stringify(o)); }catch(e){} }
 function geminiCandidates(){
   return gemFetch(GEM+'models?pageSize=200')
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){
@@ -3749,13 +3752,14 @@ function geminiCandidates(){
       var dead=gemDead(), ver=function(n){ var m=n.match(/gemini-(\d+(?:\.\d+)?)/); return m?parseFloat(m[1]):0; };
       var out=all.filter(function(n){ return /^gemini-/.test(n)&&!GEM_AVOID.test(n)&&/flash/.test(n)&&dead.indexOf(n)<0; })
         .sort(function(x,y){ return (ver(y)-ver(x))||((/lite/.test(y)?1:0)-(/lite/.test(x)?1:0)); });   /* same generation: the faster lite one first */
+      var sl=gemSlow(); out=out.filter(function(n){ return sl.indexOf(n)<0; }).concat(out.filter(function(n){ return sl.indexOf(n)>=0; }));   /* slow ones last */
       if(!out.length) out=GEM_PREF.filter(function(n){ return dead.indexOf(n)<0; }).slice(0,2);   /* list came back odd: try the usual names anyway */
       return out;
     });
 }
 function geminiModel(){
   var saved=''; try{ saved=String(localStorage.getItem('wl_aimodel')||''); }catch(e){}
-  if(saved&&!GEM_AVOID.test(saved)&&gemDead().indexOf(saved)<0) return Promise.resolve(saved);
+  if(saved&&!GEM_AVOID.test(saved)&&gemDead().indexOf(saved)<0&&gemSlow().indexOf(saved)<0) return Promise.resolve(saved);
   try{ localStorage.removeItem('wl_aimodel'); }catch(e){}
   return geminiCandidates().then(function(c){ return c[0]; });
 }
@@ -3778,14 +3782,14 @@ function geminiCall(msgs,opts){
     var contents=msgs.map(function(m){ return {role:m.role==='assistant'?'model':'user',parts:m.parts||[{text:String(m.content)}]}; });
     b64.forEach(function(d,i){ var ty=String(((opts.images||[])[i]||{}).type||'');
       contents[contents.length-1].parts.push({inline_data:{mime_type:/^image\/(png|jpeg|webp|heic|heif)$/.test(ty)?ty:'image/jpeg',data:d}}); });
-    var ctl=typeof AbortController!=='undefined'?new AbortController():null, tm=setTimeout(function(){ if(ctl) ctl.abort(); },25000);
+    var ctl=typeof AbortController!=='undefined'?new AbortController():null, t0=Date.now(), tm=setTimeout(function(){ if(ctl) ctl.abort(); },slow?25000:15000);   /* first try 15 s, then another model gets 25 s */
     var body={contents:contents}; body.generationConfig=opts.json?{responseMimeType:'application/json'}:{};
     if(!noThink(model)) body.generationConfig.thinkingConfig={thinkingBudget:0};   /* answer straight away: much faster */
     if(nlOn()) body.systemInstruction={parts:[{text:NL_AI}]};
     if(opts.tools&&opts.tools.length){ body.tools=[{functionDeclarations:opts.tools}]; body.toolConfig={functionCallingConfig:{mode:'AUTO'}}; }
     return gemFetch(GEM+'models/'+encodeURIComponent(model)+':generateContent',{method:'POST',signal:ctl?ctl.signal:undefined,
         headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-      .then(function(r){ clearTimeout(tm); return r.json().catch(function(){ return {}; }).then(function(j){
+      .then(function(r){ clearTimeout(tm); gemMarkSlow(model,Date.now()-t0>=12000); return r.json().catch(function(){ return {}; }).then(function(j){
         if(!r.ok){ var em=(j&&j.error&&j.error.message)||'';
           if(r.status===400&&!/api key|API_KEY/i.test(em)&&!noThink(model)){ setNoThink(model); return once(model,b64,retried); }   /* refused the no-thinking setting: ask again without it */
           throw gemErrInfo(r,j); }
@@ -3798,7 +3802,7 @@ function geminiCall(msgs,opts){
         try{ localStorage.setItem('wl_aimodel',model); }catch(x){}
         return {text:t,calls:calls,raw:c,model:model};
       }); },function(e){ clearTimeout(tm);
-        if(e&&e.name==='AbortError'){ var s2=new Error('Gemini took too long to answer'); s2.status=0; s2.slow=true; throw s2; }
+        if(e&&e.name==='AbortError'){ gemMarkSlow(model,true); var s2=new Error('Gemini took too long to answer'); s2.status=0; s2.slow=true; throw s2; }
         if(!retried) return new Promise(function(res){ setTimeout(res,1500); }).then(function(){ return once(model,b64,true); });   /* a hiccup on mobile data: try once more */
         var x=new Error('Could not reach Gemini (no connection?)'); x.status=0; x.net=true; throw x; });
   };
@@ -5281,7 +5285,7 @@ function coachGemini(text,useText){
       handle(t,calls.filter(function(c){ return !READ_TOOLS[c.name]; }));
     });
   };
-  round(msgs,2).catch(function(e){
+  round(msgs,1).catch(function(e){
     if(!useText&&e&&(e.status===400||e.empty)&&!/api key/i.test(String(e.message||''))) return coachGemini(text,true);   /* this model will not take functions: fall back to text actions */
     var fb=''; try{ fb=ruleCoach(text); }catch(x){}
     settle((fb?fb+'\n\n':'')+'Gemini did not answer, so this came from the built-in coach. '+aiErr(e));
