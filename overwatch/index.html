@@ -132,7 +132,8 @@ function profileHtml() {
   const s = data.summary || {}, comp = (s.competitive || {}), plat = comp.pc ? 'pc' : comp.console ? 'console' : null, c = plat ? comp[plat] : null;
   let h = `<div class="prof" style="${s.namecard ? `background-image:url('${esc(s.namecard)}')` : ''}">${s.avatar ? `<img onerror="this.style.visibility='hidden'" src="${esc(s.avatar)}" alt="">` : ''}<div><b>${esc(s.username || cfg().tag)}</b><span class="small muted">${esc(s.title || '')}${s.endorsement ? ` · Endorsement ${s.endorsement.level}` : ''}</span></div></div>`;
   h += gainsHtml();
-  if (c) h += `<div class="sec">Competitive rank${c.season ? ` · season ${c.season}` : ''}${comp.pc && comp.console ? ` · ${plat.toUpperCase()}` : ''}</div>
+  h += seasonCard(false);
+  if (c) h += `<div class="sec">Competitive rank${c.season ? ` · ${esc(OW.seasonLabel(OW.seasonId(c.season, OW.ymd()), true))}` : ''}${comp.pc && comp.console ? ` · ${plat.toUpperCase()}` : ''}</div>
     <div class="rank openq"><div>${c.open ? `<img onerror="this.style.visibility='hidden'" src="${esc(c.open.rank_icon)}" alt="">` : ''}</div><div style="text-align:left"><div class="k">Open Queue</div><div class="v" style="font-size:24px">${c.open ? OW.rankText(c.open) : 'Unranked'}</div>${c.open ? '' : '<div class="small muted">Play your placement matches</div>'}</div></div>
     <div class="ranks">${['tank', 'damage', 'support'].map(r => `<div class="rank"><div class="k">${r}</div>${c[r] ? `<img onerror="this.style.visibility='hidden'" src="${esc(c[r].rank_icon)}" alt=""><div class="v">${OW.rankText(c[r])}</div>` : `<div class="v muted" style="margin:16px 0">Unranked</div>`}</div>`).join('')}</div>`;
   h += modeTabs();
@@ -195,9 +196,10 @@ const DIV = ['bronze', 'silver', 'gold', 'platinum', 'emerald', 'diamond', 'mast
 const rankScore = t => { const m = String(t || '').toLowerCase().match(/^([a-z]+) (\d)$/); return m && DIV.includes(m[1]) ? DIV.indexOf(m[1]) * 5 + (6 - +m[2]) : -1; };
 function seasonsHtml() {
   const snaps = K.get('owsnaps', []) || [], cur = (((data || {}).summary || {}).competitive || {}).pc || {};
-  const S = {}, get = n => S[n] = S[n] || { n, games: 0, won: 0, lost: 0, tp: 0, first: {}, last: {}, peak: {}, from: '', to: '' };
+  const curId = cur.season ? OW.seasonId(cur.season, OW.ymd()) : '';
+  const S = {}, get = n => (n = String(n), S[n] = S[n] || { n, games: 0, won: 0, lost: 0, tp: 0, first: {}, last: {}, peak: {}, from: '', to: '' });
   snaps.forEach((b, i) => {
-    const n = (b.ranks || {}).season || (i ? (snaps[i - 1].ranks || {}).season : 0); if (!n) return;
+    const n = OW.seasonId((b.ranks || {}).season || (i ? (snaps[i - 1].ranks || {}).season : 0), b.d); if (!n) return;
     const x = get(n); x.from = x.from || b.d; x.to = b.d;
     for (const r of ['open', 'tank', 'damage', 'support']) { const v = (b.ranks || {})[r]; if (!v) continue; if (!x.first[r]) x.first[r] = v; x.last[r] = v; if (rankScore(v) > rankScore(x.peak[r])) x.peak[r] = v; }
     const a = snaps[i - 1]; if (!a || !b.comp || !a.comp || (a.v || 1) !== (b.v || 1)) return;
@@ -205,33 +207,47 @@ function seasonsHtml() {
     const d = k => reset ? b.comp[k] : b.comp[k] - a.comp[k];
     x.games += d('gp'); x.won += d('gw'); x.lost += d('gl'); x.tp += d('tp');
   });
-  if (cur.season && !S[cur.season]) { const x = get(cur.season); for (const r of ['open', 'tank', 'damage', 'support']) if (cur[r]) x.first[r] = x.last[r] = x.peak[r] = OW.rankText(cur[r]); }
+  if (curId && !S[curId]) { const x = get(curId); for (const r of ['open', 'tank', 'damage', 'support']) if (cur[r]) x.first[r] = x.last[r] = x.peak[r] = OW.rankText(cur[r]); }
   /* seasons you typed in yourself (from memory, a tracker site or a screenshot) fill what Uquna didn't see */
-  for (const [n, p] of Object.entries(K.get('owpast', {}) || {})) { const x = get(+n); x.manual = true;
+  for (const [n, p] of Object.entries(K.get('owpast', {}) || {})) { const x = get(n); x.manual = true;
     if (!x.games && (p.games || p.won || p.hours)) { x.games = +p.games || 0; x.won = +p.won || 0; x.lost = +p.lost || 0; x.tp = (+p.hours || 0) * 3600; x.wr = p.wr; x.wonRole = p.wonRole; }
     for (const r of ['open', 'tank', 'damage', 'support']) if (p[r] && !x.last[r]) { x.last[r] = p[r]; x.peak[r] = p[r + 'Peak'] || p[r]; } }
-  const list = Object.values(S).sort((a, b) => b.n - a.n);
+  const list = Object.values(S).sort((a, b) => OW.seasonSort(b.n) - OW.seasonSort(a.n));
   const tg = list.reduce((a, x) => a + x.games, 0), th = list.reduce((a, x) => a + x.tp, 0), tw = list.reduce((a, x) => a + x.won, 0);
   const wrs = list.filter(x => x.tp && (x.games || x.wr != null)), avgWr = wrs.length ? Math.round(wrs.reduce((a, x) => a + x.tp * (x.games ? x.won / x.games * 100 : x.wr), 0) / wrs.reduce((a, x) => a + x.tp, 0)) : null;
-  let h = `<p class="hint">Blizzard only shows your current season, so Uquna keeps its own history from the stats it saves every day. Older seasons: add them yourself.</p>
+  let h = seasonCard(true) + `<p class="hint">Since 2026 every year starts again at Season 1, so seasons show their year (old ones are marked Overwatch 2). Blizzard only shows your current season, so Uquna keeps its own history from the stats it saves every day. Older seasons: add them yourself.</p>
     <div class="row-btns" style="margin:0 2px 12px"><button class="btn sm primary" type="button" data-past="new">+ Add a past season</button><button class="btn sm" type="button" data-act="pastimport">📋 Import</button></div>`;
   if (!tg && (tw || th)) h += `<div class="grid2"><div class="stat"><div class="k">Games won</div><div class="v num">${tw}</div><div class="s">${list.length} seasons</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${avgWr != null ? '≈ ' + avgWr + '% wins' : ''}</div></div></div>`;
-  if (tg) h += `<div class="grid2"><div class="stat"><div class="k">All seasons here</div><div class="v num">${tg}<small> games</small></div><div class="s">${list.length} season${list.length > 1 ? 's' : ''}</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${Math.round(list.reduce((a, x) => a + x.won, 0) / tg * 100)}% wins</div></div></div>`;
+  if (tg) h += `<div class="grid2"><div class="stat"><div class="k">All seasons here</div><div class="v num">${tg}<small> games</small></div><div class="s">${list.length} season${list.length > 1 ? 's' : ''}</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${Math.round(list.filter(x => x.games).reduce((a, x) => a + x.won, 0) / tg * 100)}% wins</div></div></div>`;
   if (!list.length) return h + `<div class="empty"><b>No season data yet</b>Open this page now and then: every day adds to your season history.</div>`;
-  return h + list.map(x => { const live = x.n === cur.season, rows = ['open', 'tank', 'damage', 'support'].filter(r => x.last[r]);
-    return `<div class="card"><div class="k">Season ${x.n}${live ? ' · <span style="color:var(--ct)">now</span>' : ''}${x.manual ? ` · <button type="button" data-past="${x.n}" style="color:var(--ct);font-weight:700">✏️ edit</button>` : ''}${x.from ? ` · <span class="muted">${K.fmtDay(x.from)} – ${K.fmtDay(x.to)}</span>` : ''}</div>
+  return h + list.map(x => { const live = x.n === curId, rows = ['open', 'tank', 'damage', 'support'].filter(r => x.last[r]);
+    return `<div class="card"><div class="k">${esc(OW.seasonLabel(x.n))}${live ? ' · <span style="color:var(--ct)">now</span>' : ''}${x.manual ? ` · <button type="button" data-past="${x.n}" style="color:var(--ct);font-weight:700">✏️ edit</button>` : ''}${x.from ? ` · <span class="muted">${K.fmtDay(x.from)} – ${K.fmtDay(x.to)}</span>` : ''}</div>
       ${!x.games && (x.won || x.tp) ? `<div class="grid2" style="margin:10px 0 6px"><div class="stat"><div class="k">Games won</div><div class="v num">${x.won}</div><div class="s">${x.wonRole ? `open ${x.wonRole.open || 0} · roles ${(x.wonRole.tank || 0) + (x.wonRole.damage || 0) + (x.wonRole.support || 0)}` : ''}</div></div><div class="stat"><div class="k">Win rate · time</div><div class="v num">${x.wr != null ? '≈' + x.wr : '–'}<small>%</small></div><div class="s">${fullHM(x.tp)} played</div></div></div>` : ''}
       ${x.games ? `<div class="grid2" style="margin:10px 0 6px"><div class="stat"><div class="k">Games</div><div class="v num">${x.games}</div><div class="s"><span class="wl"><span class="w">${x.won}W</span> · <span class="l">${x.lost}L</span></span></div></div><div class="stat"><div class="k">Win rate · time</div><div class="v num">${Math.round(x.won / x.games * 100)}<small>%</small></div><div class="s">${fullHM(x.tp)} played</div></div></div>` : x.won || x.tp ? '' : `<p class="small muted" style="margin:6px 0">No competitive games logged yet this season.</p>`}
       ${rows.length ? `<div class="list" style="margin:0">${rows.map(r => `<div class="item" style="min-height:0;padding:9px 12px"><span class="body"><span class="title">${r === 'open' ? '⭐ Open Queue' : ROLE[r]}</span><span class="meta">${x.first[r] ? `<span>start ${x.first[r]}</span>` : ''}<span>peak <b>${x.peak[r]}</b></span></span></span><span class="right">${x.last[r]}</span></div>`).join('')}</div>` : ''}</div>`; }).join('');
 }
+/* 🆕 what this season brings (on Profile for its first 3 weeks, always on Seasons) */
+function seasonCard(always) {
+  const x = OW.seasonNow(); if (!x) return ''; const days = Math.round((Date.parse(OW.ymd()) - Date.parse(x.start)) / 864e5);
+  if (!always && days > 21) return '';
+  const hb = x.hero ? heroBy(x.hero) : null;
+  return `<div class="card hl"><div class="k">${days <= 21 ? '🆕 New season · ' : ''}${esc(OW.seasonLabel(x.id))}</div>
+    <div class="small muted" style="margin:2px 0 6px">Started ${esc(K.fmtDay(x.start))}${days >= 0 ? ` (${days ? K.plural(days, 'day') + ' ago' : 'today'})` : ''}</div>
+    ${hb ? `<button type="button" class="hero" data-info="${esc(x.hero)}" style="padding:6px 0;border:0">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="">` : '<span class="ph"></span>'}<span class="body"><b>New hero: ${esc(hb.name)}</b><span class="m">${esc(roleLine(hb) || 'Damage · Specialist')} · tap for abilities and perks</span></span></button>` : ''}
+    <ul class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.5">${x.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+}
+const seasonKey = (era, n) => era === 'ow2' ? String(n) : era + '-' + n;
 const rankFix = t => { const m = String(t || '').trim().toLowerCase().match(/^(bronze|silver|gold|platinum|plat|emerald|diamond|master|masters|grandmaster|gm|champion)\s*(\d)?$/); if (!m) return String(t || '').trim();
   const d = { plat: 'platinum', masters: 'master', gm: 'grandmaster' }[m[1]] || m[1]; return OW.cap(d) + (m[2] ? ' ' + m[2] : ''); };
 function pastSeason(n) {
   const all = K.get('owpast', {}) || {}, p = n === 'new' ? {} : all[n] || {};
+  const m0 = String(n).match(/^(\d{4})-(\d+)$/), era0 = n === 'new' ? String(new Date().getFullYear()) : m0 ? m0[1] : 'ow2', num0 = n === 'new' ? '' : m0 ? m0[2] : n;
+  const eras = [['ow2', 'Overwatch 2 (2022–2025)']]; for (let y = 2026; y <= new Date().getFullYear(); y++) eras.push([String(y), String(y)]);
   const R = ['open', 'tank', 'damage', 'support'], L = { open: '⭐ Open Queue', tank: 'Tank', damage: 'Damage', support: 'Support' };
-  const f = K.form({ title: n === 'new' ? 'Add a past season' : 'Season ' + n, fields: [
+  const f = K.form({ title: n === 'new' ? 'Add a past season' : OW.seasonLabel(n), fields: [
     { type: 'html', k: 'shot', html: `<div class="row-btns" style="margin:-4px 0 10px"><button class="btn sm" type="button" data-pastshot>📸 Read from a screenshot</button></div><p class="small muted" style="margin:0 0 10px">Fill in what you know. Ranks like <b>Gold 3</b> or just <b>Diamond</b>.</p>` },
-    { k: 'season', label: 'Season number', type: 'number', value: n === 'new' ? '' : n, required: true, half: true },
+    { k: 'era', label: 'Which year', type: 'select', value: era0, options: eras, hint: 'Since 2026 every year starts again at Season 1.' },
+    { k: 'season', label: 'Season number', type: 'number', value: num0, required: true, half: true },
     { k: 'hours', label: 'Hours played', type: 'number', value: p.hours || '', half: true },
     { k: 'games', label: 'Games', type: 'number', value: p.games || '', half: true },
     { k: 'won', label: 'Wins', type: 'number', value: p.won || '', half: true },
@@ -239,15 +255,16 @@ function pastSeason(n) {
     ...R.flatMap(r => [{ k: r, label: L[r] + ': end rank', value: p[r] || '', half: true }, { k: r + 'Peak', label: 'peak', value: p[r + 'Peak'] || '', half: true }])],
     save(v) { const sn = Math.round(+v.season); if (!(sn > 0)) { K.toast('Fill in the season number'); return false; }
       const o = { games: +v.games || 0, won: +v.won || 0, lost: +v.lost || 0, hours: +v.hours || 0 }; for (const r of R) { if (v[r]) o[r] = rankFix(v[r]); if (v[r + 'Peak']) o[r + 'Peak'] = rankFix(v[r + 'Peak']); }
-      if (n !== 'new' && +n !== sn) delete all[n]; all[sn] = o; K.put('owpast', all); render(); K.toast(`Season ${sn} saved`); },
-    del: n === 'new' ? null : () => { if (!confirm(`Remove what you typed for season ${n}?`)) return false; delete all[n]; K.put('owpast', all); render(); } });
+      const key = seasonKey(v.era || 'ow2', sn); if (n !== 'new' && String(n) !== key) delete all[n]; all[key] = o; K.put('owpast', all); render(); K.toast(`${OW.seasonLabel(key, true)} saved`); },
+    del: n === 'new' ? null : () => { if (!confirm(`Remove what you typed for ${OW.seasonLabel(n, true)}?`)) return false; delete all[n]; K.put('owpast', all); render(); } });
   f.querySelector('[data-pastshot]').onclick = () => {
     if (!K.aiReady || !K.aiReady()) return K.toast('Reading screenshots needs the AI key (Settings → AI assistant).');
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
     i.onchange = async () => { const img = i.files[0]; if (!img) return; K.toast('Reading the screenshot…');
       try { if (!K.ai) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '../lib/ai.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
-        const raw = await K.ai('Screenshot of Overwatch 2 competitive stats for one season (from the game or a tracker site). Reply JSON only: {"season":number|null,"games":number|null,"won":number|null,"lost":number|null,"hours":number|null,"open":"Gold 3"|null,"openPeak":null,"tank":null,"tankPeak":null,"damage":null,"damagePeak":null,"support":null,"supportPeak":null}. Ranks as Division + tier like "Diamond 2". open = Open Queue. Use null when not shown.', { json: true, images: [img] });
+        const raw = await K.ai('Screenshot of Overwatch competitive stats for one season (from the game or a tracker site). Since 2026 seasons restart at 1 every year. Reply JSON only: {"year":number|null (the year if shown, e.g. 2026; null for Overwatch 2 seasons),"season":number|null,"games":number|null,"won":number|null,"lost":number|null,"hours":number|null,"open":"Gold 3"|null,"openPeak":null,"tank":null,"tankPeak":null,"damage":null,"damagePeak":null,"support":null,"supportPeak":null}. Ranks as Division + tier like "Diamond 2". open = Open Queue. Use null when not shown.', { json: true, images: [img] });
         const j = JSON.parse(String(raw).replace(/^```json|```$/g, '').trim()); let got = 0;
+        if (j.year >= 2026 && [...f.elements.era.options].some(o => o.value === String(j.year))) f.elements.era.value = String(j.year); delete j.year;
         for (const [k, v] of Object.entries(j)) if (v != null && f.elements[k] && !f.elements[k].value) { f.elements[k].value = v; got++; }
         K.toast(got ? `Filled in ${got} field${got > 1 ? 's' : ''}. Check them, then Save.` : 'Couldn’t find season stats in that screenshot.');
       } catch { K.toast('Couldn’t read that screenshot.'); } };
@@ -259,7 +276,7 @@ function pastSeason(n) {
 function pastImport() {
   K.form({ title: 'Import past seasons', saveLabel: 'Import', fields: [{ k: 't', label: 'Paste here', type: 'textarea', attrs: 'rows="8" spellcheck="false"', required: true,
     placeholder: 'S14 | games 260 | won 140 | lost 118 | hours 120 | open Gold 2 (peak Platinum 5) | support Diamond 3' },
-    { type: 'html', k: 'h', html: '<p class="small muted">One season per line. Seasons you already added are updated.</p>' }],
+    { type: 'html', k: 'h', html: '<p class="small muted">One season per line. <b>S14</b> = Overwatch 2 Season 14, <b>2026 S3</b> = Season 3 of 2026. Seasons you already added are updated.</p>' }],
     save(v) {
       const all = K.get('owpast', {}) || {}; let n = 0;
       const t0 = v.t.trim();
@@ -274,15 +291,15 @@ function pastImport() {
         K.put('owpasthero', H); K.put('owpast', all); render(); K.toast(`Imported ${n} seasons with hero stats ✓`); return;
       }
       for (const line of v.t.split('\n')) {
-        const m = line.match(/^\s*s(?:eason)?\s*(\d+)/i); if (!m) continue;
-        const o = Object.assign({}, all[m[1]] || {});
+        const m = line.match(/^\s*(?:(20\d\d)\s*[-·:]?\s*)?s(?:eason)?\s*(\d+)/i); if (!m) continue;
+        const key = seasonKey(m[1] && +m[1] >= 2026 ? m[1] : 'ow2', m[2]), o = Object.assign({}, all[key] || {});
         for (const part of line.split('|').slice(1)) {
           const p = part.trim(), num = p.match(/^(games|won|wins|lost|losses|hours)\s+([\d.]+)/i);
           if (num) { o[{ wins: 'won', losses: 'lost' }[num[1].toLowerCase()] || num[1].toLowerCase()] = +num[2]; continue; }
           const rk = p.match(/^(open|tank|damage|support)\s+([a-z]+(?:\s*\d)?)(?:\s*\(\s*peak\s+([a-z]+(?:\s*\d)?)\s*\))?/i);
           if (rk) { const r = rk[1].toLowerCase(); o[r] = rankFix(rk[2]); if (rk[3]) o[r + 'Peak'] = rankFix(rk[3]); }
         }
-        all[m[1]] = o; n++;
+        all[key] = o; n++;
       }
       if (!n) { K.toast('No seasons found. Lines start with S and the season number, e.g. S14 | …'); return false; }
       K.put('owpast', all); render(); K.toast(`Imported ${n} season${n > 1 ? 's' : ''} ✓`);
