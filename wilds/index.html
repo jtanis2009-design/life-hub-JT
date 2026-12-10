@@ -675,7 +675,7 @@ function vRecon() {
   let h = `<p class="muted small">Send up to 3 creatures that aren't in your squad on a mission to a world you've opened. They come back with coins, cells, berries, XP and sometimes a new catch, even while Uquna is closed.</p>
     <div class="sec">Out now (${sw.length}/${slots})</div>`;
   h += sw.length ? sw.map(x => `<div class="sweep"><div style="display:flex;justify-content:space-between;align-items:center"><b>🔭 ${esc(DATA.worlds[x.world])}</b><span class="small muted">back in ${dur(Math.max(0, x.end - Date.now()))}</span></div>
-    <div class="imgs">${x.keys.map(k => { const c = W.byKey(k); return c ? `<img src="${img(c)}" alt="" title="${esc(c.n)}">` : ''; }).join('')}</div>
+    <div class="imgs">${x.keys.map(k => { const c = W.byKey(k); return c ? `<img src="${img(c)}" alt="" title="${esc(c.n)}" class="${look(st.dex[k], k)}">` : ''; }).join('')}</div>
     <div class="bar"><i style="width:${Math.round(Math.min(1, (Date.now() - x.start) / (x.end - x.start)) * 100)}%"></i></div></div>`).join('') : '<p class="small muted">Nobody is out.</p>';
   if (sw.length >= slots) return h + `<p class="small muted">All ${slots} slot${slots > 1 ? 's are' : ' is'} busy. Higher Clearance gives more slots.</p>`;
   if (recon.world == null || recon.world > st.maxWorld) recon.world = st.maxWorld;
@@ -738,7 +738,7 @@ function vRinger() {
   }
   if (run && run.over) {
     const c = W.byKey(run.k), rw = run.reward || { coins: 0, cells: 0, marks: [] };
-    h += `<div class="best"><img src="${img(c)}" alt=""><div><div class="small muted">Climb over${run.daily ? ' (daily)' : ''}</div><b style="font-size:18px">${esc(c.n)} cleared ${run.floor - 1} floor${run.floor === 2 ? '' : 's'}</b>
+    h += `<div class="best"><img src="${img(c)}" alt="" class="${look(st.dex[c.k], c.k)}"><div><div class="small muted">Climb over${run.daily ? ' (daily)' : ''}</div><b style="font-size:18px">${esc(c.n)} cleared ${run.floor - 1} floor${run.floor === 2 ? '' : 's'}</b>
       <div class="small">+${rw.coins} coins · +${rw.cells} cells${rw.marks.length ? ' · milestone: ' + rw.marks.join(', ') : ''}</div></div></div>${run.last ? `<div class="blog">${run.last.lines.map(esc).join('<br>')}</div>` : ''}
       <button class="btn block" type="button" data-act="ringdone" style="margin-bottom:14px">New climb</button>`;
     return h;
