@@ -67,18 +67,21 @@
 <script>
 const { esc } = K;
 const WV = K.coll('owweapons');
-const TABS = [['profile', 'Profile'], ['log', 'Game log'], ['seasons', 'Seasons'], ['heroes', 'Heroes'], ['weapons', 'Weapon variants']];
+const TABS = [['profile', 'Profile'], ['log', 'Game log'], ['seasons', 'Seasons'], ['heroes', 'Heroes'], ['meta', 'Meta'], ['weapons', 'Weapon variants']];
 let tab = K.get('ow.tab', 'profile'), mode = K.get('ow.mode', 'competitive'), role = 'all', q = '', data = null, heroes = [], err = '', loading = false;
 try { data = JSON.parse(localStorage.getItem('hub.ow.cache') || 'null'); } catch {}
 const cfg = () => K.get('ow', {}) || {};
 const hrs = s => { const h = s / 3600; return h >= 10 ? Math.round(h) + 'h' : h >= 1 ? h.toFixed(1) + 'h' : Math.round(s / 60) + 'm'; };
 const heroBy = k => heroes.find(h => h.key === k) || { key: k, name: OW.cap(k.replace(/-/g, ' ')), role: '' };
 const ROLE = { tank: '🛡️ Tank', damage: '⚔️ Damage', support: '➕ Support' };
+const SUB = s => s ? OW.cap(s) : '';
+const roleLine = hb => [hb.role ? OW.cap(hb.role) : '', SUB(hb.subrole)].filter(Boolean).join(' · ');
 
 function render() {
   let html = K.header('Overwatch', 'ow', cfg().tag ? `<button class="iconbtn" type="button" data-act="setup" aria-label="Overwatch settings">${K.svg('gear')}</button>` : '');
   html += `<div class="tabs">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}${k === 'weapons' && heroes.length && counts().own ? `<span class="n">${counts().own}</span>` : ''}</button>`).join('')}</div>`;
   if (tab === 'weapons') html += weaponsHtml();
+  else if (tab === 'meta') html += metaHtml();
   else if (tab === 'seasons' && (!cfg().tag || !data || data.private)) html += seasonsHtml();
   else if (tab === 'heroes' && (!cfg().tag || !data || data.private) && Object.keys(K.get('owpasthero', {}) || {}).length) { hmode = 'seasons'; html += heroesHtml(); }
   else if (!cfg().tag) html += setupHtml();
@@ -176,9 +179,9 @@ function heroStats() {
 }
 function heroRow([k, x], i, arr) {
   const hb = heroBy(k), max = arr && arr[0] ? arr[0][1].time_played : x.time_played;
-  if (x.past) return `<div class="hero">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums">${fullHM(x.time_played)}</span></b><span class="m">${K.plural(x.games_won, 'game')} won · ≈${Math.round(x.winrate)}% wins · ${K.plural(x.seasons, 'season')}</span><span class="progress"><i style="width:${Math.max(3, x.time_played / max * 100)}%"></i></span></span></div>`;
+  if (x.past) return `<button type="button" class="hero" data-info="${esc(k)}">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums">${fullHM(x.time_played)}</span></b><span class="m">${K.plural(x.games_won, 'game')} won · ≈${Math.round(x.winrate)}% wins · ${K.plural(x.seasons, 'season')}</span><span class="progress" style="display:block"><i style="width:${Math.max(3, x.time_played / max * 100)}%"></i></span></span></button>`;
   const split = x.qp != null && x.comp != null ? `<span class="m" style="display:block">Quick Play ${fullHM(x.qp)} · Competitive this season ${fullHM(x.comp)}</span>` : '';
-  return `<div class="hero">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums">${fullHM(x.time_played)}</span></b><span class="m">${K.plural(x.games_played, 'game')} · ${Math.round(x.winrate)}% wins · KDA ${x.kda}</span>${split}<span class="progress"><i style="width:${Math.max(3, x.time_played / max * 100)}%"></i></span></span></div>`;
+  return `<button type="button" class="hero" data-info="${esc(k)}">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums">${fullHM(x.time_played)}</span></b>${hb.subrole ? `<span class="m" style="display:block">${esc(roleLine(hb))}</span>` : ''}<span class="m">${K.plural(x.games_played, 'game')} · ${Math.round(x.winrate)}% wins · KDA ${x.kda}</span>${split}<span class="progress" style="display:block"><i style="width:${Math.max(3, x.time_played / max * 100)}%"></i></span></span></button>`;
 }
 function heroesHtml() {
   const list = heroStats().filter(([k]) => role === 'all' || heroBy(k).role === role).filter(([, x]) => x.time_played > 0).sort((a, b) => b[1].time_played - a[1].time_played);
@@ -371,6 +374,61 @@ function heroSheet(key) {
     if (o) { const x = WV.byId(o.dataset.own); x.owned = !x.owned; if (x.owned && !x.got) x.got = K.ymd(); WV.upsert(x); draw(); render(); }
     if (d) { const x = WV.byId(d.dataset.delv); if (confirm(`Delete “${x.name}”?`)) { WV.remove(x.id); draw(); render(); } } });
 }
+/* ---------- 📊 meta: everyone's pick, win and ban rates (OverFast hero stats) ---------- */
+const DIVS = ['bronze', 'silver', 'gold', 'platinum', 'emerald', 'diamond', 'master', 'grandmaster'];
+const metaCfg = () => Object.assign({ mode: 'competitive', region: 'europe', div: '', sort: 'winrate' }, K.get('owmeta', {}) || {});
+let meta = { q: '', list: null, err: '', loading: false };
+/* your rank right now (best of your roles), for the default rank filter */
+function myDiv() {
+  const c = ((((data || {}).summary || {}).competitive || {}).pc) || {}, ds = ['open', 'tank', 'damage', 'support'].map(r => c[r] && c[r].division).filter(Boolean).map(d => d === 'ultimate' ? 'grandmaster' : d);
+  return ds.sort((a, b) => DIVS.indexOf(b) - DIVS.indexOf(a))[0] || '';
+}
+function metaOpts() { const c = metaCfg(); return { mode: c.mode, region: c.region, div: c.mode === 'quickplay' ? '' : (c.div === 'auto' || !c.div ? myDiv() : c.div === 'all' ? '' : c.div), role }; }
+async function loadMeta() {
+  const o = metaOpts(), q = JSON.stringify(o); if (meta.q === q && (meta.list || meta.loading || meta.err)) return;
+  meta = { q, list: null, err: '', loading: true }; render();
+  try { const l = await OW.meta(o); if (meta.q === q) meta.list = l; }
+  catch (e) { if (meta.q === q) meta.err = !navigator.onLine ? 'You’re offline.' : e.message || 'Couldn’t load the hero stats.'; }
+  if (meta.q === q) { meta.loading = false; render(); }
+}
+function myHeroMap() { const m = {}; try { for (const [k, x] of heroStats()) if (x.time_played > 0) m[k] = x; } catch (e) {} return m; }
+function metaHtml() {
+  const c = metaCfg(), o = metaOpts(); if (meta.q !== JSON.stringify(o)) setTimeout(loadMeta, 0);
+  const seg = (k, opts, v) => `<div class="seg" style="margin-bottom:8px">${opts.map(([x, l]) => `<button type="button" data-mset="${k}|${x}" aria-pressed="${v === x}">${l}</button>`).join('')}</div>`;
+  let h = `<p class="hint">How every hero does for everyone right now (Blizzard’s own hero stats, PC). Tap a hero for its abilities and perks. ⭐ = a hero you play.</p>`;
+  h += seg('mode', [['competitive', 'Competitive'], ['quickplay', 'Quick Play']], c.mode) + seg('region', [['europe', 'Europe'], ['americas', 'Americas'], ['asia', 'Asia']], c.region);
+  if (c.mode !== 'quickplay') h += `<div class="f" style="margin-bottom:8px"><select data-mdiv aria-label="Rank">${[['auto', `My rank${myDiv() ? ' (' + OW.cap(myDiv()) + ')' : ''}`], ['all', 'All ranks']].concat(DIVS.map(d => [d, OW.cap(d) + (d === 'grandmaster' ? ' and Champion' : '')])).map(([v, l]) => `<option value="${v}" ${(c.div || 'auto') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  h += roleTabs() + seg('sort', [['winrate', 'Win rate'], ['pickrate', 'Pick rate'], ['banrate', 'Ban rate']], c.sort);
+  if (meta.err) return h + `<div class="card" style="border-color:var(--bad)"><b style="color:var(--bad)">Couldn’t load hero stats</b><p class="small muted" style="margin:4px 0 0">${esc(meta.err)}</p></div>`;
+  if (!meta.list) return h + `<div class="empty"><b>Loading hero stats…</b></div>`;
+  const mine = myHeroMap(), list = meta.list.filter(x => role === 'all' || heroBy(x.hero).role === role).slice().sort((a, b) => (b[c.sort] || 0) - (a[c.sort] || 0));
+  if (!list.length) return h + `<div class="empty"><b>No stats for this choice</b>Try another rank or region.</div>`;
+  const top = Math.max(...list.map(x => x[c.sort] || 0), 1);
+  const best = list.filter(x => mine[x.hero]).sort((a, b) => b.winrate - a.winrate)[0];
+  if (best) h += `<div class="card hl"><div class="k">Your best pick here</div><b>${esc(heroBy(best.hero).name)}</b> <span class="small muted">· ${best.winrate}% wins for everyone${mine[best.hero].winrate ? `, ${Math.round(mine[best.hero].winrate)}% for you` : ''}</span></div>`;
+  return h + `<div class="list">${list.map((x, i) => { const hb = heroBy(x.hero), me = mine[x.hero], wr = x.winrate;
+    return `<button type="button" class="hero" data-info="${esc(x.hero)}"><span class="cnt" style="min-width:30px">${i + 1}</span>${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${me ? '⭐ ' : ''}${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums;color:${wr >= 51 ? 'var(--good)' : wr < 48 ? 'var(--bad)' : 'inherit'}">${wr}%</span></b>
+      <span class="m">${esc(roleLine(hb))}${roleLine(hb) ? ' · ' : ''}pick ${x.pickrate}%${x.banrate != null ? ` · ban ${x.banrate}%` : ''}${me && me.winrate ? ` · you ${Math.round(me.winrate)}%` : ''}</span>
+      <span class="progress" style="display:block"><i style="width:${Math.max(3, (x[c.sort] || 0) / top * 100)}%"></i></span></span></button>`; }).join('')}</div>`;
+}
+/* ---------- a hero's file: health, abilities, perks, your stats and the meta ---------- */
+async function infoSheet(key) {
+  const hb = heroBy(key), me = myHeroMap()[key], mt = meta.list && meta.list.find(x => x.hero === key);
+  const f = K.form({ title: hb.name, saveLabel: 'Close', save() {}, fields: [{ type: 'html', k: 'x', html: `<div id="hinfo"><p class="small muted">Loading…</p></div>` }], focus: false });
+  const box = f.querySelector('#hinfo'); let d = null;
+  try { d = await OW.hero(key); } catch (e) { box.innerHTML = `<p class="small muted">Couldn’t load ${esc(hb.name)}’s details${navigator.onLine ? '' : ' (offline)'}.</p>`; }
+  if (!d) return;
+  const stat = (k, v, sub) => `<div class="stat"><div class="k">${k}</div><div class="v num">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+  const row = (icon, name, text) => `<div class="hero" style="padding:8px 0">${icon ? `<img onerror="this.style.visibility='hidden'" src="${esc(icon)}" alt="" style="width:34px;height:34px;object-fit:contain;background:none">` : ''}<span class="body"><b>${esc(name)}</b><span class="m">${esc(text || '')}</span></span></div>`;
+  const perk = (t, l) => l && l.length ? `<div class="sec">${t} perks</div>${l.map(p => row(p.icon, p.name, p.description)).join('')}` : '';
+  box.innerHTML = `<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${d.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(d.portrait)}" alt="" style="width:64px;height:64px;border-radius:14px">` : ''}<div><div class="role">${esc([OW.cap(d.role || ''), SUB(d.subrole)].filter(Boolean).join(' · '))}</div><div class="small muted">${esc([d.location, d.age ? 'age ' + d.age : ''].filter(Boolean).join(' · '))}</div></div></div>
+    ${d.description ? `<p class="small" style="margin:0 0 10px">${esc(d.description)}</p>` : ''}
+    <div class="grid2">${d.hp ? stat('Health', d.hp.total, [d.hp.health ? d.hp.health + ' health' : '', d.hp.armor ? d.hp.armor + ' armor' : '', d.hp.shields ? d.hp.shields + ' shields' : ''].filter(Boolean).join(' · ')) : ''}${mt ? stat('Everyone', mt.winrate + '%', `wins · pick ${mt.pickrate}%`) : ''}${me ? stat('You', fullHM(me.time_played), `${Math.round(me.winrate)}% wins${me.kda ? ' · KDA ' + me.kda : ''}`) : ''}</div>
+    <div class="sec">Abilities</div>${(d.abilities || []).map(a => row(a.icon, a.name, a.text)).join('')}
+    ${d.perks ? perk('Minor', d.perks.minor) + perk('Major', d.perks.major) : ''}
+    <button class="btn block" type="button" data-hero="${esc(key)}" style="margin-top:12px">🎨 Weapon variants for ${esc(hb.name)}</button>`;
+  box.addEventListener('click', e => { if (e.target.closest('[data-hero]')) { const bg = f.closest('.sheet-bg'); if (bg) bg.remove(); } });
+}
 function setup() {
   K.form({ title: 'Your Overwatch account', saveLabel: 'Link',
     fields: [{ k: 'tag', label: 'BattleTag', value: cfg().tag || '', placeholder: 'Name#12345', required: true, attrs: 'autocomplete="off" spellcheck="false" autocapitalize="off"', hint: 'Exactly as in Battle.net, capitals included. Your career profile must be Public.' },
@@ -398,12 +456,15 @@ document.addEventListener('click', e => {
   else if (d.hmode) { hmode = d.hmode; K.put('ow.hmode', hmode); render(); }
   else if (d.role) { role = d.role; render(); }
   else if (d.hero) heroSheet(d.hero);
+  else if (d.info) infoSheet(d.info);
+  else if (d.mset) { const [k, v] = d.mset.split('|'), c = metaCfg(); c[k] = v; K.put('owmeta', c); render(); }
   else if (d.cell) { const [k, ...t] = d.cell.split('|'); tapCell(k, t.join('|')); }
   else if (d.wshow) { wshow = d.wshow; render(); }
   else if (d.act === 'types') editTypes();
   else if (d.act === 'setup') setup();
   else if (d.act === 'refresh') load(true);
 });
+document.addEventListener('change', e => { if (e.target.matches('[data-mdiv]')) { const c = metaCfg(); c.div = e.target.value; K.put('owmeta', c); render(); } });
 document.addEventListener('input', e => { if (e.target.id === 'search') { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const s = K.$('#search'); s.focus(); s.setSelectionRange(pos, pos); } });
 render();
 OW.heroes().then(h => { heroes = h; render(); });
