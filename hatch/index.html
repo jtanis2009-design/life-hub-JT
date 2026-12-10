@@ -32,6 +32,12 @@
   .store { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
   .store button { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; color: var(--text); }
   .store button small { font-size: 10.5px; color: var(--muted); } .store .egg { width: 42px; height: 54px; }
+  /* lots of eggs: smaller eggs and cards so more fit on the screen */
+  .incs.c1 { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; } .incs.c1 .inc { padding: 10px 6px; gap: 4px; } .incs.c1 .egg { width: 42px; height: 54px; } .incs.c1 .inc.empty { min-height: 112px; }
+  .incs.c2 { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; } .incs.c2 .inc { padding: 8px 4px; gap: 3px; border-radius: 13px; } .incs.c2 .egg { width: 32px; height: 41px; } .incs.c2 .inc.empty { min-height: 88px; }
+  .incs.c2 .inc .nm { font-size: 11.5px; } .incs.c2 .inc small, .incs.c2 .inc .tag { font-size: 10px; } .incs.c1 .inc .tag, .incs.c2 .inc .tag { position: static; order: -1; }
+  .store.c1 { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; } .store.c1 .egg { width: 34px; height: 44px; } .store.c1 button { padding: 8px 3px 6px; }
+  .store.c2 { grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 5px; } .store.c2 .egg { width: 26px; height: 34px; } .store.c2 button { padding: 6px 2px 5px; border-radius: 11px; } .store.c2 b { font-size: 10px !important; }
   .gift { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
   .gift .grow { flex: 1; min-width: 0; } .gift b { display: block; } .gift small { color: var(--muted); }
   .guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
@@ -109,7 +115,7 @@ function render() {
       ${gs || wait ? '' : `<div class="bar" style="margin-top:5px"><i style="width:${Math.min(100, streak / 7 * 100)}%"></i></div>`}</div><button class="btn" type="button" data-claim="streak" ${gs && eggs.length < WB.EGG_MAX ? '' : 'disabled'}>Take it</button></div>`; }
   h += `<div class="gift" style="border-color:#b48cff66"><span style="font-size:26px">${wk.icon}</span><div class="grow"><b>Egg week: ${esc(wk.type)}</b><small>${esc(wk.type)}-type creatures hatch 3× as often from new eggs. ${wk.daysLeft} day${wk.daysLeft > 1 ? 's' : ''} left.</small></div></div>`;
   /* incubators */
-  h += `<div class="sec">Incubators<small>${ready.length ? `${ready.length} ready: tap to hatch!` : 'only eggs in here count your steps'}</small></div><div class="incs">`;
+  h += `<div class="sec">Incubators<small>${ready.length ? `${ready.length} ready: tap to hatch!` : 'only eggs in here count your steps'}</small></div><div class="incs ${incs.length >= 7 ? 'c2' : incs.length >= 4 ? 'c1' : ''}">`;
   for (const inc of incs) {
     const e = eggs.find(x => x.inc === inc.id), tag = inc.uses ? `${inc.uses} left · 1.5×` : '∞';
     if (!e) { h += `<div class="inc empty"><span class="tag">${tag}</span>🪺<small>${esc(inc.n)}: empty${eggs.some(x => !x.inc && !x.ready) ? '. Tap an egg below to put it in.' : ''}</small></div>`; continue; }
@@ -121,7 +127,7 @@ function render() {
   /* storage */
   const waiting = eggs.filter(x => !x.inc);
   h += `<div class="sec">Egg storage<small>${waiting.length ? 'tap an egg to warm it up' : 'every egg is in an incubator'}</small></div>`;
-  h += waiting.length ? `<div class="store">${waiting.map(e => `<button type="button" data-egg="${e.id}">${eggHtml(e)}<b style="font-size:11.5px">${esc(WB.eggKind(e).n)}</b><small>${n(e.need)} steps</small></button>`).join('')}</div>` : '';
+  h += waiting.length ? `<div class="store ${waiting.length >= 7 ? 'c2' : waiting.length >= 4 ? 'c1' : ''}">${waiting.map(e => `<button type="button" data-egg="${e.id}">${eggHtml(e)}<b style="font-size:11.5px">${esc(WB.eggKind(e).n)}</b><small>${n(e.need)} steps</small></button>`).join('')}</div>` : '';
   if (!eggs.length) h += `<p class="note">No eggs yet. Take today's free egg above, or find them in Wilds: wild battles, ${WB.RIVAL}, the Directorate and Frostbreach.</p>`;
   /* what you've hatched */
   const hl = st.hatchLog || [];

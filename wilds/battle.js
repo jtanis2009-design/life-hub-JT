@@ -38,6 +38,12 @@
     fang: { n: 'Sharp Fang', i: '🦷', d: '12% chance to stun with a hit', price: 500 },
     strap: { n: 'Focus Strap', i: '🎗️', d: 'Survives one knockout hit with 1 HP (once a battle)', price: 550 },
     tag: { n: 'Lucky Tag', i: '🏷️', d: '+30% coins from battles it fights in', price: 300 },
+    badge: { n: 'Study Badge', i: '📘', d: '+40% XP from battles it fights in', price: 300 },
+    leech: { n: 'Leech Fang', i: '🩸', d: 'Heals 12% of the damage it deals', price: 500 },
+    spikes: { n: 'Spike Coat', i: '🌵', d: 'Attackers take 12% of their hit back', price: 500 },
+    lens: { n: 'Crit Lens', i: '🔍', d: '15% chance for a critical hit (×1.5 damage)', price: 550 },
+    cape: { n: 'Guard Cape', i: '🧣', d: 'Starts every battle Guarded (−30% damage for 3 turns)', price: 450 },
+    ember: { n: 'Rage Ember', i: '🔥', d: 'Gets +20% ATK when it drops below half HP', price: 500 },
   };
   const bag = st => (st.items = st.items || {});
   function giveItem(st, k, id) {
@@ -101,7 +107,7 @@
     const heroB = isHero ? 1.3 : 1, item = side === 'me' && m ? m.item || '' : (extra && extra.item) || '';
     const hpMax = Math.round((c.s[0] * (0.5 + 0.03 * lvl) + 10) * mult('hp') * (isHero ? 1.15 : 1) * (extra && extra.boss ? 1.3 : 1));
     return { k, c, n: c.n, t: c.t, lvl, side, hp: hpMax, hpMax, atk: c.s[1] * mult('atk') * boost * heroB, def: c.s[2] * mult('def') * boost, spd: c.s[3] * mult('spd') * (item === 'band' ? 1.25 : 1),
-      moves: formMoves(c, evo).map(mv => Object.assign({}, mv, { left: mv.pp })), fx: { mark: 0, dot: 0, stun: 0, weak: 0, guard: 0, rage: 0, rageV: 0 }, item, strap: item === 'strap', ko: false,
+      moves: formMoves(c, evo).map(mv => Object.assign({}, mv, { left: mv.pp })), fx: { mark: 0, dot: 0, stun: 0, weak: 0, guard: item === 'cape' ? 3 : 0, rage: 0, rageV: 0 }, item, strap: item === 'strap', ko: false,
       look: extra && extra.look || null, frost: !!(extra && extra.frost), breach: !!(m ? m.breach && m.showBr !== false : extra && extra.breach), tm: m ? tempOf(st, k) : (extra && extra.tm) || 'even' };
   }
 
@@ -120,12 +126,13 @@
   const A = b => b.me[b.a], E = b => b.them[b.e];
   const say = (b, m) => { b.log.push(m); if (b.log.length > 600) b.log.splice(0, 100), b.mark = Math.max(0, (b.mark || 0) - 100); };
   function damage(att, def, mv, b) {
-    const tm = W.typeMult(att.t, def.t), atkS = att.atk * (att.fx.weak ? 0.75 : 1) * (att.fx.rage ? 1 + att.fx.rageV : 1) * (att.item === 'charm' ? 1.15 : 1);
+    const tm = W.typeMult(att.t, def.t), atkS = att.atk * (att.fx.weak ? 0.75 : 1) * (att.fx.rage ? 1 + att.fx.rageV : 1) * (att.item === 'charm' ? 1.15 : 1) * (att.item === 'ember' && att.hp < att.hpMax / 2 ? 1.2 : 1);
     const defS = (mv.fx.pierce ? 4 : def.def) + 6;
     let d = atkS / defS * mv.pow * (10 + 1.2 * att.lvl) * tm * (0.88 + Math.random() * 0.24);
     if (def.fx.mark) d *= 1.15; if (def.fx.guard) d *= 0.7; if (def.item === 'shell') d *= 0.85;
     if (mv.fx.exec && def.hp / def.hpMax <= 0.35) d *= 2;
-    return { d: Math.max(1, Math.round(d)), tm };
+    const crit = att.item === 'lens' && Math.random() < 0.15; if (crit) d *= 1.5;
+    return { d: Math.max(1, Math.round(d)), tm, crit };
   }
   function hurt(b, f, d) {
     if (f.strap && d >= f.hp && f.hp > 1) { f.hp = 1; f.strap = false; say(b, `${f.n} held on with its Focus Strap!`); return; }
@@ -138,9 +145,11 @@
     say(b, `${att.side === 'them' ? (b.kind === 'wild' ? 'Wild ' : 'Foe ') : ''}${att.n} used ${mv.n}!`);
     if (!mv.status && Math.random() * 100 >= mv.acc) { say(b, 'It missed.'); return; }
     if (!mv.status) {
-      let total = 0, tmShown = 1;
-      for (let i = 0; i < mv.hits && !def.ko; i++) { const r = damage(att, def, mv, b); hurt(b, def, r.d); total += r.d; tmShown = r.tm; }
-      say(b, `${mv.hits > 1 ? mv.hits + ' hits, ' : ''}${total} damage.${tmShown > 1 ? ' Super effective!' : tmShown < 1 ? ' Not very effective.' : ''}`);
+      let total = 0, tmShown = 1, crit = false;
+      for (let i = 0; i < mv.hits && !def.ko; i++) { const r = damage(att, def, mv, b); hurt(b, def, r.d); total += r.d; tmShown = r.tm; crit = crit || r.crit; }
+      say(b, `${mv.hits > 1 ? mv.hits + ' hits, ' : ''}${total} damage.${crit ? ' Critical hit!' : ''}${tmShown > 1 ? ' Super effective!' : tmShown < 1 ? ' Not very effective.' : ''}`);
+      if (att.item === 'leech' && !att.ko && total > 0 && att.hp < att.hpMax) { const h = Math.max(1, Math.round(total * 0.12)); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} leeched ${h} HP.`); }
+      if (def.item === 'spikes' && total > 0 && !att.ko) { const back = Math.max(1, Math.round(total * 0.12)); hurt(b, att, back); say(b, `${att.n} is hurt by the Spike Coat (${back}).`); if (att.ko) say(b, `${att.n} is knocked out!`); }
       b.lastHit = { side: def.side, d: total, tm: tmShown }; (b.hits = b.hits || []).push({ att, def, d: total, tm: tmShown });
       if (mv.fx.heal && !att.ko) { const h = Math.round(att.hpMax * mv.fx.heal); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} healed ${h} HP.`); }
       if (mv.fx.drain) { const h = Math.round(total * mv.fx.drain); att.hp = Math.min(att.hpMax, att.hp + h); say(b, `${att.n} drained ${h} HP.`); }
@@ -190,7 +199,8 @@
     }
   }
   function reward(st, b, f) {
-    const xp = Math.round((6 + f.lvl * 3) * (b.kind === 'wild' ? 1 : 1.25)); b.xp += xp; W.gainXp(st, xp, now());
+    const badge = b.me.some((x, i) => b.used.has(i) && x.item === 'badge');
+    const xp = Math.round((6 + f.lvl * 3) * (b.kind === 'wild' ? 1 : 1.25) * (badge ? 1.4 : 1)); b.xp += xp; W.gainXp(st, xp, now());
     const tag = b.me.some((x, i) => b.used.has(i) && x.item === 'tag');
     const c = Math.round((2 + f.lvl * 0.6) * (b.kind === 'wild' ? 1 : 1.6) * (tag ? 1.3 : 1)); st.coins += c; b.coins += c;
   }
@@ -239,7 +249,7 @@
     b.turn++;
     const foeMv = aiMove(b, foe, A(b));
     const meFirst = mine && (A(b).spd >= foe.spd || (A(b).spd === foe.spd && Math.random() < 0.5));
-    if (mine && meFirst) { use(b, A(b), foe, mine); if (foe.ko) { afterKo(st, b); if (!b.over) endOfTurn(b); return b; } use(b, foe, A(b), foeMv); }
+    if (mine && meFirst) { use(b, A(b), foe, mine); if (foe.ko) { afterKo(st, b); if (!b.over) endOfTurn(b); return b; } if (!A(b).ko) use(b, foe, A(b), foeMv); }
     else { use(b, foe, A(b), foeMv); if (!A(b).ko && mine) use(b, A(b), foe, mine); }
     endOfTurn(b);
     if (foe.ko || A(b).ko) afterKo(st, b);

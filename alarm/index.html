@@ -69,8 +69,9 @@ function render() {
     ${K.native ? '' : `<div class="row-btns" style="margin-top:12px"><button class="btn primary" type="button" data-act="night">🌙 Start night mode</button>${nx ? `<button class="btn" type="button" data-sys="${nx.a.id}">⏰ Set in Clock app</button>` : ''}</div>`}</div>`;
   if (!list.length) html += `<div class="empty" data-i="⏰"><b>No alarms yet</b>Tap + for a normal alarm, or add a smart school alarm that follows your timetable.<br><br><button class="btn primary" type="button" data-act="school">🎓 Add school alarm</button></div>`;
   else html += `<div class="list">${list.map(a => {
-    const d = a.smart ? nextDayWith(a) : null, t = a.smart ? K.alarmTime(a, d) : a.time, mp = a.smart && K.morningPlan(d);
-    const how = a.smart ? (mp ? `🚌 ${K.fmtDay(d)}: ${mp.line || 'bus'} ${mp.bus ? mp.bus.stopTime : mp.leave}${mp.earlier ? ` (${mp.earlier} before the last one, ${mp.lastBus})` : ''} · at school ${mp.arrive}` : '🎓 follows your first lesson') : daysText(a.days);
+    const d = a.smart ? nextDayWith(a) : null, t = a.smart ? K.alarmTime(a, d) : (a.dayTimes ? K.alarmTime(a, nextDayWith(a)) || a.time : a.time), mp = a.smart && K.morningPlan(d);
+    const one = d0 => a.dayTimes && a.dayTimes[d0] ? ` · ✎ changed for ${K.fmtDay(d0)}` : '';
+    const how = (a.smart && a.shift ? `${a.shift > 0 ? '+' : '−'}${Math.abs(a.shift)} min · ` : '') + (a.smart ? (mp ? `🚌 ${K.fmtDay(d)}: ${mp.line || 'bus'} ${mp.bus ? mp.bus.stopTime : mp.leave}${mp.earlier ? ` (${mp.earlier} before the last one, ${mp.lastBus})` : ''} · at school ${mp.arrive}` : '🎓 follows your first lesson') : daysText(a.days)) + one(a.smart ? d : nextDayWith(a));
     return `<div class="alarm ${a.on ? '' : 'off'}"><button class="body" type="button" data-edit="${a.id}"><div class="tm">${t || '--:--'}</div><span>${esc(a.label || 'Alarm')} · ${esc(how)}</span></button>
       ${(a.backups ?? 3) ? `<span class="small muted" style="flex:none;text-align:right;line-height:1.3">+${a.backups ?? 3}<br>back-up</span>` : ''}<button class="sw" type="button" role="switch" aria-checked="${!!a.on}" data-tog="${a.id}" aria-label="${a.on ? 'Turn off' : 'Turn on'} ${esc(a.label || 'alarm')}"></button></div>`;
   }).join('')}</div>`;
@@ -92,6 +93,7 @@ function render() {
   K.$('#app').innerHTML = html;
 }
 function nextDayWith(a) { const now = K.hm(new Date()); for (let i = 0; i < 8; i++) { const d = K.addDays(K.ymd(), i), t = K.alarmTime(a, d); if (t && (i > 0 || t > now)) return d; } return K.ymd(); }   /* the next time it rings, not one that already passed today */
+const dayChanges = a => Object.entries(a.dayTimes || {}).filter(([d]) => d >= K.ymd()).sort();
 function daysText(d) { d = d || []; if (!d.length) return 'once'; if (d.length === 7) return 'every day'; if ([1, 2, 3, 4, 5].every(x => d.includes(x)) && d.length === 5) return 'weekdays'; if (d.length === 2 && d.includes(0) && d.includes(6)) return 'weekends'; return [1, 2, 3, 4, 5, 6, 0].filter(x => d.includes(x)).map(x => K.DAYS_SHORT[x]).join(', '); }
 function until(t) { const m = Math.round((t - Date.now()) / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${K.pad(m % 60)}m`; }
 
@@ -106,7 +108,10 @@ function edit(a, preset) {
         { k: 'early', label: 'Minutes early at school', type: 'number', value: K.morningCfg().early, half: true, hint: 'Bus arrives before lesson' },
         { k: 'earlier', label: 'Take a bus earlier than the last one that makes it', type: 'seg', value: K.morningCfg().earlier || 'auto', options: [['auto', 'Best fit (2–4)'], ['2', '2 earlier'], ['3', '3 earlier'], ['4', '4 earlier']] },
         { k: 'spare', label: 'Best fit aims for at least … min spare', type: 'number', value: K.morningCfg().spare || 20, hint: 'Picks the closest of the 2–4 earlier buses that gives this much margin' },
-        { k: 'bus', label: '🚌 Use real bus times', type: 'checkbox', value: K.morningCfg().bus !== false }] : []),
+        { k: 'bus', label: '🚌 Use real bus times', type: 'checkbox', value: K.morningCfg().bus !== false },
+        { k: 'shift', label: 'Always move it by … minutes', type: 'number', value: +a.shift || 0, hint: '60 = always an hour later, −15 = 15 minutes earlier' }] : []),
+      ...(dayChanges(a).length ? [{ type: 'html', k: '_dc', html: `<p class="small muted" style="margin:0 0 4px">One-day changes: ${dayChanges(a).map(([d, t]) => `<b>${esc(K.fmtDay(d))}</b> ${t === 'off' ? 'off' : esc(t)}`).join(', ')}</p>` },
+        { k: 'cleardays', label: 'Remove these one-day changes', type: 'checkbox', value: false }] : []),
       { k: 'time', label: a.smart ? 'Time on days without school (optional)' : 'Time', type: 'time', value: a.time, required: !a.smart },
       ...(a.smart ? [] : [{ type: 'html', k: '_d', html: `<div class="f"><label>Repeat on</label><div class="days" data-days>${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" data-d="${d}" aria-pressed="${(a.days || []).includes(d)}">${K.DAYS_SHORT[d].slice(0, 2)}</button>`).join('')}</div><div class="small muted" style="margin-top:4px">No days = rings once.</div></div>` }]),
       { k: 'label', label: 'Label', value: a.label, placeholder: a.smart ? 'School' : 'e.g. Gym, Work' },
@@ -123,6 +128,8 @@ function edit(a, preset) {
     save(v) {
       const days = a.smart ? [] : [...f.querySelectorAll('[data-days] [aria-pressed="true"]')].map(b => +b.dataset.d);
       Object.assign(a, { time: v.time, label: v.label, snooze: v.snooze || 9, on: v.on, days, sound: v.sound || 'beep', fade: +v.fade, vol: +v.vol || 100, beepsAfter: +v.beepsAfter, backups: +v.backups, gap: +v.gap || 10 });
+      if (a.smart) a.shift = Math.max(-180, Math.min(180, Math.round(+v.shift || 0)));
+      if (v.cleardays) delete a.dayTimes;
       if (a.smart) { const mc = K.morningCfg(), nv = { ready: Math.max(60, v.ready || 60), early: v.early || 0, bus: v.bus, earlier: v.earlier || 'auto', spare: v.spare || 20 };
         if ((v.ready || 60) < 60) K.toast('Set to 60 minutes: the alarm goes at least an hour before your bus.');
         const changed = ['ready', 'early', 'bus', 'earlier', 'spare'].some(x => mc[x] !== nv[x]);

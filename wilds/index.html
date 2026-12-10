@@ -782,6 +782,16 @@ function vShop() {
   const item = (icon, name, desc, price, act, dis) => `<div class="shopi"><span style="font-size:24px">${icon}</span><div class="grow"><b>${name}</b><div class="small muted">${desc}</div></div><button class="btn" type="button" data-buy="${act}" ${dis || st.coins < price ? 'disabled' : ''}>🪙 ${price.toLocaleString()}</button></div>`;
   let h = item('🧪', 'Containment cell', `You have ${st.cells}. One cell = one catch try.`, W.CELL_PRICE, 'cell');
   h += item('🫐', 'Berry', `You have ${st.berries}. Heals in fights, saves a rest after a loss.${resting() ? ' Wakes Uquna up now.' : ''}`, W.BERRY_PRICE, 'berry');
+  h += `<div class="sec" style="margin-top:14px">Bundles <small class="muted">cheaper in bulk</small></div>`;
+  h += item('📦', 'Cell crate (10 cells)', `10 containment cells for the price of 9.`, W.CELL_PRICE * 9, 'cell10');
+  h += item('🧺', 'Berry basket (5 berries)', `5 berries for the price of 4.`, W.BERRY_PRICE * 4, 'berry5');
+  { const eggs = (st.eggs || []).length, full = eggs >= WB.EGG_MAX, lure = (st.lureUntil || 0) > Date.now();
+    h += `<div class="sec" style="margin-top:14px">Eggs and boosts <small class="muted">${eggs}/${WB.EGG_MAX} eggs in the Hatchery</small></div>`;
+    h += item('🥚', 'Mystery egg', full ? 'Your Hatchery is full: hatch an egg first.' : 'A random egg for the Hatchery. Could be anything.', 700, 'egg', full);
+    h += item('🌅', 'Sun egg', full ? 'Your Hatchery is full: hatch an egg first.' : 'The rarest egg: a Legendary from the worlds you reached. Needs 10,000 steps.', 4000, 'egg3', full);
+    h += item('🔥', 'Super incubator', `3 eggs, 1.5× faster. You have ${WB.incs(st).length} incubators.`, WB.INC_PRICE, 'inc');
+    h += item('✨', 'Shiny lure (6 hours)', lure ? `On for another ${Math.ceil((st.lureUntil - Date.now()) / 60000)} min. Buying adds 6 hours.` : '3× shiny chance for 6 hours.', 900, 'lure');
+    h += item('🎓', 'Training manual', 'Uquna learns fast: +250 XP right now.', 400, 'xp'); }
   const ic = { lure: '🌸', cell: '🔒', scan: '📡' };
   for (const k in W.UPS) { const u = W.UPS[k], lv = (st.up && st.up[k]) || 0; h += item(ic[k], `${u.n} (lv ${lv}/${u.max})`, u.d, W.upCost(st, k), 'up:' + k, lv >= u.max); }
   h += `<div class="sec" style="margin-top:14px">Held items <small class="muted">give one to a creature from its card; it works in battles</small></div>`;
@@ -864,6 +874,12 @@ document.addEventListener('click', e => {
   else if (d.buy) { fresh();
     if (d.buy === 'cell' && st.coins >= W.CELL_PRICE) { st.coins -= W.CELL_PRICE; st.cells++; }
     else if (d.buy === 'berry' && st.coins >= W.BERRY_PRICE) { st.coins -= W.BERRY_PRICE; if (resting()) { st.rest = 0; K.toast('Uquna is back on its feet.'); buildSquad(); } else st.berries++; }
+    else if (d.buy === 'cell10' && st.coins >= W.CELL_PRICE * 9) { st.coins -= W.CELL_PRICE * 9; st.cells += 10; K.toast('+10 cells'); }
+    else if (d.buy === 'berry5' && st.coins >= W.BERRY_PRICE * 4) { st.coins -= W.BERRY_PRICE * 4; st.berries += 5; K.toast('+5 berries'); }
+    else if ((d.buy === 'egg' || d.buy === 'egg3') && st.coins >= (d.buy === 'egg' ? 700 : 4000)) { const e = WB.addEgg(st, WB.eggFor(st, st.maxWorld, d.buy === 'egg3' ? 3 : null)); if (e) { st.coins -= d.buy === 'egg' ? 700 : 4000; K.toast(`🥚 A ${WB.eggKind(e).n} is in your Hatchery.`); } else K.toast('Your Hatchery is full.'); }
+    else if (d.buy === 'inc') { if (WB.buyInc(st)) K.toast('🔥 New Super incubator in the Hatchery.'); }
+    else if (d.buy === 'lure' && st.coins >= 900) { st.coins -= 900; st.lureUntil = Math.max(st.lureUntil || 0, Date.now()) + 6 * 3600000; K.toast('✨ Shiny lure on: 3× shiny chance for 6 hours.'); }
+    else if (d.buy === 'xp' && st.coins >= 400) { st.coins -= 400; W.gainXp(st, 250, Date.now()); K.toast('🎓 +250 XP for Uquna'); }
     else if (d.buy.startsWith('item:')) { const id = d.buy.slice(5), it = WB.ITEMS[id]; if (it && st.coins >= it.price) { st.coins -= it.price; WB.addItem(st, id); K.toast(it.n + ' is in your bag. Give it to a creature from its card.'); } }
     else if (d.buy.startsWith('up:')) { const k = d.buy.slice(3), c = W.upCost(st, k); if (st.coins >= c) { st.coins -= c; st.up = st.up || {}; st.up[k] = (st.up[k] || 0) + 1; } }
     save(); render(); }

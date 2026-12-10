@@ -150,9 +150,65 @@ const TOOLS = [
   { name: 'open_app', description: 'Open one of the apps inside Uquna for them. Apps: ' + Object.keys(APPS_URL).join(', ') + '.', parameters: obj({ app: S('app name') }, ['app']) },
   { name: 'find_deals', description: 'Search shops and second-hand sites for the best price of a product (Deals app). Takes ~20-40 seconds.', parameters: obj({ query: S('the product'), condition: S('all, new, used or refurb (default all)'), max_price: N('budget in euros, optional') }, ['query']) },
   { name: 'watch_status', description: 'Data from their Garmin watch: sleep (with deep/REM), resting heart rate, HRV, readiness score, steps per day, and recent watch workouts (runs, walks, treadmill) with distance and heart rate.', parameters: obj({ days: N('how many days back, default 3') }) },
+  { name: 'list_alarms', description: 'All alarms (school alarm included) with when they ring today and the next days, one-day changes and lasting shifts.', parameters: obj({}) },
+  { name: 'change_alarm', description: 'Change an existing alarm, e.g. "my school alarm an hour later tomorrow", "skip my alarm on friday", "set my gym alarm to 6:30", "school alarm always 15 min earlier". Use this (not set_alarm) for alarms that already exist. With a date it changes only that day; without a date it is a lasting change.', parameters: obj({ alarm: S('which alarm: its label, "school" for the school alarm, or its id'), date: S('YYYY-MM-DD: change only this day. Leave empty for a lasting change.'), time: S('new time HH:MM, optional'), shift_minutes: N('move it this many minutes: 60 = an hour later, -30 = half an hour earlier. Optional.'), off: Bo('true = don’t ring (that day, or turn it off when no date)'), reset: Bo('true = undo earlier changes for that day (or all lasting changes)') }, ['alarm']) },
+  { name: 'change_school_day', description: 'Change school on one day: school starts later ("first two hours are cancelled", "school starts at 10:30 tomorrow"), ends early, or no school at all. The school alarm and the bus plan move with it by themselves. Use when they say school/lessons change; if they only talk about the alarm, use change_alarm.', parameters: obj({ date: S('YYYY-MM-DD'), starts_at: S('HH:MM the first lesson now starts, optional'), ends_at: S('HH:MM school now ends, optional'), no_school: Bo('true = no school that day'), reset: Bo('true = back to the normal timetable') }, ['date']) },
+  { name: 'read_app', description: 'Read ALL saved data of any app in Uquna (also the ones the other tools don’t cover). Apps: ' + Object.keys(APP_KEYS()).join(', ') + '. Use it whenever they ask about something you can’t see otherwise.', parameters: obj({ app: S('app name'), query: S('optional words to only keep matching items') }, ['app']) },
+  { name: 'edit_item', description: 'Change or delete one saved item in any app (a to-do, event, note, grade, shift, payment, habit, countdown, anime, clothing item, …) when no other tool fits. First find it with read_app or search.', parameters: obj({ app: S('app name'), find: S('words from the item (title/name) or its id'), changes_json: S('JSON object with the fields to change, e.g. {"date":"2026-12-12","start":"10:00"}. Empty when deleting.'), delete: Bo('true = delete the item') }, ['app', 'find']) },
   { name: 'run_routine', description: 'Run one of the user’s routines by name (e.g. "goodnight", "gym mode"). Returns its steps; then do those steps with the other tools.', parameters: obj({ name: S('routine name') }, ['name']) },
 ];
-const READS = new Set(['get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget', 'next_bus', 'water_status', 'log_water', 'sleep_status', 'workout_today', 'find_deals', 'run_routine', 'watch_status', 'open_app']);
+const READS = new Set(['list_alarms', 'read_app', 'get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget', 'next_bus', 'water_status', 'log_water', 'sleep_status', 'workout_today', 'find_deals', 'run_routine', 'watch_status', 'open_app']);
+
+/* ---------- every app's data (read_app / edit_item) ---------- */
+function APP_KEYS() { return {
+  today: /^hub\.(planned|brief|notifcfg|layout)$/, school: /^hub\.(school|schoolfeed|schoolday|homework|grades|attend|gradegoals|studycfg|studylog|studydone|pomo)$/,
+  alarms: /^hub\.(alarms|morning|mornings|alarmtones)$/, travel: /^(traveler\.(trips|selected)|hub\.(rides?|ridecfg|buslog|origincfg|mornings))$/,
+  workout: /^wl_(days|rt|ses|water|wt|skips|meals|prof|rest|tbud|rdy)$/, todo: /^hub\.(tasks|lists)$/, calendar: /^hub\.(events|cal\.lessons)$/,
+  money: /^hub\.(money|budgets|savings|subscriptions|money\.rules|receipts)$/, habits: /^hub\.habits$/, sleep: /^hub\.(sleep|sleepcfg)$/,
+  shopping: /^hub\.(shopping|wishlist|shop\.recent)$/, notes: /^hub\.notes$/, countdowns: /^hub\.countdowns$/, music: /^hub\.music$/,
+  work: /^hub\.(shifts|workcfg|payslips)$/, chess: /^hub\.chess$/, focus: /^hub\.focus$/, news: /^hub\.(news|newscfg)$/, review: /^hub\.review$/,
+  overwatch: /^hub\.(ow|owgains|owpast|owsnaps|owtypes)$/, anime: /^hub\.anime$/, deals: /^hub\.(deals\.saved|deals\.watch|deals\.cfg)$/,
+  watch: /^hub\.(watch|steps|stepcfg)$/, clothes: /^hub\.(clothes|outfits)$/, monster: /^hub\.(monster|monstercans)$/, wilds: /^hub\.wilds$/, hatchery: /^hub\.wilds$/,
+  shaving: /^hub\.(shave|shavecfg)$/, trophies: /^hub\.trophies$/, coach: /^hub\.coach\.chat$/, challenge: /^(hub\.chal\.(friends|metric|name)|wl_chal)$/,
+  uquna: /^hub\.uq\.(memory|routines|devices|pcs)$/, water: /^wl_water$/, buses: /^hub\.(buslog|rides?|mornings)$/,
+}; }
+const SECRET = /(aikey|groqkey|tavilykey|wl_auth|wl_aiauth|pckeys|bank\.code|verifier|token|music\.sp|hub\.sync\.|hub\.ai\.|uq\.log)/i;
+function appKeys(app) {
+  const a = String(app || '').toLowerCase().replace(/[^a-z]/g, ''), map = APP_KEYS(), name = map[a] ? a : Object.keys(map).find(k => a.includes(k) || k.includes(a));
+  const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i));
+  const re = name ? map[name] : null, keys = all.filter(k => !SECRET.test(k) && (re ? re.test(k) : a.length > 2 && k.toLowerCase().includes(a)));
+  return { name: name || a, keys };
+}
+function wildsSummary() {
+  const st = K.raw('hub.wilds', null); if (!st) return null;
+  const C = window.Wilds && Wilds.byKey ? k => (Wilds.byKey(k) || {}).n || k : k => k;
+  return { coins: st.coins, cells: st.cells, berries: st.berries, uquna_level: st.lvl, world: st.world, max_world: st.maxWorld, creatures_owned: Object.keys(st.dex || {}).length,
+    squad: (st.team || []).map(C), eggs: (st.eggs || []).map(e => ({ ready: !!e.ready, steps: `${e.have}/${e.need}`, in_incubator: !!e.inc })), incubators: (st.incs || []).length, items_in_bag: st.items || {},
+    totals: st.total, last_log: (st.log || []).slice(0, 8).map(l => l.m || l.t || l), creatures: Object.entries(st.dex || {}).slice(0, 120).map(([k, m]) => `${C(k)} Lv${m.lvl}${m.item ? ' (' + m.item + ')' : ''}`) };
+}
+const trimVal = (v, q) => {
+  if (Array.isArray(v)) { let l = v; if (q) l = l.filter(x => JSON.stringify(x).toLowerCase().includes(q)); return l.slice(-80); }
+  return v;
+};
+const alarmName = a => (a.label || (a.smart ? 'School' : 'Alarm')) + (a.smart ? ' (school alarm)' : '');
+function findAlarm(q) {
+  const l = K.alarms.all(), s = String(q || '').toLowerCase().trim();
+  if (!l.length) return null;
+  if (/school|school ?alarm|wekker|smart/.test(s)) { const sm = l.find(a => a.smart); if (sm) return sm; }
+  return l.find(a => a.id === q) || near(l, s, 'label') || (l.length === 1 ? l[0] : null) || l.find(a => s && a.time === s);
+}
+const addMin = (t, m) => { const [h, mi] = String(t).split(':').map(Number), x = (((h * 60 + mi + m) % 1440) + 1440) % 1440; return K.pad(Math.floor(x / 60)) + ':' + K.pad(x % 60); };
+/* the item lists inside an app's data (for edit_item) */
+function itemLists(app) {
+  const out = []; for (const k of appKeys(app).keys) { const v = K.raw(k, null); if (Array.isArray(v) && v.some(x => x && typeof x === 'object' && x.id != null)) out.push({ k, list: v }); }
+  return out;
+}
+function findItem(app, q) {
+  q = String(q || '').toLowerCase().trim(); if (!q) return null;
+  const label = x => String(x.title || x.name || x.subject || x.label || x.note || x.body || '').toLowerCase();
+  for (const { k, list } of itemLists(app)) { const hit = list.find(x => String(x.id).toLowerCase() === q) || list.find(x => label(x) === q) || list.find(x => label(x).includes(q)) || list.find(x => JSON.stringify(x).toLowerCase().includes(q)); if (hit) return { k, list, item: hit }; }
+  return null;
+}
 
 /* ---------- read tools ---------- */
 function dayInfo(d) {
@@ -164,7 +220,22 @@ function dayInfo(d) {
   return out;
 }
 const READ = {
-  async next_bus({ date }) {
+  list_alarms() {
+    const d0 = K.ymd();
+    return { alarms: K.alarms.all().map(a => ({ id: a.id, name: alarmName(a), on: !!a.on, school_alarm: !!a.smart, follows: a.smart ? 'first lesson + bus' : (a.days || []).length ? 'days ' + a.days.map(d => K.DAYS_SHORT[d]).join(',') : 'once',
+      lasting_shift_minutes: a.shift || 0, one_day_changes: a.dayTimes || {}, next_days: Array.from({ length: 7 }, (_, i) => { const s = K.addDays(d0, i), t = a.on ? K.alarmTime(a, s) : null; return t ? `${s} ${K.DAYS_SHORT[K.fromYmd(s).getDay()]} ${t}` : null; }).filter(Boolean) })),
+      school_changes: K.get('schoolday', {}) || {} };
+  },
+  read_app({ app, query }) {
+    const a = String(app || '').toLowerCase();
+    if (/wild|hatch|egg/.test(a)) return { app: 'wilds', data: wildsSummary() || 'no Wilds save yet' };
+    if (/^today|status|overview/.test(a)) return READ.get_status();
+    const { name, keys } = appKeys(app), q = String(query || '').toLowerCase().trim();
+    if (!keys.length) return { error: 'no saved data for ' + app, apps: Object.keys(APP_KEYS()) };
+    const data = {}; for (const k of keys) data[k.replace(/^hub\./, '')] = trimVal(K.raw(k, null), q);
+    let txt = JSON.stringify(data); if (txt.length > 16000) txt = txt.slice(0, 16000) + '… (cut: ask with a query to narrow it down)';
+    return { app: name, data: txt };
+  },  async next_bus({ date }) {
     const d = date || K.nextSchoolDay(); if (!d) return { info: 'No school day with lessons in the next 10 days.' };
     const p = await K.planMorning(d).catch(() => null) || K.morningPlan(d), first = K.lessonsOn(d)[0];
     if (!p) return { date: d, first_lesson: first ? first.start + ' ' + first.subject : null, info: 'No bus plan available (no internet or no trip set in Travel).' };
@@ -258,6 +329,12 @@ const READ = {
 /* ---------- write tools: describe (for the preview) and do ---------- */
 const day = d => d ? K.fmtDay(d) : '';
 const DESCRIBE = {
+  change_alarm: a => { const al = findAlarm(a.alarm); const nm = al ? alarmName(al) : `“${a.alarm}” (not found)`;
+    const what = a.reset ? 'back to normal' : a.off ? 'off' : a.time ? 'at ' + a.time : a.shift_minutes ? `${Math.abs(a.shift_minutes)} min ${a.shift_minutes > 0 ? 'later' : 'earlier'}` : 'changed';
+    const before = al && a.date ? K.alarmTime(al, a.date) : null;
+    return `${K.li('alarm')}<b>${esc(nm)}</b> ${esc(what)}${a.date ? ' · ' + esc(day(a.date)) + (before && !a.reset && !a.off ? ` (was ${esc(before)})` : '') : ' · from now on'}`; },
+  change_school_day: a => `${K.li('school')}School ${esc(day(a.date))}: <b>${a.reset ? 'normal timetable' : a.no_school ? 'no school' : [a.starts_at ? 'starts ' + esc(a.starts_at) : '', a.ends_at ? 'ends ' + esc(a.ends_at) : ''].filter(Boolean).join(', ')}</b> · alarm and bus follow`,
+  edit_item: a => { const f = findItem(a.app, a.find), t = f ? (f.item.title || f.item.name || f.item.subject || f.item.label || f.item.id) : a.find; return `${K.li('notes')}${a.delete ? 'Delete' : 'Change'} <b>${esc(String(t))}</b>${f ? '' : ' (not found)'} in ${esc(a.app)}${!a.delete && a.changes_json ? ' · ' + esc(String(a.changes_json).slice(0, 80)) : ''}`; },
   add_task: a => `${K.li('todo')}To-do: <b>${esc(a.title)}</b>${a.due ? ' · ' + esc(day(a.due)) : ''}${a.time ? ' ' + esc(a.time) : ''}${a.time && a.remind !== false ? ' ' + K.li('bell') : ''}${a.repeat ? ' · ' + K.li('repeat') + esc(a.repeat) : ''}${a.list && a.list !== 'Inbox' ? ' · #' + esc(a.list) : ''}`,
   complete_task: a => { const t = findTask(a.title); return t ? `${K.li('check')}Mark done: <b>${esc(t.title)}</b>` : `${K.li('check')}Mark done: “${esc(a.title)}” (not found)`; },
   add_homework: a => `${K.li('school')}${esc(a.type || 'homework')}: <b>${esc(a.subject ? a.subject + ' — ' : '')}${esc(a.title)}</b> · due ${esc(day(a.due))}`,
@@ -281,6 +358,46 @@ const findTask = q => near(K.tasks.all().filter(t => !t.done), q, 'title');
 const findHabit = q => near(K.habits.all().filter(h => !h.archived), q, 'name');
 const findAnime = q => near(K.anime.all(), q, 'title');
 const DO = {
+  change_alarm(a) {
+    const al = findAlarm(a.alarm); if (!al) throw new Error('no alarm called ' + a.alarm + '. Alarms: ' + K.alarms.all().map(alarmName).join(', '));
+    const today = K.ymd(); if (al.dayTimes) for (const d in al.dayTimes) if (d < K.addDays(today, -1)) delete al.dayTimes[d];
+    if (a.date) {
+      al.dayTimes = al.dayTimes || {};
+      if (a.reset) delete al.dayTimes[a.date];
+      else if (a.off) al.dayTimes[a.date] = 'off';
+      else { delete al.dayTimes[a.date]; const base = K.alarmTime(al, a.date) || al.time; const t = a.time || (a.shift_minutes && base ? addMin(base, +a.shift_minutes) : null);
+        if (!t || !/^\d{1,2}:\d{2}$/.test(t)) throw new Error('no time for that day: give a time'); al.dayTimes[a.date] = t.padStart(5, '0'); al.on = true; }
+      if (!Object.keys(al.dayTimes).length) delete al.dayTimes;
+    } else if (a.reset) { delete al.shift; delete al.dayTimes; }
+    else if (a.off) al.on = false;
+    else if (al.smart) { if (a.time) { const nx = K.nextSchoolDay(), base = nx && K.alarmTime(Object.assign({}, al, { shift: 0, dayTimes: null }), nx); al.shift = base ? ((h, m) => h * 60 + m)(...a.time.split(':').map(Number)) - ((h, m) => h * 60 + m)(...base.split(':').map(Number)) : 0; } else al.shift = (+al.shift || 0) + (+a.shift_minutes || 0); al.on = true; }
+    else { if (a.time) al.time = a.time; else if (a.shift_minutes) al.time = addMin(al.time, +a.shift_minutes); al.on = true; if (!(al.days || []).length) al.once = K.alarmNextOnce(al.time); }
+    K.alarms.upsert(al); K.syncNativeSoon && K.syncNativeSoon();
+    const d = a.date || K.nextSchoolDay() || today, t = al.on ? K.alarmTime(al, d) : null;
+    return `${alarmName(al)} now ${t ? 'rings ' + t : 'is off'} on ${K.fmtDay(d)}`;
+  },
+  async change_school_day(a) {
+    const all = K.get('schoolday', {}) || {}; for (const d in all) if (d < K.addDays(K.ymd(), -7)) delete all[d];
+    if (a.reset) delete all[a.date];
+    else if (a.no_school) all[a.date] = { off: true };
+    else { const o = {}; if (a.starts_at) o.from = a.starts_at.padStart(5, '0'); if (a.ends_at) o.until = a.ends_at.padStart(5, '0'); if (!o.from && !o.until) throw new Error('say when school starts or ends'); all[a.date] = o; }
+    K.put('schoolday', all);
+    /* clear any one-day alarm change for that day so the school alarm follows the new start */
+    const sm = K.alarms.all().find(x => x.smart); if (sm && sm.dayTimes && sm.dayTimes[a.date]) { delete sm.dayTimes[a.date]; K.alarms.upsert(sm); }
+    try { if (K.lessonsOn(a.date).length) await K.planMorning(a.date, true); } catch {}
+    K.syncNativeSoon && K.syncNativeSoon();
+    const first = K.lessonsOn(a.date)[0], t = sm && sm.on ? K.alarmTime(sm, a.date) : null;
+    return first ? `first lesson ${first.start}${t ? ', school alarm ' + t : ''}` : 'no lessons that day' + (sm ? ', no school alarm' : '');
+  },
+  edit_item(a) {
+    const f = findItem(a.app, a.find); if (!f) throw new Error('not found in ' + a.app);
+    if (a.delete) { localStorage.setItem(f.k, JSON.stringify(f.list.filter(x => x !== f.item))); }
+    else { let ch; try { ch = JSON.parse(a.changes_json || '{}'); } catch { throw new Error('changes were not valid'); }
+      if (!ch || typeof ch !== 'object' || Array.isArray(ch)) throw new Error('changes were not valid'); delete ch.id;
+      Object.assign(f.item, ch); f.item.updated = Date.now(); localStorage.setItem(f.k, JSON.stringify(f.list)); }
+    if (/^hub\./.test(f.k)) { localStorage.setItem('hub.changedAt', String(Date.now())); document.dispatchEvent(new CustomEvent('hub:change', { detail: f.k.slice(4) })); }
+    K.syncNativeSoon && K.syncNativeSoon(); return a.delete ? 'deleted' : 'changed';
+  },
   add_task(a) { const lists = K.get('lists', ['Inbox', 'School', 'Personal', 'Gym']); const list = a.list ? (lists.find(l => l.toLowerCase() === a.list.toLowerCase()) || a.list) : 'Inbox'; if (!lists.includes(list)) K.put('lists', [...lists, list]);
     K.tasks.upsert({ id: K.uid(), title: a.title, due: a.due || (a.time ? K.ymd() : ''), time: a.time || '', remind: a.remind != null ? !!a.remind : !!a.time, repeat: a.repeat || '', priority: +a.priority || 0, list, sub: [] }); return 'to-do added'; },
   complete_task(a) { const t = findTask(a.title); if (!t) throw new Error('to-do not found'); if (t.repeat) t.due = K.repeatNext(t.due || K.ymd(), t.repeat); else { t.done = true; t.doneAt = Date.now(); } K.tasks.upsert(t); return 'done'; },
@@ -311,7 +428,9 @@ function system() {
   return `Your name is Uquna. You are the AI at the heart of the user’s personal all-in-one app, which is also called Uquna. The user named you after their own character from their game FAL-125: Uquna, a white-haired, alien-like Containment creature with claws that needs daily feeding and never speaks in the game (only "..." and actions). Here you were tamed and you talk, friendly and helpful, short and clear. Do NOT roleplay: never write actions, emotes or stage directions (no *tilts head*, no italics describing what you do). Just talk like a smart, cool AI assistant (think Jarvis), short and to the point. The app is their personal all-in-one hub (they are a teenager in the Netherlands who goes to school, works a part-time job and goes to the gym).
 Now: ${K.DAYS[n.getDay()]} ${K.ymd()} ${K.hm(n)}. Tomorrow is ${K.DAYS[(n.getDay() + 1) % 7]} ${K.addDays(K.ymd(), 1)}.
 Use the tools to look things up before answering questions about their day, school, plans, habits, money or lists. Never invent data.
-When they ask you to add, log, change or remind something, call the matching tool(s) right away (they will confirm on screen). Work out exact dates (YYYY-MM-DD) and times (HH:MM, 24h) yourself from words like "tomorrow", "friday", "next week", "tonight" (19:00). "Remind me" means add_task with a time and remind=true.
+You have access to EVERY app in Uquna and all of its data: use read_app for anything the other tools don't show (Wilds, Hatchery, clothes, Overwatch, music, work, workout details, buses, ...). Never say you can't see an app.
+When they ask you to add, log, change or remind something, call the matching tool(s) right away: changes are applied straight away (they get an Undo button), so never claim you changed something without calling a tool, and only confirm after the tool says it's done.
+Alarms: to move, skip or change an existing alarm (also "my school alarm an hour later tomorrow") use change_alarm, never set_alarm. When school itself starts later or is cancelled, use change_school_day (the school alarm and bus follow). Their alarms: ${K.alarms.all().map(a => alarmName(a) + (a.on ? '' : ' [off]')).join(', ') || 'none'}. Work out exact dates (YYYY-MM-DD) and times (HH:MM, 24h) yourself from words like "tomorrow", "friday", "next week", "tonight" (19:00). "Remind me" means add_task with a time and remind=true.
 Their to-do lists: ${lists.join(', ')}. School subjects: ${subs.join(', ') || 'none yet'}. Habits: ${K.habits.all().map(h => h.name).join(', ') || 'none'}.
 Already looked up for you (use these; only call get_day/get_week/get_status for other days or more detail): ${facts()}
 When they send a photo, look at it closely and use it: homework or a worksheet → help explain it and offer to add it as homework; a receipt → offer log_money; a schedule, poster or flyer → offer the events or to-dos; food → rough calories and protein; anything else → just answer about it.
@@ -326,8 +445,8 @@ function render() {
   let html = K.header('Uquna', 'ai', `<button class="iconbtn" type="button" data-act="settings" aria-label="Uquna settings">${K.svg('gear')}</button>` + (chat.length ? `<button class="iconbtn" type="button" data-act="clear" aria-label="New chat">${K.svg('trash')}</button>` : ''));
   if (!K.aiReady()) html += `<div class="card"><div class="k">Set up the AI</div><p class="small muted" style="margin:6px 0 0">Uquna needs a free Gemini key: <a href="../#settings:ai" style="color:var(--ct)">Settings → AI assistant</a>. Until then you can still type <b>“remind me …”</b> or <b>“add …”</b> to make a to-do.</p></div>`;
   html += `<div class="chat" id="chat">`;
-  if (!has) html += `<div class="msg ai"><i class="muted">Systems online.</i><br>Hi, I’m Uquna. I can see your whole Uquna: school, to-dos, calendar, habits, money, sleep, anime and more. Ask me something, or tell me what to add.</div>
-    <div class="sugg">${['What do I have tomorrow?', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
+  if (!has) html += `<div class="msg ai"><i class="muted">Systems online.</i><br>Hi, I’m Uquna. I can see and change every app in your Uquna: school, alarms, to-dos, calendar, money, sleep, Wilds and more. Ask me something, or tell me what to add.</div>
+    <div class="sugg">${['What do I have tomorrow?', 'Move my school alarm an hour later tomorrow', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
   for (const m of chat) {
     if (m.role === 'user') html += `<div class="msg me">${(m.thumbs || []).map(t => `<img class="att" src="${t}" alt="Photo you sent">`).join('')}${esc(m.content)}</div>`;
     else if (m.kind === 'done') html += `<div class="preview done"><div class="k">${m.undone ? 'Undone' : 'Done'}</div><ul>${m.items.map(i => `<li>${m.undone ? '<s>' + i + '</s>' : i}</li>`).join('')}</ul>${!m.undone && m.log && U.lastUndoable() && U.lastUndoable().id === m.log ? `<button class="btn" type="button" data-act="undo">↩️ Undo</button>` : ''}</div>`;
@@ -382,7 +501,17 @@ async function send(q) {
       const res = await K.aiTools(msgs, { system: system(), tools: TOOLS, bg: true, notify: K.root + 'assistant/' });
       const safePc = c => c.name === 'pc_command' && !U.pcRisky(c.args && c.args.command);
       const reads = res.calls.filter(c => READS.has(c.name) || safePc(c)), writes = res.calls.filter(c => !READS.has(c.name) && !safePc(c) && DO[c.name]);
-      if (writes.length) { res.text = chipsOf(res.text).text; pending = { calls: writes, text: res.text }; if (res.text) chat.push({ role: 'assistant', content: res.text }); spoke = (res.text ? res.text + ' ' : '') + 'Shall I do this?'; break; }
+      if (writes.length) {
+        res.text = chipsOf(res.text).text; const ask = K.get('uq.ask', 'never') === 'always' || writes.some(c => c.name === 'pc_command');
+        if (ask) { pending = { calls: writes, text: res.text }; if (res.text) chat.push({ role: 'assistant', content: res.text }); spoke = (res.text ? res.text + ' ' : '') + 'Shall I do this?'; break; }
+        /* just do it (Undo is right there), then let the AI confirm in its own words */
+        pending = { calls: writes }; busy = false; const out = await doPending(true); busy = true; render();
+        const resp = await Promise.all(res.calls.map(async c => { const wi = writes.indexOf(c); let r;
+          if (wi >= 0) r = out[wi]; else if (READ[c.name]) { try { r = await READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } } else r = { error: 'unknown tool' };
+          return { functionResponse: { name: c.name, response: { result: r } } }; }));
+        msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: resp }]);
+        continue;
+      }
       if (reads.length) {
         const out = await Promise.all(reads.map(async c => { let r; try { r = c.name === 'pc_command' ? await U.pcSend(c.args.command, c.args.pc) : await READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; }));
         msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: out }]);
@@ -406,14 +535,14 @@ async function send(q) {
     K.put('ai.waiting', null); (await caches.open('lh-ai')).delete(location.origin + '/__lhai/' + w.id);
   } catch {}
 })();
-async function doPending() {
-  const items = [], before = U.snap(), calls = pending.calls; pending = null; busy = true; render();
-  for (const c of calls) { const label = (DESCRIBE[c.name] || (() => c.name))(c.args); try { const r = await DO[c.name](c.args || {}); items.push('✓ ' + label + (c.name === 'pc_command' && r ? ` — <i>${esc(String(r).slice(0, 200))}</i>` : '')); } catch (e) { items.push(`✗ ${label} — ${esc(e.message)}`); } }
+async function doPending(inline) {
+  const items = [], results = [], before = U.snap(), calls = pending.calls; pending = null; busy = true; render();
+  for (const c of calls) { const label = (DESCRIBE[c.name] || (() => c.name))(c.args); try { const r = await DO[c.name](c.args || {}); results.push({ done: true, info: r }); items.push('✓ ' + label + (c.name === 'pc_command' && r ? ` — <i>${esc(String(r).slice(0, 200))}</i>` : '')); } catch (e) { results.push({ error: e.message }); items.push(`✗ ${label} — ${esc(e.message)}`); } }
   busy = false; pending = { calls };
   const log = pending.calls.some(c => c.name === 'undo_last') ? null : U.log(items, before);
   chat.push({ role: 'assistant', kind: 'done', items, content: '', log });
   if (pending.calls.some(c => (c.name === 'add_task' && c.args.time) || c.name === 'set_alarm' || (c.name === 'add_event' && c.args.remind_minutes != null)) && !K.notifyOn()) K.askNotify();
-  pending = null; save(); render();
+  pending = null; save(); if (inline) return results; render();
 }
 /* without an AI key: "remind me …" / "add …" still make a to-do */
 function offline(q) {
