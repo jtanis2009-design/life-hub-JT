@@ -169,7 +169,7 @@ function profileHtml() {
   h += `<div class="sec">Roles</div><div class="list">${['tank', 'damage', 'support'].filter(r => R[r]).map(r => { const x = R[r]; return `<div class="item"><span class="body"><span class="title">${ROLE[r]}</span><span class="meta"><span>${K.plural(x.games_played, 'game')}</span><span>KDA ${x.kda}</span><span>${hrs(x.time_played)} played</span></span></span><span class="right ${x.winrate >= 50 ? 'good' : 'bad'}" style="font-weight:800">${Math.round(x.winrate)}%<small class="muted" style="display:block;font-size:11px;font-weight:600;text-align:right">wins</small></span></div>`; }).join('')}</div>`;
   const top = Object.entries(st.heroes || {}).sort((a, b) => b[1].time_played - a[1].time_played).slice(0, 3);
   if (top.length) h += `<div class="sec">Most played<button class="act" type="button" data-tab="heroes">All heroes</button></div><div class="list">${top.map(heroRow).join('')}</div>`;
-  h += `<p class="hint" style="margin-top:12px">Updated ${ago(data.at)} · Blizzard updates your profile a while after each game. <button class="act" type="button" data-act="refresh" style="color:var(--ct);font-weight:700">Refresh</button></p>`;
+  h += `<p class="hint" style="margin-top:12px">${loading ? '⏳ Updating your stats…' : `Updated ${ago(data.at)}`} · Blizzard updates your profile a while after each game. <button class="act" type="button" data-act="refresh" style="color:var(--ct);font-weight:700">Refresh</button></p>`;
   return h;
 }
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? K.plural(Math.round(m / 60), 'hour') + ' ago' : K.plural(Math.round(m / 1440), 'day') + ' ago'; };
@@ -326,7 +326,7 @@ function roleTabs() { return `<div class="tabs">${[['all', 'All'], ['tank', 'Tan
 function logHtml() {
   const snaps = K.get('owsnaps', []) || [], key = mode === 'competitive' ? 'comp' : 'qp';
   let h = modeTabs();
-  if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Uquna saves your stats every day you open it (any page, every 6 hours) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
+  if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Uquna saves your stats every day you open it (any page, every hour) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
   const rows = [];
   for (let i = snaps.length - 1; i > 0 && rows.length < 60; i--) {
     const a = snaps[i - 1], b = snaps[i], x = a[key], y = b[key]; if (!x || !y || (a.v || 1) !== (b.v || 1)) continue;   /* v2 added console stats: not real games */
@@ -343,7 +343,7 @@ function logHtml() {
 /* ---------- weapon variants: your own tracker (no API has these) ---------- */
 /* ---------- weapon variants: one tap per hero per variant ----------
    hub.owgrid = { heroKey: { Golden: 1 (owned) | -1 (doesn't exist for this hero) } }, variant types in hub.owtypes */
-const VCOL = { golden: '#f5c542', jade: '#3fbf8f', galactic: '#ff3b4e', 'crimson wolf': '#e5484d', crimson: '#e5484d', wolf: '#c0c6d4' };
+const VCOL = { golden: '#f5c542', jade: '#3fbf8f', galactic: '#9b6bff', 'crimson wolf': '#e5484d', crimson: '#e5484d', wolf: '#c0c6d4' };
 const vcol = t => VCOL[t.toLowerCase()] || '#ff6b3d';
 const types = () => K.get('owtypes', ['Golden', 'Jade', 'Galactic', 'Crimson Wolf']);
 const grid = () => K.get('owgrid', {}) || {};
@@ -360,19 +360,26 @@ function counts() {
   return { own, avail, per };
 }
 function weaponsHtml() {
-  const T = types(), g = grid(), c = counts(), other = WV.all().filter(v => v.owned).length;
+  let h = `<div id="wtop">${wtopHtml()}</div>`;
+  h += roleTabs() + `<div class="seg" style="margin-bottom:10px">${[['all', 'All heroes'], ['missing', 'Missing some'], ['done', 'Complete']].map(([k, l]) => `<button type="button" data-wshow="${k}" aria-pressed="${wshow === k}">${l}</button>`).join('')}</div>`;
+  return h + weaponsList();
+}
+function wtopHtml() {
+  const T = types(), c = counts(), other = WV.all().filter(v => v.owned).length;
   let h = `<div class="grid2"><div class="stat"><div class="k">Owned</div><div class="v num">${c.own}<small> / ${c.avail || '–'}</small></div><div class="progress" style="margin-top:6px"><i style="width:${c.avail ? c.own / c.avail * 100 : 0}%"></i></div></div>
     <div class="stat"><div class="k">Still to get</div><div class="v num">${Math.max(0, c.avail - c.own)}</div><div class="s">${c.avail ? Math.round(c.own / c.avail * 100) + '% done' : ''}${other ? ` · +${other} other` : ''}</div></div></div>`;
-  h += `<div class="vchips">${T.map(t => `<span class="vchip" style="--vc:${vcol(t)}">${esc(t)} <b>${c.per[t].own}/${c.per[t].avail}</b></span>`).join('')}</div>`;
-  h += roleTabs() + `<div class="seg" style="margin-bottom:10px">${[['all', 'All heroes'], ['missing', 'Missing some'], ['done', 'Complete']].map(([k, l]) => `<button type="button" data-wshow="${k}" aria-pressed="${wshow === k}">${l}</button>`).join('')}</div>`;
-  h += `<input id="search" type="search" placeholder="Search heroes" value="${esc(q)}" aria-label="Search heroes">`;
+  return h + `<div class="vchips">${T.map(t => `<span class="vchip" style="--vc:${vcol(t)}">${esc(t)} <b>${c.per[t].own}/${c.per[t].avail}</b></span>`).join('')}</div>`;
+}
+function weaponsList() {
+  const T = types(), g = grid();
+  let h = `<input id="search" type="search" placeholder="Search heroes" value="${esc(q)}" aria-label="Search heroes">`;
   if (!heroes.length) return h + `<div class="empty"><b>Loading heroes…</b>Needs internet the first time.</div>`;
   const full = hb => T.every(t => (g[hb.key] || {})[t]);
   const list = heroes.filter(hb => (role === 'all' || hb.role === role) && (!q || hb.name.toLowerCase().includes(q)) && (wshow === 'all' || (wshow === 'done' ? full(hb) : !full(hb))));
   h += `<p class="hint">Tap a box: <b>✓ owned</b> → <b>— not in the game for this hero</b> → empty. Tap a name for other variants and notes.</p>`;
   h += `<div class="list" style="--n:${T.length}"><div class="wgrid head"><span></span><span style="text-align:left">Hero</span>${T.map(t => `<span style="color:${vcol(t)}">${esc(t)}</span>`).join('')}</div>`;
   h += list.map(hb => { const row = g[hb.key] || {}, o = T.filter(t => row[t] === 1).length, av = T.filter(t => row[t] !== -1).length;
-    return `<div class="wgrid"><img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy"><button class="nm" type="button" data-hero="${hb.key}">${esc(hb.name)}<small>${o}/${av}${WV.all().some(v => v.hero === hb.key) ? ' · +' + WV.all().filter(v => v.hero === hb.key && v.owned).length + ' other' : ''}</small></button>
+    return `<div class="wgrid" data-wrow="${hb.key}"><img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy"><button class="nm" type="button" data-hero="${hb.key}">${esc(hb.name)}<small>${o}/${av}${WV.all().some(v => v.hero === hb.key) ? ' · +' + WV.all().filter(v => v.hero === hb.key && v.owned).length + ' other' : ''}</small></button>
       ${T.map(t => `<button class="cell ${row[t] === 1 ? 'own' : row[t] === -1 ? 'na' : ''}" type="button" data-cell="${hb.key}|${esc(t)}" style="--vc:${vcol(t)}" aria-label="${esc(hb.name)} ${esc(t)}: ${row[t] === 1 ? 'owned' : row[t] === -1 ? 'not available' : 'missing'}">${row[t] === 1 ? '✓' : row[t] === -1 ? '—' : ''}</button>`).join('')}</div>`; }).join('') + `</div>`;
   h += `<div class="row-btns" style="margin-top:12px"><button class="btn sm" type="button" data-act="types">✏️ Variant types</button></div>`;
   return h;
@@ -382,7 +389,13 @@ function tapCell(key, t) {
   if (!v) row[t] = 1; else if (v === 1) row[t] = -1; else delete row[t];
   K.put('owgrid', g);
   if (row[t] === 1) { const hb = heroBy(key); if (types().every(x => row[x])) K.toast(`🎉 ${hb.name} complete!`); }
-  const y = window.scrollY; render(); window.scrollTo(0, y);
+  /* update just this row and the totals: instant, no full redraw */
+  const el = document.querySelector(`[data-wrow="${CSS.escape(key)}"]`);
+  if (!el || wshow !== 'all') { const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+  const tmp = document.createElement('div'); tmp.innerHTML = weaponsList(); const fresh = tmp.querySelector(`[data-wrow="${CSS.escape(key)}"]`);
+  if (fresh) el.replaceWith(fresh);
+  K.$('#wtop').innerHTML = wtopHtml();
+  const wt = document.querySelector('[data-tab="weapons"]'), own = counts().own; let n = wt && wt.querySelector('.n'); if (wt && !n) { n = document.createElement('span'); n.className = 'n'; wt.append(n); } if (n) n.textContent = own || ''; 
 }
 function editTypes() {
   K.form({ title: 'Weapon variant types', fields: [{ k: 't', label: 'One per line (they become the columns)', type: 'textarea', value: types().join('\n'), attrs: 'rows="6"' },
@@ -473,7 +486,7 @@ function setup() {
 }
 async function load(force) {
   if (!cfg().tag || loading) return;
-  if (!force && data && data.v === 2 && Date.now() - data.at < 30 * 60000) return;
+  if (!force && data && data.v === 2 && Date.now() - data.at < 5 * 60000) return;
   loading = true; err = ''; render();
   try { data = await OW.fetchAll(cfg().tag); }
   catch (e) { err = e.code === 404 ? `Overwatch can’t find <b>${esc(cfg().tag)}</b>. Check the BattleTag (capitals and number) and that your career profile is <b>Public</b>. New or just-changed profiles can take a few hours to show up.` : !navigator.onLine ? 'You’re offline.' : esc(e.message); }
@@ -503,6 +516,9 @@ document.addEventListener('input', e => { if (e.target.id === 'search') { q = e.
 render();
 OW.heroes().then(h => { heroes = h; render(); });
 load();
+/* keep stats fresh: check again when you come back to the app and every 5 minutes while it is open */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60000);
 </script>
 </body>
 </html>
