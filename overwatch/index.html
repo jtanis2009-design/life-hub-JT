@@ -82,7 +82,7 @@
 const { esc } = K;
 const WV = K.coll('owweapons');
 const TABS = [['profile', '👤 Profile'], ['log', '📅 Games'], ['seasons', '🏆 Seasons'], ['heroes', '🦸 Heroes'], ['meta', '📊 Meta'], ['weapons', '🎨 Weapons']];
-let tab = K.get('ow.tab', 'profile'), mode = K.get('ow.mode', 'competitive'), role = 'all', q = '', data = null, heroes = [], err = '', loading = false;
+let modePicked = false, tab = K.get('ow.tab', 'profile'), mode = K.get('ow.mode', 'competitive'), role = 'all', q = '', data = null, heroes = [], err = '', loading = false;
 try { data = JSON.parse(localStorage.getItem('hub.ow.cache') || 'null'); } catch {}
 const cfg = () => K.get('ow', {}) || {};
 const hrs = s => { const h = s / 3600; return h >= 10 ? Math.round(h) + 'h' : h >= 1 ? h.toFixed(1) + 'h' : Math.round(s / 60) + 'm'; };
@@ -119,6 +119,11 @@ function privateHtml() {
     <button class="btn" type="button" data-act="refresh">Check again</button></div>`;
 }
 function curShort() { const c = OW.seasonNow && OW.seasonNow(); return c ? ' · ' + OW.seasonLabel(c.id, true) : ''; }
+/* the mode with your newest games, so Quick Play sessions show up without switching */
+function lastPlayed() { const sn = K.get('owsnaps', []) || [];
+  for (let i = sn.length - 1; i > 0; i--) { const a = sn[i - 1], b = sn[i]; if ((a.v || 1) !== (b.v || 1)) continue; const q = dlt(a, b, 'qp'), c = dlt(a, b, 'comp'), qg = q ? q.gp : 0, cg = c ? c.gp : 0;
+    if (qg || cg) return cg > qg ? 'competitive' : 'quickplay'; } return ''; }
+function autoMode() { if (modePicked) return; const m = lastPlayed(); if (m) mode = m; }
 function stats() { return mode === 'competitive' ? data.comp : data.qp; }
 function modeTabs() { return `<div class="seg" style="margin-bottom:12px">${[['competitive', 'Competitive' + curShort()], ['quickplay', 'Quick Play']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>`; }
 /* 💪 Gamer Gains card */
@@ -151,7 +156,7 @@ function profileHtml() {
   if (c) h += `<div class="sec">Competitive rank${c.season ? ` · ${esc(OW.seasonLabel(OW.seasonId(c.season, OW.ymd()), true))}` : ''}${comp.pc && comp.console ? ` · ${plat.toUpperCase()}` : ''}</div>
     <div class="rank openq"><div>${c.open ? `<img onerror="this.style.visibility='hidden'" src="${esc(c.open.rank_icon)}" alt="">` : ''}</div><div style="text-align:left"><div class="k">Open Queue</div><div class="v" style="font-size:24px">${c.open ? OW.rankText(c.open) : 'Unranked'}</div>${c.open ? '' : '<div class="small muted">Play your placement matches</div>'}</div></div>
     <div class="ranks">${['tank', 'damage', 'support'].map(r => `<div class="rank"><div class="k">${r}</div>${c[r] ? `<img onerror="this.style.visibility='hidden'" src="${esc(c[r].rank_icon)}" alt=""><div class="v">${OW.rankText(c[r])}</div>` : `<div class="noimg">—</div><div class="v muted">Unranked</div>`}</div>`).join('')}</div>`;
-  h += modeTabs();
+  h += todayHtml() + updatedLine() + modeTabs();
   const st = stats(), g = st && st.general;
   if (!g) return h + `<p class="hint">No ${mode === 'competitive' ? 'competitive' : 'quick play'} games on your profile.</p>`;
   h += `<div class="grid2"><div class="stat"><div class="k">Games</div><div class="v num">${g.games_played}</div><div class="s"><span class="wl"><span class="w">${g.games_won}W</span> · <span class="l">${g.games_lost}L</span></span></div></div>
@@ -322,23 +327,44 @@ function pastImport() {
     } });
 }
 function roleTabs() { return `<div class="tabs">${[['all', 'All'], ['tank', 'Tank'], ['damage', 'Damage'], ['support', 'Support']].map(([k, l]) => `<button type="button" data-role="${k}" aria-pressed="${role === k}">${l}</button>`).join('')}</div>`; }
-/* game log: what changed between the daily snapshots */
+/* game log: what changed between the daily snapshots (Quick Play and Competitive together, or one of them) */
+let lmode = 'all';
+const dlt = (a, b, k) => { const x = a[k], y = b[k]; if (!x || !y) return null; const r = y.gp < x.gp ? y : null;   /* a new season resets Competitive */
+  return r ? { gp: y.gp, gw: y.gw, gl: y.gl, tp: y.tp } : { gp: y.gp - x.gp, gw: y.gw - x.gw, gl: y.gl - x.gl, tp: y.tp - x.tp }; };
+const addD = (p, q) => !p ? q : !q ? p : { gp: p.gp + q.gp, gw: p.gw + q.gw, gl: p.gl + q.gl, tp: p.tp + q.tp };
+function logDelta(a, b) { if ((a.v || 1) !== (b.v || 1)) return null; const qp = dlt(a, b, 'qp'), cp = dlt(a, b, 'comp');
+  return { qp, cp, d: lmode === 'all' ? addD(qp, cp) : lmode === 'competitive' ? cp : qp }; }
 function logHtml() {
-  const snaps = K.get('owsnaps', []) || [], key = mode === 'competitive' ? 'comp' : 'qp';
-  let h = modeTabs();
-  if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Uquna saves your stats every day you open it (any page, every hour) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
-  const rows = [];
+  const snaps = K.get('owsnaps', []) || [];
+  let h = `<div class="seg" style="margin-bottom:12px">${[['all', 'Both modes'], ['quickplay', 'Quick Play'], ['competitive', 'Competitive']].map(([k, l]) => `<button type="button" data-lmode="${k}" aria-pressed="${lmode === k}">${l}</button>`).join('')}</div>`;
+  if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Uquna saves your stats every time it updates (and keeps one per day) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
+  const rows = []; let wk = null; const since = K.addDays(K.ymd(), -7);
   for (let i = snaps.length - 1; i > 0 && rows.length < 60; i--) {
-    const a = snaps[i - 1], b = snaps[i], x = a[key], y = b[key]; if (!x || !y || (a.v || 1) !== (b.v || 1)) continue;   /* v2 added console stats: not real games */
-    const gp = y.gp - x.gp, gw = y.gw - x.gw, gl = y.gl - x.gl, tp = y.tp - x.tp;
+    const a = snaps[i - 1], b = snaps[i], x = logDelta(a, b); if (!x || !x.d) continue;
+    const { gp, gw, gl, tp } = x.d;
+    if (b.d > since) wk = addD(wk, x.d);
     const rk = Object.keys(b.ranks || {}).filter(r => r !== 'season' && (a.ranks || {})[r] !== b.ranks[r]).map(r => `${OW.cap(r)}: ${(a.ranks || {})[r] || 'unranked'} → <b>${b.ranks[r]}</b>`);
     if (!gp && !rk.length) continue;
-    const d = K.fromYmd(b.d);
-    rows.push(`<div class="day"><div class="d">${d.getDate()} ${K.MONTHS[d.getMonth()].slice(0, 3)}<small>${K.DAYS_SHORT[d.getDay()]}</small></div><div class="body" style="flex:1"><div class="wl">${gp} game${gp === 1 ? '' : 's'} · <span class="w">${gw}W</span> <span class="l">${gl}L</span>${gp - gw - gl > 0 ? ` · ${gp - gw - gl}D` : ''}</div><div class="small muted">${hrs(tp)} played${gp ? ` · ${Math.round(gw / gp * 100)}% wins` : ''}</div>${rk.length ? `<div class="small" style="margin-top:3px">📈 ${rk.join(' · ')}</div>` : ''}</div></div>`);
+    const d = K.fromYmd(b.d), split = lmode === 'all' && x.qp && x.cp && x.qp.gp && x.cp.gp ? `<div class="small muted">Quick Play ${x.qp.gp} · Competitive ${x.cp.gp}</div>` : lmode === 'all' && gp ? `<div class="small muted">${x.cp && x.cp.gp ? 'Competitive' : 'Quick Play'}</div>` : '';
+    rows.push(`<div class="day"><div class="d">${b.d === K.ymd() ? 'Today' : `${d.getDate()} ${K.MONTHS[d.getMonth()].slice(0, 3)}`}<small>${K.DAYS_SHORT[d.getDay()]}</small></div><div class="body" style="flex:1"><div class="wl">${gp} game${gp === 1 ? '' : 's'} · <span class="w">${gw}W</span> <span class="l">${gl}L</span>${gp - gw - gl > 0 ? ` · ${gp - gw - gl}D` : ''}</div>${split}<div class="small muted">${hrs(tp)} played${gp ? ` · ${Math.round(gw / gp * 100)}% wins` : ''}</div>${rk.length ? `<div class="small" style="margin-top:3px">📈 ${rk.join(' · ')}</div>` : ''}</div></div>`);
   }
-  const wk = snaps.filter(s => s.d >= K.addDays(K.ymd(), -7)), first = wk[0] && wk[0][key], last = snaps[snaps.length - 1][key];
-  if (first && last) { const gp = last.gp - first.gp, gw = last.gw - first.gw; h += `<div class="grid2"><div class="stat"><div class="k">Last 7 days</div><div class="v num">${gp}<small> games</small></div><div class="s">${gp ? Math.round(gw / gp * 100) + '% wins' : 'no games'}</div></div><div class="stat"><div class="k">Time</div><div class="v num">${hrs(last.tp - first.tp)}</div><div class="s">${mode === 'competitive' ? 'competitive' : 'quick play'}</div></div></div>`; }
-  return h + (rows.length ? `<div class="list">${rows.join('')}</div>` : `<div class="empty"><b>No games logged yet</b>Play a few, then check back.</div>`) + `<p class="hint" style="margin-top:10px">Days are grouped by when Uquna saw the change, so games late at night can show up the next day.</p>`;
+  wk = wk || { gp: 0, gw: 0, tp: 0 };
+  h += `<div class="grid2"><div class="stat"><div class="k">Last 7 days</div><div class="v num">${wk.gp}<small> games</small></div><div class="s">${wk.gp ? Math.round(wk.gw / wk.gp * 100) + '% wins' : 'no games'}</div></div><div class="stat"><div class="k">Time</div><div class="v num">${hrs(wk.tp)}</div><div class="s">${lmode === 'all' ? 'both modes' : lmode === 'competitive' ? 'competitive' : 'quick play'}</div></div></div>`;
+  return h + updatedLine() + (rows.length ? `<div class="list">${rows.join('')}</div>` : `<div class="empty"><b>No games logged yet</b>Play a few, then check back.</div>`) + `<p class="hint" style="margin-top:10px">Days are grouped by when Uquna saw the change, so games late at night can show up the next day.</p>`;
+}
+/* when Blizzard last saved your profile: if this is old, new games just haven't reached it yet */
+function updatedLine() {
+  const t = ((data || {}).summary || {}).last_updated_at; if (!t) return '';
+  const m = (Date.now() - t * 1000) / 6e4, old = m > 90;
+  return `<p class="small ${old ? '' : 'muted'}" style="margin:0 2px 12px;${old ? 'color:var(--warn,#f5a524)' : ''}">${old ? '⚠️ ' : '🕒 '}Blizzard last updated your profile <b>${ago(t * 1000)}</b>${old ? '. Games you played after that aren’t on it yet, so Uquna can’t see them. They show up once Blizzard updates it (usually after you finish a game and are back in the menu).' : '.'}</p>`;
+}
+/* games since the start of today, both modes */
+function todayHtml() {
+  const snaps = K.get('owsnaps', []) || [], prev = snaps.filter(x => x.d < K.ymd() && (x.v || 1) === 2).pop(); if (!prev || !data) return '';
+  const now = { v: 2, qp: OW.gen(data.qp), comp: OW.gen(data.comp) }, qp = dlt(prev, now, 'qp'), cp = dlt(prev, now, 'comp');
+  const part = (l, x) => x && x.gp ? `<b>${l}</b> ${K.plural(x.gp, 'game')} · <span class="wl"><span class="w">${x.gw}W</span> <span class="l">${x.gl}L</span></span> · ${hrs(x.tp)}` : '';
+  const parts = [part('Quick Play', qp), part('Competitive', cp)].filter(Boolean);
+  return `<div class="card"><div class="k">📅 Today so far</div><div class="small" style="margin-top:6px;line-height:1.6">${parts.length ? parts.join('<br>') : '<span class="muted">No games on your profile yet today.</span>'}</div></div>`;
 }
 /* ---------- weapon variants: your own tracker (no API has these) ---------- */
 /* ---------- weapon variants: one tap per hero per variant ----------
@@ -488,14 +514,15 @@ async function load(force) {
   if (!cfg().tag || loading) return;
   if (!force && data && data.v === 2 && Date.now() - data.at < 5 * 60000) return;
   loading = true; err = ''; render();
-  try { data = await OW.fetchAll(cfg().tag); }
+  try { data = await OW.fetchAll(cfg().tag); autoMode(); }
   catch (e) { err = e.code === 404 ? `Overwatch can’t find <b>${esc(cfg().tag)}</b>. Check the BattleTag (capitals and number) and that your career profile is <b>Public</b>. New or just-changed profiles can take a few hours to show up.` : !navigator.onLine ? 'You’re offline.' : esc(e.message); }
   loading = false; render();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tab) { tab = d.tab; K.put('ow.tab', tab); role = 'all'; q = ''; render(); window.scrollTo(0, 0); }
-  else if (d.mode) { mode = d.mode; K.put('ow.mode', mode); render(); }
+  else if (d.mode) { mode = d.mode; modePicked = true; K.put('ow.mode', mode); render(); }
+  else if (d.lmode) { lmode = d.lmode; render(); }
   else if (d.act === 'gcfg') gainsCfgForm();
   else if (d.act === 'gdone') { const o = OW.gainsDone(); render(); K.toast(`💪 ${o ? o.reps : 0} reps paid off. Forearms say thanks!`); if (navigator.vibrate) navigator.vibrate(120); }
   else if (d.past) pastSeason(d.past);
@@ -513,7 +540,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.matches('[data-mdiv]')) { const c = metaCfg(); c.div = e.target.value; K.put('owmeta', c); render(); } if (e.target.matches('[data-mregion]')) { const c = metaCfg(); c.region = e.target.value; K.put('owmeta', c); render(); } });
 document.addEventListener('input', e => { if (e.target.id === 'search') { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const s = K.$('#search'); s.focus(); s.setSelectionRange(pos, pos); } });
-render();
+autoMode(); render();
 OW.heroes().then(h => { heroes = h; render(); });
 load();
 /* keep stats fresh: check again when you come back to the app and every 5 minutes while it is open */
