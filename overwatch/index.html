@@ -23,10 +23,11 @@
   .rank .v { font-weight: 800; font-size: 14px; }
   .rank.openq { display: flex; align-items: center; gap: 16px; padding: 14px 18px; margin-bottom: 8px; border-color: color-mix(in srgb, var(--c) 55%, var(--line)); background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
   .rank.openq img { width: 72px; height: 72px; margin: 0; }
-  .wgrid { display: grid; grid-template-columns: 40px 1fr repeat(var(--n), 38px); align-items: center; gap: 6px 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .wgrid { display: grid; grid-template-columns: 40px 1fr repeat(var(--n), 44px); justify-items: center; align-items: center; gap: 6px 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
   .wgrid:first-child { border-top: 0; }
   .wgrid.head { position: sticky; top: 0; background: var(--surface); z-index: 2; font-size: 9.5px; line-height: 1.15; font-weight: 800; color: var(--muted); text-align: center; padding-top: 10px; padding-bottom: 10px; }
-  .wgrid.head span { overflow-wrap: anywhere; }
+  .wgrid.head span { overflow-wrap: normal; font-size: 9px; }
+  .wgrid > img, .wgrid .nm, .wgrid.head span:nth-child(2) { justify-self: stretch; }
   .wgrid img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--surface-2); }
   .wgrid .nm { font-weight: 700; font-size: 14.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   .wgrid .nm small { display: block; font-weight: 600; font-size: 11.5px; color: var(--muted); }
@@ -56,6 +57,19 @@
   .wl { font-weight: 800; }
   .wl .w { color: var(--good); } .wl .l { color: var(--bad); }
   #search { width: 100%; margin-bottom: 10px; }
+  /* tidy layout */
+  .owtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 14px; }
+  .owtabs button { padding: 9px 4px; border-radius: 12px; font-size: 13px; font-weight: 700; background: var(--surface); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .owtabs button[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #0b0607; }
+  .owtabs .n { opacity: .7; margin-left: 3px; font-weight: 600; }
+  .khead { display: flex; align-items: center; gap: 8px; }
+  .khead .act { margin-left: auto; font-size: 16px; letter-spacing: 0; }
+  .prof .ph { width: 64px; height: 64px; border-radius: 14px; flex: none; display: grid; place-items: center; font-size: 28px; font-weight: 800; background: color-mix(in srgb, var(--c) 22%, var(--surface-2)); color: var(--ct); }
+  .chip { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); margin: 4px 4px 0 0; }
+  .rank .noimg { height: 46px; margin: 2px auto; display: grid; place-items: center; font-size: 22px; opacity: .35; }
+  .meta3 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .meta3 select { width: 100%; }
+  .good { color: var(--good); } .bad { color: var(--bad); }
 </style>
 </head>
 <body style="--c:#ff6a2b">
@@ -67,7 +81,7 @@
 <script>
 const { esc } = K;
 const WV = K.coll('owweapons');
-const TABS = [['profile', 'Profile'], ['log', 'Game log'], ['seasons', 'Seasons'], ['heroes', 'Heroes'], ['meta', 'Meta'], ['weapons', 'Weapon variants']];
+const TABS = [['profile', '👤 Profile'], ['log', '📅 Games'], ['seasons', '🏆 Seasons'], ['heroes', '🦸 Heroes'], ['meta', '📊 Meta'], ['weapons', '🎨 Weapons']];
 let tab = K.get('ow.tab', 'profile'), mode = K.get('ow.mode', 'competitive'), role = 'all', q = '', data = null, heroes = [], err = '', loading = false;
 try { data = JSON.parse(localStorage.getItem('hub.ow.cache') || 'null'); } catch {}
 const cfg = () => K.get('ow', {}) || {};
@@ -79,7 +93,7 @@ const roleLine = hb => [hb.role ? OW.cap(hb.role) : '', SUB(hb.subrole)].filter(
 
 function render() {
   let html = K.header('Overwatch', 'ow', cfg().tag ? `<button class="iconbtn" type="button" data-act="setup" aria-label="Overwatch settings">${K.svg('gear')}</button>` : '');
-  html += `<div class="tabs">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}${k === 'weapons' && heroes.length && counts().own ? `<span class="n">${counts().own}</span>` : ''}</button>`).join('')}</div>`;
+  html += `<div class="owtabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}${k === 'weapons' && heroes.length && counts().own ? `<span class="n">${counts().own}</span>` : ''}</button>`).join('')}</div>`;
   if (tab === 'weapons') html += weaponsHtml();
   else if (tab === 'meta') html += metaHtml();
   else if (tab === 'seasons' && (!cfg().tag || !data || data.private)) html += seasonsHtml();
@@ -104,19 +118,20 @@ function privateHtml() {
   return `<div class="card"><b>Your career profile is private</b><p class="small muted" style="margin:6px 0 10px">Overwatch hides your stats from everyone, Uquna included. In Overwatch: <b>Options → Social → Career Profile Visibility → Public</b>. Blizzard updates it after you’ve played a game, then come back here.</p>
     <button class="btn" type="button" data-act="refresh">Check again</button></div>`;
 }
+function curShort() { const c = OW.seasonNow && OW.seasonNow(); return c ? ' · ' + OW.seasonLabel(c.id, true) : ''; }
 function stats() { return mode === 'competitive' ? data.comp : data.qp; }
-function modeTabs() { return `<div class="seg" style="margin-bottom:12px">${[['competitive', 'Competitive (this season)'], ['quickplay', 'Quick Play']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>`; }
+function modeTabs() { return `<div class="seg" style="margin-bottom:12px">${[['competitive', 'Competitive' + curShort()], ['quickplay', 'Quick Play']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>`; }
 /* 💪 Gamer Gains card */
 function gainsHtml() {
   const o = OW.gainsOwed(); if (!o) return '';
   const c = o.cfg, sets = o.reps ? Math.ceil(o.reps / c.set) : 0;
   if (!c.on) return `<p class="hint">💪 Gamer Gains is off. <button class="act" type="button" data-act="gcfg" style="color:var(--ct);font-weight:700">Turn on</button></p>`;
-  return `<div class="card" style="border-color:#ff8a3d"><div class="k">💪 Gamer Gains · forearm debt<button class="act" type="button" data-act="gcfg" style="margin-left:auto">⚙️</button></div>
+  return `<div class="card" style="border-color:#ff8a3d"><div class="k khead">💪 Gamer Gains · forearm debt<button class="act" type="button" data-act="gcfg" aria-label="Gamer Gains settings">⚙️</button></div>
     ${o.fresh ? `<p class="small muted" style="margin:6px 0 0">Counting starts now: every death costs ${c.perDeath} ${esc(c.ex.toLowerCase())}${c.perLoss ? `, every loss ${c.perLoss} extra` : ''}. Play, then check back.</p>`
     : o.reps ? `<div class="big num" style="margin:6px 0 2px">${o.reps} <span style="font-size:16px;font-weight:600;color:var(--muted)">${esc(c.ex)}</span></div>
       <div class="small muted">${o.deaths} deaths${o.losses ? ` · ${o.losses} losses` : ''}${o.wins && c.perWin ? ` · ${o.wins} wins (−${o.wins * c.perWin})` : ''} in ${K.plural(o.games, 'game')} · ${sets} × ${Math.min(c.set, o.reps)} (each arm)${o.reps >= c.max ? ` · capped at ${c.max}` : ''}</div>
       <div class="row-btns" style="margin-top:10px"><button class="btn primary" type="button" data-act="gdone">✓ Done, paid off</button></div>`
-    : `<p class="small muted" style="margin:6px 0 0">All paid off 💪${o.games ? ` (${K.plural(o.games, 'game')} since, no deaths counted yet)` : ''}. Deaths show up after Blizzard updates your profile (a while after each game) and you tap Refresh.</p>`}</div>`;
+    : `<p class="small muted" style="margin:6px 0 0"><b>All paid off 💪</b>${o.games ? ` ${K.plural(o.games, 'game')} since, no deaths yet.` : ''} New deaths show up once Blizzard updates your profile.</p>`}</div>`;
 }
 function gainsCfgForm() {
   const c = OW.gainsCfg();
@@ -130,12 +145,12 @@ function gainsCfgForm() {
 }
 function profileHtml() {
   const s = data.summary || {}, comp = (s.competitive || {}), plat = comp.pc ? 'pc' : comp.console ? 'console' : null, c = plat ? comp[plat] : null;
-  let h = `<div class="prof" style="${s.namecard ? `background-image:url('${esc(s.namecard)}')` : ''}">${s.avatar ? `<img onerror="this.style.visibility='hidden'" src="${esc(s.avatar)}" alt="">` : ''}<div><b>${esc(s.username || cfg().tag)}</b><span class="small muted">${esc(s.title || '')}${s.endorsement ? ` · Endorsement ${s.endorsement.level}` : ''}</span></div></div>`;
+  let h = `<div class="prof" style="${s.namecard ? `background-image:url('${esc(s.namecard)}')` : ''}">${s.avatar ? `<img onerror="this.outerHTML='<span class=&quot;ph&quot;>👤</span>'" src="${esc(s.avatar)}" alt="">` : `<span class="ph">${esc((s.username || cfg().tag || '?')[0].toUpperCase())}</span>`}<div style="min-width:0"><b>${esc(s.username || cfg().tag)}</b><span class="small muted" style="display:block">${esc(cfg().tag || '')}</span><div>${s.title ? `<span class="chip">${esc(s.title)}</span>` : ''}${s.endorsement ? `<span class="chip">🤝 Endorsement ${s.endorsement.level}</span>` : ''}</div></div></div>`;
   h += gainsHtml();
   h += seasonCard(false);
   if (c) h += `<div class="sec">Competitive rank${c.season ? ` · ${esc(OW.seasonLabel(OW.seasonId(c.season, OW.ymd()), true))}` : ''}${comp.pc && comp.console ? ` · ${plat.toUpperCase()}` : ''}</div>
     <div class="rank openq"><div>${c.open ? `<img onerror="this.style.visibility='hidden'" src="${esc(c.open.rank_icon)}" alt="">` : ''}</div><div style="text-align:left"><div class="k">Open Queue</div><div class="v" style="font-size:24px">${c.open ? OW.rankText(c.open) : 'Unranked'}</div>${c.open ? '' : '<div class="small muted">Play your placement matches</div>'}</div></div>
-    <div class="ranks">${['tank', 'damage', 'support'].map(r => `<div class="rank"><div class="k">${r}</div>${c[r] ? `<img onerror="this.style.visibility='hidden'" src="${esc(c[r].rank_icon)}" alt=""><div class="v">${OW.rankText(c[r])}</div>` : `<div class="v muted" style="margin:16px 0">Unranked</div>`}</div>`).join('')}</div>`;
+    <div class="ranks">${['tank', 'damage', 'support'].map(r => `<div class="rank"><div class="k">${r}</div>${c[r] ? `<img onerror="this.style.visibility='hidden'" src="${esc(c[r].rank_icon)}" alt=""><div class="v">${OW.rankText(c[r])}</div>` : `<div class="noimg">—</div><div class="v muted">Unranked</div>`}</div>`).join('')}</div>`;
   h += modeTabs();
   const st = stats(), g = st && st.general;
   if (!g) return h + `<p class="hint">No ${mode === 'competitive' ? 'competitive' : 'quick play'} games on your profile.</p>`;
@@ -147,16 +162,17 @@ function profileHtml() {
   if (cfg().steam) h += sm && sm.min ? `<div class="grid2"><div class="stat"><div class="k">🎮 Total in game</div><div class="v num">${Math.round(sm.min / 60)}<small> h</small></div><div class="s">Steam${sm.min2w ? ` · ${Math.round(sm.min2w / 6) / 10} h last 2 weeks` : ''}</div></div>
       <div class="stat"><div class="k">Quick Play + Comp</div><div class="v num">${Math.round(qc / 3600)}<small> h</small></div><div class="s">${sm.min * 60 > qc ? `other modes & menus ${Math.round((sm.min * 60 - qc) / 3600)} h` : 'from your career profile'}</div></div></div>${sm.error ? `<p class="small" style="color:var(--bad);margin:-4px 2px 10px">Steam: ${esc(sm.error)}</p>` : ''}`
     : `<p class="small muted" style="margin:0 2px 12px">🎮 Steam hours: ${sm && sm.error ? `<span style="color:var(--bad)">${esc(sm.error)}</span>` : 'waiting for the background job (it checks Steam every 3 hours, once the STEAM_KEY secret is added).'}</p>`;
-  else h += `<p class="small muted" style="margin:0 2px 12px">🎮 Want your full Steam hours? Add your Steam profile in ⚙️ (top right).</p>`;
+  else h += `<p class="hint" style="margin:0 2px 12px">🎮 Tip: add your Steam profile in ⚙️ to see your total hours.</p>`;
   const P = data.platforms; if (P) { const pt = x => ((x.qp || {}).tp || 0) + ((x.comp || {}).tp || 0), pc = pt(P.pc), co = pt(P.console);
     h += `<p class="small muted" style="margin:-4px 2px 12px">All modes: <b>${fullHM(pc + co)}</b>${pc && co ? ` (PC ${fullHM(pc)} · console ${fullHM(co)})` : co ? ' on console' : ' on PC'}</p>`; }
   const R = st.roles || {};
-  h += `<div class="sec">Roles</div><div class="list">${['tank', 'damage', 'support'].filter(r => R[r]).map(r => { const x = R[r]; return `<div class="item"><span class="body"><span class="title">${ROLE[r]}</span><span class="meta"><span>${hrs(x.time_played)}</span><span>${K.plural(x.games_played, 'game')}</span><span>${Math.round(x.winrate)}% wins</span><span>KDA ${x.kda}</span></span></span></div>`; }).join('')}</div>`;
+  h += `<div class="sec">Roles</div><div class="list">${['tank', 'damage', 'support'].filter(r => R[r]).map(r => { const x = R[r]; return `<div class="item"><span class="body"><span class="title">${ROLE[r]}</span><span class="meta"><span>${K.plural(x.games_played, 'game')}</span><span>KDA ${x.kda}</span><span>${hrs(x.time_played)} played</span></span></span><span class="right ${x.winrate >= 50 ? 'good' : 'bad'}" style="font-weight:800">${Math.round(x.winrate)}%<small class="muted" style="display:block;font-size:11px;font-weight:600;text-align:right">wins</small></span></div>`; }).join('')}</div>`;
   const top = Object.entries(st.heroes || {}).sort((a, b) => b[1].time_played - a[1].time_played).slice(0, 3);
   if (top.length) h += `<div class="sec">Most played<button class="act" type="button" data-tab="heroes">All heroes</button></div><div class="list">${top.map(heroRow).join('')}</div>`;
-  h += `<p class="hint" style="margin-top:12px">Updated ${K.ago ? K.ago(data.at) : new Date(data.at).toLocaleString()}. Blizzard refreshes your profile a while after each game. <button class="act" type="button" data-act="refresh" style="color:var(--ct);font-weight:700">Refresh</button></p>`;
+  h += `<p class="hint" style="margin-top:12px">Updated ${ago(data.at)} · Blizzard updates your profile a while after each game. <button class="act" type="button" data-act="refresh" style="color:var(--ct);font-weight:700">Refresh</button></p>`;
   return h;
 }
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? K.plural(Math.round(m / 60), 'hour') + ' ago' : K.plural(Math.round(m / 1440), 'day') + ' ago'; };
 const fullHM = sec => `${Math.floor(sec / 3600)}h ${K.pad(Math.floor(sec % 3600 / 60))}m`;
 let hmode = K.get('ow.hmode', 'all');
 /* every hero, Quick Play + Competitive added up (or one of them) */
@@ -181,13 +197,13 @@ function heroStats() {
 function heroRow([k, x], i, arr) {
   const hb = heroBy(k), max = arr && arr[0] ? arr[0][1].time_played : x.time_played;
   if (x.past) return `<button type="button" class="hero" data-info="${esc(k)}">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums">${fullHM(x.time_played)}</span></b><span class="m">${K.plural(x.games_won, 'game')} won · ≈${Math.round(x.winrate)}% wins · ${K.plural(x.seasons, 'season')}</span><span class="progress" style="display:block"><i style="width:${Math.max(3, x.time_played / max * 100)}%"></i></span></span></button>`;
-  const split = x.qp != null && x.comp != null ? `<span class="m" style="display:block">Quick Play ${fullHM(x.qp)} · Competitive this season ${fullHM(x.comp)}</span>` : '';
-  return `<button type="button" class="hero" data-info="${esc(k)}">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums">${fullHM(x.time_played)}</span></b>${hb.subrole ? `<span class="m" style="display:block">${esc(roleLine(hb))}</span>` : ''}<span class="m">${K.plural(x.games_played, 'game')} · ${Math.round(x.winrate)}% wins · KDA ${x.kda}</span>${split}<span class="progress" style="display:block"><i style="width:${Math.max(3, x.time_played / max * 100)}%"></i></span></span></button>`;
+  const split = x.qp != null && x.comp != null ? `<span class="m" style="display:block">Quick Play ${hrs(x.qp)} · Competitive ${hrs(x.comp)}</span>` : '';
+  return `<button type="button" class="hero" data-info="${esc(k)}">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums">${fullHM(x.time_played)}</span></b>${hb.subrole ? `<span class="m" style="display:block">${esc(roleLine(hb))}</span>` : ''}<span class="m">${K.plural(x.games_played, 'game')} · ${Math.round(x.winrate)}% wins${x.kda && x.kda !== '–' ? ` · KDA ${x.kda}` : ''}</span>${split}<span class="progress" style="display:block"><i style="width:${Math.max(3, x.time_played / max * 100)}%"></i></span></span></button>`;
 }
 function heroesHtml() {
   const list = heroStats().filter(([k]) => role === 'all' || heroBy(k).role === role).filter(([, x]) => x.time_played > 0).sort((a, b) => b[1].time_played - a[1].time_played);
   const total = list.reduce((a, [, x]) => a + x.time_played, 0);
-  return `<p class="hint">Blizzard’s profile has Quick Play from the start, but Competitive only for the current season (it resets every season). Uquna keeps past seasons in the Seasons tab from now on; Steam shows your full total.</p>` + `<div class="seg" style="margin-bottom:12px">${[['all', 'All modes'], ['competitive', 'Competitive (this season)'], ['quickplay', 'Quick Play']].concat(Object.keys(K.get('owpasthero', {}) || {}).length ? [['seasons', 'Comp: all seasons']] : []).map(([k, l]) => `<button type="button" data-hmode="${k}" aria-pressed="${hmode === k}">${l}</button>`).join('')}</div>` + roleTabs()
+  return `<div class="seg" style="margin-bottom:6px">${[['all', 'All modes'], ['competitive', 'Competitive'], ['quickplay', 'Quick Play']].concat(Object.keys(K.get('owpasthero', {}) || {}).length ? [['seasons', 'Past seasons']] : []).map(([k, l]) => `<button type="button" data-hmode="${k}" aria-pressed="${hmode === k}">${l}</button>`).join('')}</div><p class="hint" style="margin:0 2px 10px">${hmode === 'competitive' ? 'This season only: Blizzard resets Competitive stats every season.' : hmode === 'seasons' ? 'Seasons you imported, added up.' : hmode === 'quickplay' ? 'All your Quick Play since you started.' : 'Quick Play (all time) + Competitive (this season). Tap a hero for abilities and perks.'}</p>` + roleTabs()
     + (list.length ? `<div class="grid2"><div class="stat"><div class="k">Total time</div><div class="v num">${fullHM(total)}</div><div class="s">${role === 'all' ? 'all roles' : role}</div></div><div class="stat"><div class="k">Heroes played</div><div class="v num">${list.length}</div><div class="s">most: ${esc(heroBy(list[0][0]).name)}</div></div></div><div class="list">${list.map(heroRow).join('')}</div>`
     : `<div class="empty"><b>No heroes here yet</b>Play some games, then refresh.</div>`);
 }
@@ -215,14 +231,14 @@ function seasonsHtml() {
   const list = Object.values(S).sort((a, b) => OW.seasonSort(b.n) - OW.seasonSort(a.n));
   const tg = list.reduce((a, x) => a + x.games, 0), th = list.reduce((a, x) => a + x.tp, 0), tw = list.reduce((a, x) => a + x.won, 0);
   const wrs = list.filter(x => x.tp && (x.games || x.wr != null)), avgWr = wrs.length ? Math.round(wrs.reduce((a, x) => a + x.tp * (x.games ? x.won / x.games * 100 : x.wr), 0) / wrs.reduce((a, x) => a + x.tp, 0)) : null;
-  let h = seasonCard(true) + `<p class="hint">Since 2026 every year starts again at Season 1, so seasons show their year (old ones are marked Overwatch 2). Blizzard only shows your current season, so Uquna keeps its own history from the stats it saves every day. Older seasons: add them yourself.</p>
+  let h = seasonCard(true) + `<p class="hint">Blizzard only shows the current season, so Uquna saves your stats every day to build this history. Add older seasons yourself.</p>
     <div class="row-btns" style="margin:0 2px 12px"><button class="btn sm primary" type="button" data-past="new">+ Add a past season</button><button class="btn sm" type="button" data-act="pastimport">📋 Import</button></div>`;
   if (!tg && (tw || th)) h += `<div class="grid2"><div class="stat"><div class="k">Games won</div><div class="v num">${tw}</div><div class="s">${list.length} seasons</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${avgWr != null ? '≈ ' + avgWr + '% wins' : ''}</div></div></div>`;
-  if (tg) h += `<div class="grid2"><div class="stat"><div class="k">All seasons here</div><div class="v num">${tg}<small> games</small></div><div class="s">${list.length} season${list.length > 1 ? 's' : ''}</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${Math.round(list.filter(x => x.games).reduce((a, x) => a + x.won, 0) / tg * 100)}% wins</div></div></div>`;
+  if (tg) h += `<div class="grid2"><div class="stat"><div class="k">Games tracked</div><div class="v num">${tg}<small> games</small></div><div class="s">${list.length} season${list.length > 1 ? 's' : ''}</div></div><div class="stat"><div class="k">Competitive time</div><div class="v num">${Math.round(th / 3600)}<small> h</small></div><div class="s">${Math.round(list.filter(x => x.games).reduce((a, x) => a + x.won, 0) / tg * 100)}% wins</div></div></div>`;
   if (!list.length) return h + `<div class="empty"><b>No season data yet</b>Open this page now and then: every day adds to your season history.</div>`;
   return h + list.map(x => { const live = x.n === curId, rows = ['open', 'tank', 'damage', 'support'].filter(r => x.last[r]);
-    return `<div class="card"><div class="k">${esc(OW.seasonLabel(x.n))}${live ? ' · <span style="color:var(--ct)">now</span>' : ''}${x.manual ? ` · <button type="button" data-past="${x.n}" style="color:var(--ct);font-weight:700">✏️ edit</button>` : ''}${x.from ? ` · <span class="muted">${K.fmtDay(x.from)} – ${K.fmtDay(x.to)}</span>` : ''}</div>
-      ${!x.games && (x.won || x.tp) ? `<div class="grid2" style="margin:10px 0 6px"><div class="stat"><div class="k">Games won</div><div class="v num">${x.won}</div><div class="s">${x.wonRole ? `open ${x.wonRole.open || 0} · roles ${(x.wonRole.tank || 0) + (x.wonRole.damage || 0) + (x.wonRole.support || 0)}` : ''}</div></div><div class="stat"><div class="k">Win rate · time</div><div class="v num">${x.wr != null ? '≈' + x.wr : '–'}<small>%</small></div><div class="s">${fullHM(x.tp)} played</div></div></div>` : ''}
+    return `<div class="card${live ? ' hl' : ''}"><div class="k khead"><span>${esc(OW.seasonLabel(x.n))}${live ? ' · <span style="color:var(--ct)">now</span>' : ''}</span>${x.manual ? `<button class="act" type="button" data-past="${x.n}" style="color:var(--ct);font-weight:700;font-size:12px">✏️ Edit</button>` : ''}</div>${x.from ? `<div class="small muted" style="margin-top:2px">Tracked ${K.fmtDay(x.from)}${x.to !== x.from ? ' – ' + K.fmtDay(x.to) : ''}</div>` : ''}
+      ${!x.games && (x.won || x.tp) ? `<div class="grid2" style="margin:10px 0 6px"><div class="stat"><div class="k">Games won</div><div class="v num">${x.won}</div><div class="s">${x.wonRole ? `open ${x.wonRole.open || 0} · roles ${(x.wonRole.tank || 0) + (x.wonRole.damage || 0) + (x.wonRole.support || 0)}` : ''}</div></div><div class="stat"><div class="k">Win rate · time</div><div class="v num">${x.wr != null ? `≈${x.wr}<small>%</small>` : '–'}</div><div class="s">${fullHM(x.tp)} played</div></div></div>` : ''}
       ${x.games ? `<div class="grid2" style="margin:10px 0 6px"><div class="stat"><div class="k">Games</div><div class="v num">${x.games}</div><div class="s"><span class="wl"><span class="w">${x.won}W</span> · <span class="l">${x.lost}L</span></span></div></div><div class="stat"><div class="k">Win rate · time</div><div class="v num">${Math.round(x.won / x.games * 100)}<small>%</small></div><div class="s">${fullHM(x.tp)} played</div></div></div>` : x.won || x.tp ? '' : `<p class="small muted" style="margin:6px 0">No competitive games logged yet this season.</p>`}
       ${rows.length ? `<div class="list" style="margin:0">${rows.map(r => `<div class="item" style="min-height:0;padding:9px 12px"><span class="body"><span class="title">${r === 'open' ? '⭐ Open Queue' : ROLE[r]}</span><span class="meta">${x.first[r] ? `<span>start ${x.first[r]}</span>` : ''}<span>peak <b>${x.peak[r]}</b></span></span></span><span class="right">${x.last[r]}</span></div>`).join('')}</div>` : ''}</div>`; }).join('');
 }
@@ -233,8 +249,8 @@ function seasonCard(always) {
   const hb = x.hero ? heroBy(x.hero) : null;
   return `<div class="card hl"><div class="k">${days <= 21 ? '🆕 New season · ' : ''}${esc(OW.seasonLabel(x.id))}</div>
     <div class="small muted" style="margin:2px 0 6px">Started ${esc(K.fmtDay(x.start))}${days >= 0 ? ` (${days ? K.plural(days, 'day') + ' ago' : 'today'})` : ''}</div>
-    ${hb ? `<button type="button" class="hero" data-info="${esc(x.hero)}" style="padding:6px 0;border:0">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="">` : '<span class="ph"></span>'}<span class="body"><b>New hero: ${esc(hb.name)}</b><span class="m">${esc(roleLine(hb) || 'Damage · Specialist')} · tap for abilities and perks</span></span></button>` : ''}
-    <ul class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.5">${x.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+    ${hb ? `<button type="button" class="hero" data-info="${esc(x.hero)}" style="padding:6px 0;border:0">${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="">` : '<span class="ph"></span>'}<span class="body"><b>New hero: ${esc(hb.name)}</b><span class="m" style="display:block">${esc(roleLine(hb) || 'Damage · Specialist')}</span><span class="m">Tap for abilities and perks</span></span></button>` : ''}
+    ${always ? `<ul class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.5">${x.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : `<button class="act" type="button" data-tab="seasons" style="color:var(--ct);font-weight:700;font-size:13px;margin-top:4px">What’s new this season →</button>`}</div>`;
 }
 const seasonKey = (era, n) => era === 'ow2' ? String(n) : era + '-' + n;
 const rankFix = t => { const m = String(t || '').trim().toLowerCase().match(/^(bronze|silver|gold|platinum|plat|emerald|diamond|master|masters|grandmaster|gm|champion)\s*(\d)?$/); if (!m) return String(t || '').trim();
@@ -412,17 +428,18 @@ function myHeroMap() { const m = {}; try { for (const [k, x] of heroStats()) if 
 function metaHtml() {
   const c = metaCfg(), o = metaOpts(); if (meta.q !== JSON.stringify(o)) setTimeout(loadMeta, 0);
   const seg = (k, opts, v) => `<div class="seg" style="margin-bottom:8px">${opts.map(([x, l]) => `<button type="button" data-mset="${k}|${x}" aria-pressed="${v === x}">${l}</button>`).join('')}</div>`;
-  let h = `<p class="hint">How every hero does for everyone right now (Blizzard’s own hero stats, PC). Tap a hero for its abilities and perks. ⭐ = a hero you play.</p>`;
-  h += seg('mode', [['competitive', 'Competitive'], ['quickplay', 'Quick Play']], c.mode) + seg('region', [['europe', 'Europe'], ['americas', 'Americas'], ['asia', 'Asia']], c.region);
-  if (c.mode !== 'quickplay') h += `<div class="f" style="margin-bottom:8px"><select data-mdiv aria-label="Rank">${[['auto', `My rank${myDiv() ? ' (' + OW.cap(myDiv()) + ')' : ''}`], ['all', 'All ranks']].concat(DIVS.map(d => [d, OW.cap(d) + (d === 'grandmaster' ? ' and Champion' : '')])).map(([v, l]) => `<option value="${v}" ${(c.div || 'auto') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
-  h += roleTabs() + seg('sort', [['winrate', 'Win rate'], ['pickrate', 'Pick rate'], ['banrate', 'Ban rate']], c.sort);
+  let h = `<p class="hint">How every hero is doing for all players right now (Blizzard’s stats, PC). ⭐ = a hero you play. Tap one for abilities and perks.</p>`;
+  h += seg('mode', [['competitive', 'Competitive'], ['quickplay', 'Quick Play']], c.mode);
+  h += `<div class="meta3"><div class="f"><select data-mregion aria-label="Region">${[['europe', '🌍 Europe'], ['americas', '🌎 Americas'], ['asia', '🌏 Asia']].map(([v, l]) => `<option value="${v}" ${c.region === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  if (c.mode !== 'quickplay') h += `<div class="f"><select data-mdiv aria-label="Rank">${[['auto', `My rank${myDiv() ? ' (' + OW.cap(myDiv()) + ')' : ''}`], ['all', 'All ranks']].concat(DIVS.map(d => [d, OW.cap(d) + (d === 'grandmaster' ? ' and Champion' : '')])).map(([v, l]) => `<option value="${v}" ${(c.div || 'auto') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  h += `</div>` + roleTabs() + `<div style="display:flex;align-items:center;gap:8px"><span class="small muted" style="font-weight:700">Sort by</span>${seg('sort', [['winrate', 'Win rate'], ['pickrate', 'Pick rate'], ['banrate', 'Ban rate']], c.sort)}</div>`;
   if (meta.err) return h + `<div class="card" style="border-color:var(--bad)"><b style="color:var(--bad)">Couldn’t load hero stats</b><p class="small muted" style="margin:4px 0 0">${esc(meta.err)}</p></div>`;
   if (!meta.list) return h + `<div class="empty"><b>Loading hero stats…</b></div>`;
   const mine = myHeroMap(), list = meta.list.filter(x => role === 'all' || heroBy(x.hero).role === role).slice().sort((a, b) => (b[c.sort] || 0) - (a[c.sort] || 0));
   if (!list.length) return h + `<div class="empty"><b>No stats for this choice</b>Try another rank or region.</div>`;
   const top = Math.max(...list.map(x => x[c.sort] || 0), 1);
   const best = list.filter(x => mine[x.hero]).sort((a, b) => b.winrate - a.winrate)[0];
-  if (best) h += `<div class="card hl"><div class="k">Your best pick here</div><b>${esc(heroBy(best.hero).name)}</b> <span class="small muted">· ${best.winrate}% wins for everyone${mine[best.hero].winrate ? `, ${Math.round(mine[best.hero].winrate)}% for you` : ''}</span></div>`;
+  if (best) h += `<div class="card hl"><div class="k">⭐ Your best pick right now</div><b>${esc(heroBy(best.hero).name)}</b> <span class="small muted">· ${best.winrate}% wins for everyone${mine[best.hero].winrate ? `, ${Math.round(mine[best.hero].winrate)}% for you` : ''}</span></div>`;
   return h + `<div class="list">${list.map((x, i) => { const hb = heroBy(x.hero), me = mine[x.hero], wr = x.winrate;
     return `<button type="button" class="hero" data-info="${esc(x.hero)}"><span class="cnt" style="min-width:30px">${i + 1}</span>${hb.portrait ? `<img onerror="this.style.visibility='hidden'" src="${esc(hb.portrait)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="body"><b>${me ? '⭐ ' : ''}${esc(hb.name)} <span style="float:right;font-variant-numeric:tabular-nums;color:${wr >= 51 ? 'var(--good)' : wr < 48 ? 'var(--bad)' : 'inherit'}">${wr}%</span></b>
       <span class="m">${esc(roleLine(hb))}${roleLine(hb) ? ' · ' : ''}pick ${x.pickrate}%${x.banrate != null ? ` · ban ${x.banrate}%` : ''}${me && me.winrate ? ` · you ${Math.round(me.winrate)}%` : ''}</span>
@@ -481,7 +498,7 @@ document.addEventListener('click', e => {
   else if (d.act === 'setup') setup();
   else if (d.act === 'refresh') load(true);
 });
-document.addEventListener('change', e => { if (e.target.matches('[data-mdiv]')) { const c = metaCfg(); c.div = e.target.value; K.put('owmeta', c); render(); } });
+document.addEventListener('change', e => { if (e.target.matches('[data-mdiv]')) { const c = metaCfg(); c.div = e.target.value; K.put('owmeta', c); render(); } if (e.target.matches('[data-mregion]')) { const c = metaCfg(); c.region = e.target.value; K.put('owmeta', c); render(); } });
 document.addEventListener('input', e => { if (e.target.id === 'search') { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const s = K.$('#search'); s.focus(); s.setSelectionRange(pos, pos); } });
 render();
 OW.heroes().then(h => { heroes = h; render(); });
