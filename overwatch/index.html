@@ -354,9 +354,17 @@ function logHtml() {
 }
 /* when Blizzard last saved your profile: if this is old, new games just haven't reached it yet */
 function updatedLine() {
-  const t = ((data || {}).summary || {}).last_updated_at; if (!t) return '';
+  const t = ((data || {}).summary || {}).last_updated_at; if (!t) return qpLine();
   const m = (Date.now() - t * 1000) / 6e4, old = m > 90;
   return `<p class="small ${old ? '' : 'muted'}" style="margin:0 2px 12px;${old ? 'color:var(--warn,#f5a524)' : ''}">${old ? '⚠️ ' : '🕒 '}Blizzard last updated your profile <b>${ago(t * 1000)}</b>${old ? '. Games you played after that aren’t on it yet, so Uquna can’t see them. They show up once Blizzard updates it (usually after you finish a game and are back in the menu).' : '.'}</p>`;
+}
+/* Blizzard doesn't always say when it saved your profile: show when your Quick Play count last went up instead */
+function qpLine() {
+  const sn = (K.get('owsnaps', []) || []).filter(x => x.qp && (x.v || 1) === 2), now = OW.gen((data || {}).qp); if (!now || sn.length < 2) return '';
+  let last = '';
+  for (let i = sn.length - 1; i > 0; i--) if (sn[i].qp.gp !== sn[i - 1].qp.gp) { last = sn[i].d; break; }
+  if (!last) return `<p class="small muted" style="margin:0 2px 12px">🕒 Quick Play on your profile: <b>${now.gp} games</b>, unchanged since ${esc(K.fmtDay(sn[0].d))}. If you played Quick Play since then, Blizzard hasn’t saved it to your public profile yet.</p>`;
+  return `<p class="small muted" style="margin:0 2px 12px">🕒 Quick Play on your profile: <b>${now.gp} games</b>, last went up ${last === K.ymd() ? 'today' : esc(K.fmtDay(last))}.</p>`;
 }
 /* games since the start of today, both modes */
 function todayHtml() {
