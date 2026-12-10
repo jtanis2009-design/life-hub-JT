@@ -6,11 +6,12 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** every 15 minutes: look at the step counter, so steps land on the right day */
+/** every 15 minutes: look at the step counter, so steps land on the right day (and, hourly, for Uquna updates) */
 public class StepReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent in) {
         PendingResult r = goAsync();
-        Steps.poll(c.getApplicationContext(), () -> { HubWidget.draw(c.getApplicationContext()); r.finish(); });
+        Context ac = c.getApplicationContext();
+        Steps.poll(ac, () -> { HubWidget.draw(ac); Updates.check(ac, r::finish); });
     }
     static void schedule(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);

@@ -16,7 +16,11 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 14; }
+    @JavascriptInterface public int version() { return 15; }
+
+    /** ✨ update notes: the newest one the app has notified about, and what you've seen in Uquna (+ whether you want them) */
+    @JavascriptInterface public int updSeen() { return Store.prefs(a).getInt("updseen", 0); }
+    @JavascriptInterface public void setUpdSeen(int v, boolean on) { android.content.SharedPreferences p = Store.prefs(a); p.edit().putInt("updseen", Math.max(v, p.getInt("updseen", 0))).putBoolean("updon", on).apply(); }
 
     /* ❤️ live heart rate over Bluetooth (HrBle) */
     @JavascriptInterface public boolean hrOk() { return HrBle.available(a); }

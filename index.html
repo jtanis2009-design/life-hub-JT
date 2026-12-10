@@ -1650,9 +1650,12 @@ function checkNews() {
     const prev = get('hub.newsCard', null); set('hub.newsCard', { v: latest, from: prev ? Math.min(prev.from, from) : from });
     const title = fresh.length > 1 ? `✨ Uquna updated: ${fresh[0].title} and ${fresh.length - 1} more` : `✨ Uquna updated: ${fresh[0].title}`;
     const body = fresh.flatMap(c => c.items).slice(0, 4).join(' · ') + (fresh.some(needsApk) ? ' · Install the new Android app to get everything.' : '');
-    if (K.notifCfg().update !== false && K.notifyOn && K.notifyOn()) K.showNotification(title, body, location.href.split('#')[0], 'update-' + latest);
+    const N = window.LifeHubNative, shown = N && N.updSeen && N.updSeen() >= latest;   /* the Android app already told you in the background */
+    if (shown) {}
+    else if (K.notifCfg().update !== false && K.notifyOn && K.notifyOn()) K.showNotification(title, body, location.href.split('#')[0], 'update-' + latest);
     else toast(title);
   }
+  const N = window.LifeHubNative; if (N && N.setUpdSeen) try { N.setUpdSeen(latest, K.notifCfg().update !== false); } catch (e) {}
   drawNews();
 }
 setTimeout(checkNews, 1200);
