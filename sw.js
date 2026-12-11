@@ -1,7 +1,7 @@
 /* Uquna offline cache for every module (travel/, workout/, ...).
    Network first so a new version shows up right away; the saved copy is used when offline or on a weak signal.
    Live data (bus times, weather, AI, cloud sync) is never cached here: other sites go straight to the network. */
-var CACHE = 'life-hub-v162';
+var CACHE = 'life-hub-v163';
 var SHELL = ['./', 'index.html', 'hub.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/uquna.js', 'lib/dealjob.js', 'lib/pricewatch.js', 'lib/watch.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js', 'lib/monster.js', 'lib/wilds.js', 'wilds/data.js', 'wilds/battle.js',
   'travel/', 'travel/map.js', 'travel/icons/icon.svg', 'workout/', 'workout/icon-192.png',
@@ -26,7 +26,16 @@ self.addEventListener('fetch', function (e) {
     return;
   }
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  e.respondWith(new Promise(function (resolve) {
+  /* saved copy straight away (switching apps is instant, even on a bad signal) and fetch the fresh one for next time.
+     A new version still arrives quickly: every update bumps CACHE, so the new worker saves all files fresh and takes over. */
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (saved) {
+    if (!saved) return network();
+    e.waitUntil(fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' }).then(function (res) {
+      if (res && res.ok) return caches.open(CACHE).then(function (c) { return c.put(req, res); });
+    }).catch(function () {}));
+    return saved;
+  }));
+  function network() { return new Promise(function (resolve) {
     var done = false;
     function fromCache() {
       return caches.match(req, { ignoreSearch: true }).then(function (hit) {
@@ -45,7 +54,7 @@ self.addEventListener('fetch', function (e) {
       clearTimeout(slow);
       fromCache().then(function (hit) { if (!done) { done = true; resolve(hit || new Response('Offline', { status: 503 })); } });
     });
-  }));
+  }); }
 });
 /* reminders sent by the life-hub-bank job while Uquna is closed */
 self.addEventListener('push', function (e) {
