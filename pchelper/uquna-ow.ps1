@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.1'
+$Version = '2.2'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
 $Dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'UqunaOW' } else { Join-Path $HOME '.uquna-ow' }
@@ -114,8 +114,13 @@ if ($TestImage) { $bytes = [IO.File]::ReadAllBytes($TestImage); Send-Shot $bytes
 
 # ---------- screen ----------
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
-using System; using System.Runtime.InteropServices; using System.Windows.Forms;
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using System.Windows.Forms; using System.Drawing;
+public class UqOverlay : Form {   // a see-through panel on top of the game: no focus, clicks go through to the game
+  public UqOverlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(22, 12, 14); Opacity = 0.9; }
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override CreateParams CreateParams { get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000; return cp; } }
+}
 public class UqHot : Form {
   [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
   [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
@@ -183,7 +188,8 @@ function Screen-Kind([string]$t) {
   $res = ([regex]::Matches($t, '\b(VICTORY|DEFEAT|DRAW)\b')).Count
   if ($t -match 'RESETS EVERY PATCH' -or $res -ge 3) { return 'history' }
   $cols = ([regex]::Matches($t, '\b(DMG|MIT|ELIMS?|ELIMINATIONS|ASSISTS|DEATHS|DAMAGE|HEALING|MITIGATED)\b')).Count
-  if ($cols -ge 3) { return 'tab' }
+  if ($cols -ge 3 -or ($t -match '\bDMG\b' -and $t -match '\bMIT\b')) { return 'tab' }
+  if ($t -match '\bRANK\b' -and $t -match '\b(BRONZE|SILVER|GOLD|PLATINUM|EMERALD|DIAMOND|MASTER|GRANDMASTER|CHAMPION)\b' -and $t -match '%') { return 'rank' }
   if ($res -ge 1 -and $t.Length -lt 400) { return 'result' }   # the big banner: little other text on screen
   if ($t -match 'COMPETITIVE POINTS') { return 'points' }
   return ''
@@ -191,8 +197,9 @@ function Screen-Kind([string]$t) {
 
 # ---------- one match at a time ----------
 $script:tabs = New-Object System.Collections.ArrayList   # @{ at; jpg } scoreboard pictures this match (newest last)
+$script:adviceAt = 0; $script:rankAt = 0; $script:bedDone = @{}; $script:vals = @{};
 $script:lastResult = 0; $script:lastHistory = 0; $script:lastMatch = $null; $script:potgAt = 0; $script:clipAt = 0; $script:lastPoints = 0; $script:session = New-Object System.Collections.ArrayList; $script:lastOw = 0; $script:summed = $true
-$Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFEAT / DRAW) and, if there are more, scoreboards (Tab) from that match, oldest first. On a scoreboard "me" is the highlighted row. Reply JSON only: {"map":string|null,"mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other"|null,"ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":string|null (mode as shown),"result":"win"|"loss"|"draw"|null,"score":"2-1"|null,"time":"12:34"|null (match time on the newest scoreboard),"heroes":["Moira","Ana"] (my hero on each scoreboard, in order, no repeats),"e":number|null,"a":number|null,"d":number|null,"dmg":number|null,"heal":number|null,"mit":number|null (my stats on the newest scoreboard)}. Use null when not shown.'
+$Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFEAT / DRAW) and, if there are more, scoreboards (Tab) from that match, oldest first. On a scoreboard "me" is the highlighted row. Reply JSON only: {"map":string|null,"mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other"|null,"ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":string|null (mode as shown),"result":"win"|"loss"|"draw"|null,"score":"2-1"|null,"time":"12:34"|null (match time on the newest scoreboard),"heroes":["Moira","Ana"] (my hero on each scoreboard, in order, no repeats),"team":["name"] (the other players on MY team on the newest scoreboard, not me),"e":number|null,"a":number|null,"d":number|null,"dmg":number|null,"heal":number|null,"mit":number|null (my stats on the newest scoreboard)}. Use null when not shown.'
 function Record-Match([byte[]]$resultJpg, [string]$ocrResult) {
   $now = NowMs; $imgs = New-Object 'System.Collections.Generic.List[byte[]]'; $imgs.Add($resultJpg)
   $from = [Math]::Max(0, $script:tabs.Count - 3); for ($i = $from; $i -lt $script:tabs.Count; $i++) { $imgs.Add([byte[]]$script:tabs[$i].jpg) }
@@ -205,6 +212,7 @@ function Record-Match([byte[]]$resultJpg, [string]$ocrResult) {
     mode = $mode; ranked = [bool]($j -and $j.ranked); fmt = $(if ($j -and $j.fmt) { [string]$j.fmt } else { '' }); six = [bool]($j -and $j.fmt -eq '6v6'); queue = $(if ($j -and $j.queue) { [string]$j.queue } else { '' })
     result = $res; score = $(if ($j -and $j.score) { [string]$j.score } else { '' }); dur = $dur; src = 'pc'; auto = $true; created = $now }
   if ($j -and $j.heroes) { $m.heroes = @($j.heroes | Where-Object { $_ }); $m.hero = $m.heroes[-1] }
+  if ($j -and $j.team) { $m.team = @($j.team | Where-Object { $_ } | Select-Object -First 6) }
   foreach ($f in 'e', 'a', 'd', 'dmg', 'heal', 'mit') { if ($j -and $null -ne $j.$f) { $m[$(if ($f -eq 'e') { 'k' } else { $f })] = [double]$j.$f } }
   Save-Match $m | Out-Null; Log ("match saved: {0} {1} {2} tabs={3}" -f $m.map, $m.mode, $m.result, $script:tabs.Count)
   [void]$script:session.Add($m); $script:summed = $false; $script:tabs.Clear(); $script:lastMatch = $m
@@ -227,7 +235,8 @@ function Show-Login {
 }
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Uquna for Overwatch.lnk'
 $SetFile = Join-Path $Dir 'settings.json'
-$script:set = @{ clips = $true }; if (Test-Path $SetFile) { try { $o = Get-Content $SetFile -Raw | ConvertFrom-Json; if ($null -ne $o.clips) { $script:set.clips = [bool]$o.clips } } catch { } }
+$script:set = @{ clips = $true; advice = $true; tilt = $true; bed = $true; gains = $true }
+if (Test-Path $SetFile) { try { $o = Get-Content $SetFile -Raw | ConvertFrom-Json; foreach ($k in @($script:set.Keys)) { if ($null -ne $o.$k) { $script:set[$k] = [bool]$o.$k } } } catch { } }
 function Save-Settings { $script:set | ConvertTo-Json | Set-Content $SetFile -Encoding UTF8 }
 function Set-Startup([bool]$on) {
   if (-not $on) { Remove-Item $startup -ErrorAction SilentlyContinue; return }
@@ -246,6 +255,70 @@ $icon.Text = 'Uquna for Overwatch: recording your matches'; $icon.Visible = $tru
 function Tip([string]$title, [string]$text, $kind = 'Info') { $icon.ShowBalloonTip(4000, $title, $text, [System.Windows.Forms.ToolTipIcon]::$kind) }
 function ResText($m) { switch ($m.result) { 'win' { 'Victory' } 'loss' { 'Defeat' } 'draw' { 'Draw' } default { 'Match' } } }
 
+function Cached([string]$key, [int]$minutes = 30) {   # Uquna values (Gamer Gains settings, bedtime), fetched now and then
+  $c = $script:vals[$key]; if ($c -and (NowMs) - $c.at -lt $minutes * 60000) { return $c.v }
+  $v = Get-Value $key; $script:vals[$key] = @{ at = (NowMs); v = $v }; return $v
+}
+# ---------- 🧠 team check overlay ----------
+$script:ov = $null; $script:ovTimer = New-Object System.Windows.Forms.Timer; $script:ovTimer.Interval = 16000
+$script:ovTimer.add_Tick({ $script:ovTimer.Stop(); if ($script:ov) { $script:ov.Hide() } })
+function Show-Overlay($lines) {   # lines: @{ t = text; strike = bool; c = 'good'|'bad'|'muted'|'' ; big = bool }
+  if (-not $script:ov) { $script:ov = New-Object UqOverlay }
+  $f = $script:ov; $f.SuspendLayout(); $f.Controls.Clear()
+  $y = 10; $w = 380
+  foreach ($l in $lines) {
+    $lb = New-Object System.Windows.Forms.Label; $lb.AutoSize = $false; $lb.Width = $w - 24; $lb.Left = 12; $lb.Top = $y
+    $style = [System.Drawing.FontStyle]::Regular; if ($l.strike) { $style = $style -bor [System.Drawing.FontStyle]::Strikeout }; if ($l.big) { $style = $style -bor [System.Drawing.FontStyle]::Bold }
+    $lb.Font = New-Object System.Drawing.Font 'Segoe UI', $(if ($l.big) { 11 } else { 10 }), $style
+    $lb.ForeColor = switch ($l.c) { 'good' { [System.Drawing.Color]::FromArgb(74, 222, 128) } 'bad' { [System.Drawing.Color]::FromArgb(248, 113, 113) } 'muted' { [System.Drawing.Color]::FromArgb(184, 169, 171) } 'accent' { [System.Drawing.Color]::FromArgb(255, 106, 43) } default { [System.Drawing.Color]::White } }
+    $lb.BackColor = [System.Drawing.Color]::Transparent; $lb.Text = $l.t
+    $sz = [System.Windows.Forms.TextRenderer]::MeasureText($l.t, $lb.Font, (New-Object System.Drawing.Size ($w - 24), 1000), [System.Windows.Forms.TextFormatFlags]::WordBreak)
+    $lb.Height = $sz.Height + 2; $f.Controls.Add($lb); $y += $lb.Height + 3
+  }
+  $h = [UqHot]::GetForegroundWindow(); $scr = if ($h -ne [IntPtr]::Zero) { [System.Windows.Forms.Screen]::FromHandle($h) } else { [System.Windows.Forms.Screen]::PrimaryScreen }
+  $f.Size = New-Object System.Drawing.Size $w, ($y + 8); $f.Location = New-Object System.Drawing.Point ($scr.Bounds.Right - $w - 24), ($scr.Bounds.Top + 90)
+  $f.ResumeLayout(); $f.Show(); $f.TopMost = $true; $script:ovTimer.Stop(); $script:ovTimer.Start()
+}
+$AdvicePrompt = 'Overwatch scoreboard (Tab) screenshot. My row is highlighted. Read the heroes of MY team and the ENEMY team. Then, as a strong Overwatch coach for the current game, judge the matchup: which heroes on MY team are weak against this enemy team or don''t fit my team, and whether MY hero is a good pick (if not, up to 2 heroes to swap to). Keep reasons very short. Reply JSON only: {"mine":["Ana",...],"enemy":["Winston",...],"me":"Ana","meOk":true|false,"swaps":[{"hero":"Cassidy","why":"max 6 words"}],"weak":[{"hero":"Widowmaker","why":"max 6 words"}],"tip":"max 12 words"}'
+function Team-Advice([byte[]]$jpg) {
+  $j = Ask-Ai $AdvicePrompt @(,$jpg); if (-not $j -or -not $j.mine) { return }
+  $L = New-Object System.Collections.ArrayList
+  [void]$L.Add(@{ t = 'Uquna · team check'; c = 'accent'; big = $true })
+  $weak = @($j.weak | Where-Object { $_.hero })
+  foreach ($w in $weak) { [void]$L.Add(@{ t = ('{0}' -f $w.hero); strike = $true; c = 'bad' }); [void]$L.Add(@{ t = ('   ' + $w.why); c = 'muted' }) }
+  if (-not $weak.Count) { [void]$L.Add(@{ t = '✓ Your team looks fine against this one'; c = 'good' }) }
+  if ($j.me) { if ($j.meOk -eq $false -and $j.swaps) { [void]$L.Add(@{ t = ('You ({0}): swap to {1}' -f $j.me, (($j.swaps | ForEach-Object { $_.hero }) -join ' or ')); c = 'accent' })
+      foreach ($sw in $j.swaps) { [void]$L.Add(@{ t = ('   {0}: {1}' -f $sw.hero, $sw.why); c = 'muted' }) } }
+    else { [void]$L.Add(@{ t = ('You ({0}): good pick ✓' -f $j.me); c = 'good' }) } }
+  if ($j.tip) { [void]$L.Add(@{ t = ('💡 ' + $j.tip); c = '' }) }
+  [void]$L.Add(@{ t = ('vs ' + (($j.enemy | Select-Object -First 6) -join ', ')); c = 'muted' })
+  Show-Overlay $L; Log ("advice: weak={0} me={1} ok={2}" -f (($weak | ForEach-Object { $_.hero }) -join '/'), $j.me, $j.meOk)
+}
+# ---------- after a match: Gamer Gains, tilt guard ----------
+function After-Match($m) {
+  $msg = @()
+  if ($m.map) { $msg += $m.map }; if ($m.hero) { $msg += $m.hero }; if ($null -ne $m.d) { $msg += ('{0}/{1}/{2}' -f $m.k, $m.a, $m.d) }
+  if ($script:set.gains) { $g = Cached 'hub.owgains' 60
+    if ($g -and $g.on -ne $false) { $pd = if ($null -ne $g.perDeath) { [double]$g.perDeath } else { 2 }; $pl = if ($null -ne $g.perLoss) { [double]$g.perLoss } else { 10 }; $pw = if ($null -ne $g.perWin) { [double]$g.perWin } else { 0 }
+      $reps = [Math]::Round($(if ($null -ne $m.d) { $m.d * $pd } else { 0 }) + $(if ($m.result -eq 'loss') { $pl } else { 0 }) - $(if ($m.result -eq 'win') { $pw } else { 0 }))
+      if ($reps -gt 0) { $msg += ('💪 +{0} {1}' -f $reps, $(if ($g.ex) { ([string]$g.ex).ToLower() } else { 'hammer curls' })) } } }
+  $title = '{0} saved to Uquna ✓' -f (ResText $m)
+  if ($script:set.tilt) { $n = 0; for ($i = $script:session.Count - 1; $i -ge 0 -and $script:session[$i].result -eq 'loss'; $i--) { $n++ }
+    if ($n -ge 3 -and ($n - 3) % 2 -eq 0) { $title = "$n losses in a row 🧘"; $msg = @('Maybe take a short break: drink some water, stretch, then queue again.') + $msg } }
+  Tip $title ($msg -join ' · ')
+}
+# ---------- 🌙 school-night reminder (Uquna works out when you should stop from tomorrow's first lesson) ----------
+function Bed-Check {
+  if (-not $script:set.bed) { return }
+  $b = Cached 'hub.owbed' 30; if (-not $b -or $b.none -or $b.on -eq $false -or -not $b.last) { return }
+  $today = (Get-Date).ToString('yyyy-MM-dd'); if ($b.d -ne $today) { return }
+  $now = (Get-Date).ToString('HH:mm')
+  foreach ($k in 'last', 'bed') { $t = [string]$b.$k; $key = "$today-$k"
+    if ($t -and $now -ge $t -and $now -lt '23:59' -and -not $script:bedDone[$key]) { $script:bedDone[$key] = $true
+      if ($k -eq 'last') { Tip '🌙 School tomorrow' ("School starts at {0}. Time for your last game, bed around {1}." -f $b.school, $b.bed) }
+      else { Tip '🌙 Bedtime' ("It's {0}: time to stop and sleep (school at {1})." -f $b.bed, $b.school) } } }
+}
+
 $script:busy = $false
 function Watch {   # every 2 seconds
   if ($script:busy) { return }
@@ -258,6 +331,7 @@ function Watch {   # every 2 seconds
       $script:summed = $true; $script:session.Clear() }
     return }
   $script:lastOw = $now
+  try { Bed-Check } catch { }
   if ($script:clipAt -and $now -ge $script:clipAt) {   # your Play of the Game just finished playing: save the clip
     $script:clipAt = 0; try { [UqHot]::RecordThat(); Log 'potg clip: Win+Alt+G' } catch { Log "clip failed: $($_.Exception.Message)" } }
   if (-not ($ow | Where-Object { $_.Id -eq [UqHot]::ForegroundPid() })) { return }   # only while Overwatch is on screen
@@ -269,10 +343,19 @@ function Watch {   # every 2 seconds
         $last = $script:tabs | Select-Object -Last 1
         if ($last -and $now - $last.at -lt 20000) { $last.jpg = To-Jpeg $bmp; $last.at = $now }   # still the same look at the scoreboard: keep the newest
         else { [void]$script:tabs.Add(@{ at = $now; jpg = (To-Jpeg $bmp) }); if ($script:tabs.Count -gt 8) { $script:tabs.RemoveAt(0) } }
+        if ($script:set.advice -and $now - $script:lastResult -gt 60000 -and ($script:adviceAt -lt $script:lastResult -or $now - $script:adviceAt -gt 150000)) {
+          $script:adviceAt = $now; try { Team-Advice ($script:tabs[$script:tabs.Count - 1].jpg) } catch { Log "advice failed: $($_.Exception.Message)" } }
+      }
+      elseif ($kind -eq 'rank' -and $script:lastMatch -and $now - $script:lastMatch.at -lt 240000 -and $now - $script:rankAt -gt 60000 -and -not $script:lastMatch.rank) {
+        $script:rankAt = $now
+        try { $j = Ask-Ai 'Overwatch competitive rank screen after a match. Reply JSON only: {"rank":"Gold 2"|null (division and tier now),"progress":number|null (percent toward the next tier now),"change":number|null (percent gained this match, negative if lost),"role":"tank"|"damage"|"support"|"open"|null}' @(,(To-Jpeg $bmp))
+          if ($j -and $j.rank) { $lm = $script:lastMatch; $lm.rank = [string]$j.rank; if ($null -ne $j.progress) { $lm.prog = [int]$j.progress }; if ($null -ne $j.change) { $lm.change = [int]$j.change }; if ($j.role) { $lm.rrole = [string]$j.role }
+            if (-not $lm.mode) { $lm.mode = 'comp' }; Save-Match $lm | Out-Null; Log "rank: $($j.rank) $($j.progress)% ($($j.change))" } }
+        catch { Log "rank failed: $($_.Exception.Message)" }
       }
       elseif ($kind -eq 'result' -and $now - $script:lastResult -gt 120000) {
         $script:lastResult = $now; $jpg = To-Jpeg $bmp
-        try { $m = Record-Match $jpg $txt; Tip ("{0} saved to Uquna ✓" -f (ResText $m)) ("{0}{1}{2}" -f $(if ($m.map) { $m.map } else { 'Match' }), $(if ($m.hero) { ' · ' + $m.hero } else { '' }), $(if ($null -ne $m.d) { " · {0}/{1}/{2}" -f $m.k, $m.a, $m.d } else { '' })) }
+        try { $m = Record-Match $jpg $txt; After-Match $m }
         catch { Log "save failed: $($_.Exception.Message)"; Tip 'Uquna: match not saved' $_.Exception.Message 'Warning' }
       }
       elseif ($kind -eq 'potg' -and $now - $script:potgAt -gt 90000) {
@@ -317,8 +400,13 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $hdr = $menu.Items.Add("Uquna for Overwatch $Version · $((Load-Auth).email)"); $hdr.Enabled = $false
 $auto = New-Object System.Windows.Forms.ToolStripMenuItem 'Start with Windows'; $auto.Checked = Test-Path $startup
 $auto.add_Click({ Set-Startup (-not (Test-Path $startup)); $auto.Checked = Test-Path $startup }); [void]$menu.Items.Add($auto)
-$clip = New-Object System.Windows.Forms.ToolStripMenuItem 'Save my Plays of the Game (Xbox Game Bar)'; $clip.Checked = $script:set.clips
-$clip.add_Click({ $script:set.clips = -not $script:set.clips; $clip.Checked = $script:set.clips; Save-Settings }); [void]$menu.Items.Add($clip)
+function Toggle([string]$label, [string]$key) { $it = New-Object System.Windows.Forms.ToolStripMenuItem $label; $it.Checked = $script:set[$key]; $it.Tag = $key
+  $it.add_Click({ param($sender) $k = [string]$sender.Tag; $script:set[$k] = -not $script:set[$k]; $sender.Checked = $script:set[$k]; Save-Settings }); [void]$menu.Items.Add($it) }
+Toggle 'Team check overlay (when you open Tab)' 'advice'
+Toggle 'Save my Plays of the Game (Xbox Game Bar)' 'clips'
+Toggle 'Gamer Gains after each match' 'gains'
+Toggle 'Tilt guard (3 losses in a row)' 'tilt'
+Toggle 'School-night reminder' 'bed'
 $lg = New-Object System.Windows.Forms.ToolStripMenuItem 'Open log'; $lg.add_Click({ if (Test-Path $LogFile) { Start-Process notepad.exe $LogFile } }); [void]$menu.Items.Add($lg)
 $out = New-Object System.Windows.Forms.ToolStripMenuItem 'Log out'; $out.add_Click({ Remove-Item $AuthFile -ErrorAction SilentlyContinue; $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($out)
 $quit = New-Object System.Windows.Forms.ToolStripMenuItem 'Quit'; $quit.add_Click({ $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($quit)

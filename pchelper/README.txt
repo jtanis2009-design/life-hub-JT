@@ -16,9 +16,15 @@ Then just play:
 - When you stop playing, a short summary of the session pops up.
 - Your Play of the Game: it saves the clip with Xbox Game Bar (last 30 seconds) and marks it in Uquna.
   Turn on once: Windows Settings -> Gaming -> Captures -> "Record what happened". Clips go to Videos\Captures.
+- Team check: about a minute into a match, open the scoreboard (Tab): a small panel (top right) crosses out
+  heroes on your team that are weak against the enemy team and suggests swaps for you. It hides by itself.
+- Rank progress: after a Competitive match it reads the rank screen (e.g. Gold 2, +24%) for Uquna's graph.
+- Tilt guard: after 3 losses in a row it suggests a short break.
+- Gamer Gains: after each match it shows the reps you now owe.
+- School nights: it reminds you when to play your last game and when to go to bed (from tomorrow's first lesson).
 - Competitive Points: whenever your points balance is on screen (e.g. Hero Gallery), Uquna's count is updated.
 
 Needs: Overwatch in Borderless Windowed (Options -> Video -> Display mode), otherwise screenshots are black.
 Uses the AI key you added in Uquna (Settings -> AI assistant).
-Tray menu (right-click the icon): Start with Windows, Open log, Log out, Quit.
+Tray menu (right-click the icon): turn each feature on/off, Start with Windows, Open log, Log out, Quit.
 It only looks at the screen like a screenshot; it never reads or changes the game.

@@ -345,13 +345,46 @@ function matchesOn(day) { return MT.all().filter(m => K.ymd(new Date(m.at)) === 
 function wlSum(list) { const w = list.filter(m => m.result === 'win').length, l = list.filter(m => m.result === 'loss').length, d = list.filter(m => m.result === 'draw').length; return { n: list.length, w, l, d }; }
 function matchRow(m) {
   const r = RES[m.result] || ['?', 'var(--muted)'];
-  return `<button type="button" class="day" data-match="${esc(m.id)}" style="width:100%;text-align:left"><div class="d" style="width:46px">${K.hm(new Date(m.at))}<small>${m.src === 'pc' ? '🖥️ PC' : '📷'}</small></div><div class="body" style="flex:1;min-width:0"><b>${esc(m.map || 'Unknown map')}${m.potg ? ' <span title="Play of the Game">🏆</span>' : ''}</b><div class="small muted">${esc(mName(m))}${heroText(m) ? ' · ' + esc(heroText(m)) : ''}${m.dur ? ' · ' + mDur(m.dur) : ''}${m.k || m.d || m.a ? ` · ${m.k || 0}/${m.d || 0}/${m.a || 0}` : ''}</div></div><div style="text-align:right;font-weight:800;color:${r[1]}">${r[0]}${m.score ? `<div class="small muted" style="font-weight:600">${esc(m.score)}</div>` : ''}</div></button>`;
+  return `<button type="button" class="day" data-match="${esc(m.id)}" style="width:100%;text-align:left"><div class="d" style="width:46px">${K.hm(new Date(m.at))}<small>${m.src === 'pc' ? '🖥️ PC' : '📷'}</small></div><div class="body" style="flex:1;min-width:0"><b>${esc(m.map || 'Unknown map')}${m.potg ? ' <span title="Play of the Game">🏆</span>' : ''}</b><div class="small muted">${esc(mName(m))}${heroText(m) ? ' · ' + esc(heroText(m)) : ''}${m.dur ? ' · ' + mDur(m.dur) : ''}${m.k || m.d || m.a ? ` · ${m.k || 0}/${m.d || 0}/${m.a || 0}` : ''}${m.rank ? ` · ${esc(m.rank)}${m.change ? ` (${m.change > 0 ? '+' : ''}${m.change}%)` : ''}` : ''}</div></div><div style="text-align:right;font-weight:800;color:${r[1]}">${r[0]}${m.score ? `<div class="small muted" style="font-weight:600">${esc(m.score)}</div>` : ''}</div></button>`;
+}
+/* 📊 Insights: maps, heroes, teammates, rank progress, this year */
+let gview = 'list', gper = 30;
+function spark(pts) {   /* a small line of rank points over your last matches */
+  if (pts.length < 2) return '';
+  const W = 320, H = 70, lo = Math.min(...pts), hi = Math.max(...pts), span = Math.max(50, hi - lo), x = i => 6 + i * (W - 12) / (pts.length - 1), y = v => H - 8 - (v - lo) / span * (H - 16);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block"><polyline fill="none" stroke="var(--c)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>${pts.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.6" fill="var(--c)"/>`).join('')}</svg>`;
+}
+function wrRow(x, extra) { const c = x.wr == null ? 'var(--muted)' : x.wr >= 55 ? 'var(--good)' : x.wr < 45 ? 'var(--bad)' : 'inherit';
+  return `<div class="item" style="min-height:0;padding:9px 12px"><span class="body"><span class="title">${esc(x.name)}</span><span class="meta"><span>${K.plural(x.games, 'game')}</span><span class="wl"><span class="w">${x.wins}W</span> <span class="l">${x.losses}L</span></span>${extra || ''}</span></span><span class="right" style="font-weight:800;color:${c}">${x.wr == null ? '–' : x.wr + '%'}</span></div>`; }
+function insightsHtml() {
+  const o = OW.matchStats(Date.now() - gper * 864e5);
+  let h = `<div class="seg" style="margin-bottom:12px">${[[7, '7 days'], [30, '30 days'], [365, 'This year']].map(([k, l]) => `<button type="button" data-gper="${k}" aria-pressed="${gper === k}">${l}</button>`).join('')}</div>`;
+  if (gper === 365) { const y = OW.matchStats(new Date(new Date().getFullYear(), 0, 1).getTime()); Object.assign(o, y); }
+  if (!o.games) return h + `<div class="empty"><b>No logged matches here yet</b>The PC helper (or screenshots) fills this in.</div>`;
+  h += `<div class="grid2"><div class="stat"><div class="k">Games</div><div class="v num">${o.games}</div><div class="s"><span class="wl"><span class="w">${o.wins}W</span> · <span class="l">${o.losses}L</span></span>${o.wr != null ? ' · ' + o.wr + '%' : ''}</div></div>
+    <div class="stat"><div class="k">Time · 🏆</div><div class="v num">${hm2(o.sec)}</div><div class="s">${K.plural(o.potg, 'Play of the Game', 'Plays of the Game')}</div></div></div>
+    <div class="grid2"><div class="stat"><div class="k">Best streak</div><div class="v num">${o.longest}<small> wins</small></div><div class="s">${o.streak > 1 ? `on a ${o.streak}-win streak now 🔥` : o.streak < -1 ? `${-o.streak} losses in a row now` : ''}</div></div>
+    <div class="stat"><div class="k">Top hero</div><div class="v num" style="font-size:18px">${o.heroList[0] ? esc(o.heroList[0].name) : '–'}</div><div class="s">${o.heroList[0] ? `${K.plural(o.heroList[0].games, 'game')}${o.heroList[0].wr != null ? ' · ' + o.heroList[0].wr + '% wins' : ''}` : 'open Tab in matches to log heroes'}</div></div></div>`;
+  /* rank progress per role, from the rank screen after Competitive matches */
+  const roles = {}; for (const r of o.rank) if (r.pts != null) (roles[r.role] = roles[r.role] || []).push(r);
+  for (const [role, l] of Object.entries(roles)) { const last = l[l.length - 1], first = l[0], d = last.pts - first.pts;
+    h += `<div class="card"><div class="k khead">📈 Rank · ${esc(role === 'open' ? 'Open Queue' : OW.cap(role))}<span style="margin-left:auto;color:${d >= 0 ? 'var(--good)' : 'var(--bad)'}">${d >= 0 ? '+' : '−'}${Math.abs(d) >= 100 ? (Math.abs(d) / 100).toFixed(1) + ' tiers' : Math.abs(d) + '%'}</span></div>
+      <div style="display:flex;justify-content:space-between;margin:4px 0"><b>${esc(last.rank)}${last.prog != null ? ` · ${last.prog}%` : ''}</b><span class="small muted">${K.plural(l.length, 'match', 'matches')}</span></div>${spark(l.slice(-30).map(r => r.pts))}</div>`; }
+  if (!Object.keys(roles).length) h += `<p class="hint">📈 Rank progress shows up after Competitive matches (the PC helper reads the rank screen).</p>`;
+  const maps = o.mapList.filter(x => x.games >= 2 && x.wr != null).sort((a, b) => b.wr - a.wr || b.games - a.games);
+  if (maps.length) h += `<div class="sec">🗺️ Maps (2+ games)</div><div class="list">${maps.slice(0, 12).map(x => wrRow(x)).join('')}</div>`;
+  if (o.heroList.length) h += `<div class="sec">🦸 Heroes</div><div class="list">${o.heroList.slice(0, 12).map(x => wrRow(x)).join('')}</div>`;
+  if (o.mateList.length) h += `<div class="sec">👥 Played with (3+ games)</div><div class="list">${o.mateList.slice(0, 10).map(x => wrRow(x)).join('')}</div>`;
+  if (o.modeList.length) h += `<div class="sec">🎮 Modes</div><div class="list">${o.modeList.map(x => wrRow(x, x.sec ? `<span>${hm2(x.sec)}</span>` : '')).join('')}</div>`;
+  return h;
 }
 function matchesHtml() {
   const all = MT.all();
   let h = `<div class="row-btns" style="margin:0 0 12px"><button class="btn sm primary" type="button" data-act="shot">📷 Add from screenshot</button><button class="btn sm" type="button" data-act="pcapp">🖥️ From your PC</button></div>`;
   if (pcq.n) h += `<p class="small" style="margin:-4px 2px 12px">⏳ Reading ${K.plural(pcq.n, 'screenshot')} from your PC…</p>`;
   if (pcq.err) h += `<p class="small" style="margin:-4px 2px 12px;color:var(--bad)">🖥️ ${esc(pcq.err)}</p>`;
+  if (all.length) h += `<div class="seg" style="margin-bottom:12px">${[['list', '📋 Matches'], ['stats', '📊 Insights']].map(([k, l]) => `<button type="button" data-gview="${k}" aria-pressed="${gview === k}">${l}</button>`).join('')}</div>`;
+  if (all.length && gview === 'stats') return h + insightsHtml();
   if (!all.length) return h + `<p class="hint">Blizzard’s profile misses some modes (like 6v6 Quick Play and Open Queue). Screenshot your in-game match history, or use the PC app, to log every game.</p>`;
   const todayL = matchesOn(K.ymd()), wkL = all.filter(m => m.at > Date.now() - 7 * 864e5), today = wlSum(todayL), wk = wlSum(wkL);
   const tsum = l => l.reduce((a, m) => a + (m.dur || 0), 0), miss = l => l.some(m => !m.dur);
@@ -453,6 +486,7 @@ function pcSheet() {
   K.form({ title: '🖥️ Log games from your PC', saveLabel: 'Close', save() {}, fields: [{ type: 'html', k: 'h', html: `
     <div class="sec" style="margin-top:0">⭐ PC helper: records by itself</div>
     <p class="small" style="margin:0 0 8px">A tiny Windows tool. While you play it watches the screen (like screenshots; it never touches the game): when <b>VICTORY / DEFEAT / DRAW</b> shows it saves the match to Uquna, with mode and result. Open the <b>scoreboard (Tab)</b> once near the end of a match and your hero(es), eliminations, assists, deaths, damage and healing come along. Gamer Gains counts those deaths.</p>
+    <p class="small" style="margin:0 0 8px">Also: a <b>team check</b> panel when you open Tab a minute in (weak picks crossed out, swap tips), your <b>Play of the Game</b> clips, <b>rank progress</b> after Competitive, <b>Competitive Points</b>, a <b>tilt guard</b> after 3 losses in a row, <b>Gamer Gains</b> after each match and a <b>school-night reminder</b>. Turn any of them off by right-clicking the tray icon.</p>
     <ol class="steps small">
       <li>On your PC, download <a href="../pchelper/uquna-ow-helper.zip" download style="color:var(--ct);font-weight:700">uquna-ow-helper.zip</a> and unzip it (e.g. in Documents).</li>
       <li>Double-click <b>Start Uquna for Overwatch.bat</b> (if Windows warns: More info → Run anyway).</li>
@@ -472,6 +506,7 @@ function logDelta(a, b) { if ((a.v || 1) !== (b.v || 1)) return null; const qp =
   return { qp, cp, d: lmode === 'all' ? addD(qp, cp) : lmode === 'competitive' ? cp : qp }; }
 function logHtml() {
   const snaps = K.get('owsnaps', []) || [];
+  if (gview === 'stats' && MT.all().length) return matchesHtml();
   let h = matchesHtml() + `<div class="sec">From your public profile</div><div class="seg" style="margin-bottom:12px">${[['all', 'Both modes'], ['quickplay', 'Quick Play'], ['competitive', 'Competitive']].map(([k, l]) => `<button type="button" data-lmode="${k}" aria-pressed="${lmode === k}">${l}</button>`).join('')}</div>`;
   if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Uquna saves your stats every time it updates (and keeps one per day) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
   const rows = []; let wk = null; const since = K.addDays(K.ymd(), -7);
@@ -716,6 +751,8 @@ document.addEventListener('click', e => {
   else if (d.act === 'shot') shotImport();
   else if (d.act === 'pcapp') pcSheet();
   else if (d.act === 'cp') cpForm();
+  else if (d.gview) { gview = d.gview; render(); }
+  else if (d.gper) { gper = +d.gper; render(); }
   else if (d.match) matchSheet(d.match);
 });
 document.addEventListener('change', e => { if (e.target.matches('[data-mdiv]')) { const c = metaCfg(); c.div = e.target.value; K.put('owmeta', c); render(); } if (e.target.matches('[data-mregion]')) { const c = metaCfg(); c.region = e.target.value; K.put('owmeta', c); render(); } });

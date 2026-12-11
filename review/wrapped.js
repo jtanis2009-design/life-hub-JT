@@ -30,6 +30,9 @@
     if (r.anime) fun.push(`🎬 ${K.plural(r.anime, 'anime episode')}`);
     if (cans) fun.push(`🥤 ${K.plural(cans, 'Monster can')}`);
     if (fun.length) S.push({ bg: ['#b48cff', '#22123d'], i: '🎉', h: 'Your fun', list: fun });
+    /* Overwatch week (from logged matches) */
+    if (r.owGames >= 3 && (r.owTop || r.owPotg || r.owStreak)) S.push({ bg: ['#ff8a3d', '#3a1a08'], i: '🎮', h: 'Your Overwatch week', big: String(r.owGames), unit: `games · ${Math.round(r.owWins / r.owGames * 100)}% won`,
+      list: [r.owHours ? `⏱️ ${r.owHours} hours played` : '', r.owTop ? `🦸 Most played: ${r.owTop}` : '', r.owMap ? `🗺️ Best map: ${r.owMap}` : '', r.owStreak >= 2 ? `🔥 Longest win streak: ${r.owStreak}` : '', r.owPotg ? `🏆 ${r.owPotg} Play${r.owPotg > 1 ? 's' : ''} of the Game` : ''].filter(Boolean) });
     /* Wilds + Hatchery */
     try { const ws = K.get('wilds', null); if (ws) { const t0 = K.fromYmd(start).getTime(), t1 = t0 + 7 * 864e5, hl = (ws.hatchLog || []).filter(x => x.t >= t0 && x.t < t1), W = window.Wilds;
       const shiny = hl.filter(x => x.look === 'sh').length, nw = hl.filter(x => x.isNew).length, top = hl[0] && W ? W.byKey(hl[0].k) : null;
