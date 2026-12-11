@@ -3013,11 +3013,11 @@ function foodSearch(q){
   .then(function(list){
     if(seq!==searchSeq) return;
     var out=myFoodMatches(q).concat(list.map(offItem).filter(Boolean)).slice(0,10);
-    S.food.search={q:q,results:out,done:true}; paintSearch();
+    S.food.search={q:q,results:out,done:true}; paintSearch(); autoFillAfterSearch(q,out);
   })
   .catch(function(e){
     if(seq!==searchSeq) return;
-    S.food.search={q:q,results:myFoodMatches(q),err:lookupErr(e)}; paintSearch();
+    S.food.search={q:q,results:myFoodMatches(q),err:lookupErr(e)}; paintSearch(); autoFillAfterSearch(q,[]);
   });
 }
 function namePrompt(q){
@@ -3046,6 +3046,205 @@ function aiFood(){
     if(S.food.search){ S.food.search.ai=false; S.food.search.err=photoErr(e).replace('that photo','that meal'); }
     paintSearch();
   });
+}
+
+/* ================= ✨ AUTOFILL: type a name, the numbers fill in =================
+   1) everyday foods below (instant, works offline)  2) your own saved foods  3) a close product match  4) an AI estimate.
+   Per 100 g: kcal, protein, carbs, fat · then a normal portion in grams and what that portion is. Amounts in the name win: "200g chicken", "2 eggs". */
+var GENERIC=[
+ ['egg|eggs|ei|eieren|boiled egg|gekookt ei',143,12.6,0.7,9.5,55,'1 egg'],
+ ['fried egg|gebakken ei|spiegelei',196,13.6,0.8,15,60,'1 egg'],
+ ['scrambled eggs|roerei',166,11,1.6,12.5,120,'2 eggs'],
+ ['banana|banaan|bananen',89,1.1,22.8,0.3,120,'1 banana'],
+ ['apple|appel|appels',52,0.3,13.8,0.2,180,'1 apple'],
+ ['orange|sinaasappel',47,0.9,11.8,0.1,160,'1 orange'],
+ ['pear|peer',57,0.4,15,0.1,170,'1 pear'],
+ ['mandarin|mandarijn|clementine',53,0.8,13.3,0.3,75,'1 mandarin'],
+ ['grapes|druiven',69,0.7,18,0.2,100,'a handful'],
+ ['strawberries|aardbeien',32,0.7,7.7,0.3,150,'a bowl'],
+ ['blueberries|blauwe bessen',57,0.7,14.5,0.3,100,'a bowl'],
+ ['kiwi',61,1.1,14.7,0.5,75,'1 kiwi'],
+ ['avocado',160,2,8.5,14.7,100,'half an avocado'],
+ ['chicken breast|chicken|kipfilet|kip|grilled chicken',165,31,0,3.6,150,'1 breast'],
+ ['chicken thigh|kippendij|kippendijen',209,26,0,10.9,120,'1 thigh'],
+ ['minced beef|ground beef|gehakt|rundergehakt',250,26,0,15,125,'a portion'],
+ ['steak|biefstuk',217,26,0,12,150,'1 steak'],
+ ['salmon|zalm',208,20,0,13,125,'1 fillet'],
+ ['tuna|tonijn|canned tuna',116,26,0,1,110,'1 can (drained)'],
+ ['shrimp|prawns|garnalen',99,24,0.2,0.3,100,'a portion'],
+ ['cod|kabeljauw|white fish|witvis',82,18,0,0.7,125,'1 fillet'],
+ ['tofu',144,15.6,2.8,8.7,125,'a portion'],
+ ['rice|white rice|rijst|witte rijst|cooked rice',130,2.7,28,0.3,200,'a plate portion (cooked)'],
+ ['brown rice|zilvervliesrijst',123,2.7,25.6,1,200,'a plate portion (cooked)'],
+ ['pasta|spaghetti|macaroni|penne|cooked pasta',158,5.8,31,0.9,220,'a plate portion (cooked)'],
+ ['potatoes|potato|aardappelen|aardappel|boiled potatoes',87,1.9,20,0.1,250,'a plate portion'],
+ ['fries|french fries|patat|friet|frietjes',312,3.4,41,15,150,'a medium portion'],
+ ['sweet potato|zoete aardappel',86,1.6,20,0.1,200,'1 sweet potato'],
+ ['bread|slice of bread|brood|boterham|sneetje brood|whole wheat bread|volkorenbrood|bruin brood',247,10,41,3.4,35,'1 slice'],
+ ['white bread|wit brood',265,9,49,3.2,35,'1 slice'],
+ ['toast|toastje',313,11,56,4,10,'1 toast'],
+ ['croissant',406,8,46,21,60,'1 croissant'],
+ ['bagel',257,10,50,1.6,90,'1 bagel'],
+ ['wrap|tortilla',310,8.5,52,7.5,60,'1 wrap'],
+ ['oats|oatmeal|havermout|porridge oats',379,13,67,6.5,50,'a bowl (dry)'],
+ ['porridge|pap|havermoutpap',85,3.5,12,2.3,300,'a bowl (made with milk)'],
+ ['muesli|granola',400,9,64,10,60,'a bowl'],
+ ['cornflakes',378,7,84,0.9,40,'a bowl'],
+ ['milk|melk|halfvolle melk|semi skimmed milk',46,3.4,4.8,1.5,250,'1 glass'],
+ ['whole milk|volle melk',61,3.3,4.6,3.4,250,'1 glass'],
+ ['chocolate milk|chocomel|chocolademelk',75,3.4,10.5,2,250,'1 glass'],
+ ['yogurt|yoghurt|plain yogurt|halfvolle yoghurt',51,4,4.7,1.5,200,'a bowl'],
+ ['greek yogurt|griekse yoghurt',97,9,3.6,5,150,'a bowl'],
+ ['skyr',63,11,4,0.2,150,'a bowl'],
+ ['quark|kwark|magere kwark',58,10,4,0.2,250,'a bowl'],
+ ['cottage cheese|huttenkase|hüttenkäse',98,11,3.4,4.3,150,'a bowl'],
+ ['cheese|kaas|gouda|slice of cheese|plakje kaas',356,25,0,28,20,'1 slice'],
+ ['butter|boter|roomboter',717,0.9,0.1,81,10,'for 1 slice'],
+ ['peanut butter|pindakaas',588,25,20,50,15,'for 1 slice'],
+ ['chocolate spread|nutella|hazelnootpasta',539,6,57,31,15,'for 1 slice'],
+ ['hagelslag|chocolate sprinkles',480,5,70,20,15,'for 1 slice'],
+ ['jam|jelly|jam spread',250,0.4,62,0.1,15,'for 1 slice'],
+ ['ham|ham slice|plakje ham',110,18,1,4,20,'1 slice'],
+ ['chicken fillet slice|kipfilet beleg',105,22,1,1.5,20,'1 slice'],
+ ['salami',407,22,1,35,15,'3 slices'],
+ ['almonds|amandelen',579,21,22,50,30,'a handful'],
+ ['peanuts|pinda|pindas|pinda\'s',567,26,16,49,30,'a handful'],
+ ['nuts|mixed nuts|noten|gemengde noten',607,20,21,54,30,'a handful'],
+ ['broccoli',34,2.8,7,0.4,150,'a portion'],
+ ['salad|sla|green salad|salade',20,1.3,3,0.2,100,'a side'],
+ ['vegetables|groente|groenten|mixed vegetables',40,2,7,0.3,200,'a portion'],
+ ['carrot|carrots|wortel|wortels|worteltjes',41,0.9,9.6,0.2,100,'a portion'],
+ ['cucumber|komkommer',15,0.7,3.6,0.1,100,'half'],
+ ['tomato|tomaat|tomaten',18,0.9,3.9,0.2,100,'1 tomato'],
+ ['beans|bonen|kidney beans|kidneybonen',127,8.7,22.8,0.5,150,'a portion'],
+ ['chickpeas|kikkererwten',164,8.9,27,2.6,150,'a portion'],
+ ['lentils|linzen',116,9,20,0.4,150,'a portion'],
+ ['pizza|slice of pizza|pizza slice|pizzapunt',266,11,33,10,110,'1 slice'],
+ ['whole pizza|hele pizza|frozen pizza|diepvriespizza',250,10,30,10,350,'1 pizza'],
+ ['burger|hamburger',254,13,30,9,220,'1 burger'],
+ ['big mac',257,12,20,15,215,'1 Big Mac'],
+ ['kapsalon',220,11,15,13,500,'1 kapsalon'],
+ ['doner|döner|doner kebab|kebab|broodje doner|broodje kebab',215,12,20,10,350,'1 sandwich'],
+ ['shoarma|broodje shoarma',220,13,18,11,350,'1 sandwich'],
+ ['frikandel|frikadel',240,11,9,18,70,'1 frikandel'],
+ ['kroket|croquette',240,7,22,13,70,'1 kroket'],
+ ['broodje kroket',260,8,30,12,130,'1 sandwich'],
+ ['kaassoufle|kaassouffle|cheese souffle',300,8,25,19,70,'1 piece'],
+ ['nuggets|chicken nuggets|kipnuggets',296,15,18,18,100,'6 nuggets'],
+ ['sushi',150,6,28,1.5,200,'8 pieces'],
+ ['soup|soep|tomato soup|tomatensoep',40,1.5,6,1,250,'a bowl'],
+ ['pea soup|erwtensoep|snert',90,5.5,9,3.5,300,'a bowl'],
+ ['stamppot',110,4,12,5,400,'a plate'],
+ ['nasi|nasi goreng',160,6,20,6,350,'a plate'],
+ ['bami|bami goreng',160,6,20,6,350,'a plate'],
+ ['lasagna|lasagne',135,8,13,5.5,350,'a portion'],
+ ['spaghetti bolognese|pasta bolognese',150,7.5,18,5,400,'a plate'],
+ ['chicken and rice|kip met rijst',140,13,17,2.5,400,'a plate'],
+ ['protein shake|eiwitshake|whey shake|whey',375,75,8,5,30,'1 scoop'],
+ ['protein bar|eiwitreep|proteinbar',360,32,35,10,55,'1 bar'],
+ ['chocolate|chocolade|milk chocolate|melkchocolade',535,7.6,59,30,25,'a few pieces'],
+ ['chips|crisps|paprika chips',536,6,53,33,40,'a small bowl'],
+ ['cookie|koekje|biscuit',480,6,68,20,15,'1 cookie'],
+ ['stroopwafel',450,3.5,65,19,30,'1 stroopwafel'],
+ ['ontbijtkoek|gingerbread',310,4,72,1.5,25,'1 slice'],
+ ['ice cream|ijs|ijsje',207,3.5,24,11,100,'2 scoops'],
+ ['cake|taart|piece of cake|stuk taart',370,5,50,17,90,'1 slice'],
+ ['donut|doughnut',452,5,51,25,60,'1 donut'],
+ ['pancake|pancakes|pannenkoek|pannenkoeken',227,6.4,28,9.7,100,'1 pancake'],
+ ['poffertjes',260,6,38,9,150,'a portion'],
+ ['rice cake|rijstwafel|rijstwafels',387,8,81,3,8,'1 rice cake'],
+ ['cola|coke|coca cola',42,0,10.6,0,330,'1 can'],
+ ['cola zero|coke zero|diet coke|cola light|pepsi max',0.3,0,0,0,330,'1 can'],
+ ['orange juice|jus d\'orange|sinaasappelsap',45,0.7,10.4,0.2,250,'1 glass'],
+ ['apple juice|appelsap',46,0.1,11.3,0.1,250,'1 glass'],
+ ['monster|monster energy|energy drink',47,0,12,0,500,'1 can'],
+ ['monster ultra|monster zero|ultra white|ultra|sugar free energy drink',2,0,0.9,0,500,'1 can'],
+ ['red bull|redbull',46,0,11,0,250,'1 can'],
+ ['coffee|koffie|black coffee|espresso',2,0.1,0,0,150,'1 cup'],
+ ['cappuccino',40,2.2,3.5,2,180,'1 cup'],
+ ['latte|caffe latte|latte macchiato',50,3,4.6,2.2,250,'1 glass'],
+ ['tea|thee',1,0,0.2,0,250,'1 cup'],
+ ['beer|bier|pils',43,0.5,3.6,0,330,'1 can'],
+ ['water|sparkling water|spa',0,0,0,0,250,'1 glass']
+];
+var GEN_IDX=null;
+function genIndex(){ if(GEN_IDX) return GEN_IDX; GEN_IDX={}; GENERIC.forEach(function(g){ g[0].split('|').forEach(function(a){ GEN_IDX[normFood(a)]=g; }); }); return GEN_IDX; }
+function normFood(s){ return String(s||'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9äöüé ]+/g,' ').replace(/\b(a|an|the|een|de|het|some|wat|of|van|portion|portie|plate|bord|bowl|kom|met|with)\b/g,' ').replace(/\s+/g,' ').trim(); }
+/* "200g chicken", "chicken 200 gram", "2 eggs", "half a pizza" → {grams|count, text} */
+function foodAmount(q){
+  var t=String(q||'').toLowerCase().trim(), g=0, n=0, m;
+  if((m=t.match(/(\d+(?:[.,]\d+)?)\s*(g|gr|gram|grams|grammen|ml|milliliter)\b/))){ g=parseFloat(m[1].replace(',','.')); t=t.replace(m[0],' '); }
+  else if((m=t.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilo|l|liter|litre)\b/))){ g=parseFloat(m[1].replace(',','.'))*1000; t=t.replace(m[0],' '); }
+  else if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*(x|×|stuks?|pieces?|slices?|plakjes?|sneetjes?|cans?|blikjes?|glasses?|glazen?|scoops?|schepjes?)?\s+/))){ n=parseFloat(m[1].replace(',','.')); t=t.slice(m[0].length); }
+  else if((m=t.match(/^(half|halve|een halve|a half)\s+/))){ n=0.5; t=t.slice(m[0].length); }
+  return {grams:g,count:n,text:t.replace(/\s+/g,' ').trim()};
+}
+function genericFor(text){
+  var idx=genIndex(), k=normFood(text); if(!k) return null;
+  if(idx[k]) return idx[k];
+  var sing=k.replace(/(en|s)$/,''); if(idx[sing]) return idx[sing];
+  return null;
+}
+function foodFrom(per100,portionG,amt,label){
+  var g=amt.grams||(amt.count?amt.count*portionG:portionG);
+  return {grams:Math.round(g),kcal:Math.round(per100.k*g/100),protein:Math.round(per100.p*g/10)/10,carbs:Math.round(per100.c*g/10)/10,fat:Math.round(per100.f*g/10)/10,
+    note:(amt.grams?fmt(g)+' g':amt.count?fmt(amt.count)+'× '+label.replace(/^1 /,'')+' ('+Math.round(g)+' g)':label+' ('+Math.round(g)+' g)')};
+}
+/* instant guess from the built-in list or your own foods; null when it doesn't know */
+function quickGuess(q){
+  var a=foodAmount(q); if(a.text.length<2) return null;
+  var mine=(S.profile.myFoods||[]).filter(function(f){ return normFood(f.name)===normFood(a.text); })[0];
+  if(mine){ var r=foodFrom({k:num(mine.k100),p:num(mine.p100),c:num(mine.c100),f:num(mine.f100)},num(mine.serving)||100,a,'1 serving'); r.from='your saved '+mine.name; return r; }
+  var gen=genericFor(a.text);
+  if(gen){ var r2=foodFrom({k:gen[1],p:gen[2],c:gen[3],f:gen[4]},gen[5],a,gen[6]); r2.from='typical values'; return r2; }
+  return null;
+}
+/* a product from the database only counts when every word you typed is in its name */
+function strongMatch(q,results){
+  var w=normFood(foodAmount(q).text).split(' ').filter(function(x){ return x.length>1; }); if(!w.length) return null;
+  return (results||[]).filter(function(r){ var n=normFood(r.name); return w.every(function(x){ return n.indexOf(x)>=0; }); })[0]||null;
+}
+function fillNums(pd,r,why){
+  if(!pd||pd.manualNums) return;
+  pd.kcal=r.kcal; pd.protein=Math.round(r.protein); pd.carbs=Math.round(r.carbs); pd.fat=Math.round(r.fat);
+  pd.autoQ=String(pd.name||''); pd.assumptions=why;
+  [['p-kcal','kcal'],['p-protein','protein'],['p-carbs','carbs'],['p-fat','fat']].forEach(function(x){ var el=document.querySelector('[data-in="'+x[0]+'"]'); if(el) el.value=pd[x[1]]; });
+  var n=document.getElementById('autofill'); if(n){ n.hidden=!why; n.textContent=why?'✨ '+T_(why):''; }
+}
+function clearFill(pd){
+  if(!pd||pd.manualNums||!pd.autoQ) return;
+  pd.items=[]; fillNums(pd,{kcal:'',protein:'',carbs:'',fat:''},''); pd.autoQ='';
+}
+/* while typing: instant guess, then (after the product search) a close product, then (after a pause) the AI */
+var aiFillT=0, aiFillSeq=0;
+function autoFill(q){
+  var pd=S.food.pending; if(!pd||pd.editId||pd.manualNums) return;
+  clearTimeout(aiFillT); aiFillSeq++;
+  var g=quickGuess(q);
+  if(g){ pd.items=[]; fillNums(pd,g,'Filled in: '+g.note+', '+g.from+'. Change anything that’s off.'); return true; }
+  clearFill(pd); return false;
+}
+function autoFillAfterSearch(q,results){
+  var pd=S.food.pending; if(!pd||pd.editId||pd.manualNums||String(pd.name||'').trim()!==q) return;
+  if(quickGuess(q)) return;
+  var m=strongMatch(q,results), a=foodAmount(q);
+  if(m&&m.per){ var r=foodFrom({k:m.per.kcal*100,p:m.per.protein*100,c:m.per.carbs*100,f:m.per.fat*100},m.grams,a,m.serving?'1 serving':'100 g');
+    pd.items=[]; fillNums(pd,r,'Filled in: '+r.note+' of '+m.name+'. Change anything that’s off.'); return; }
+  if(aiMode()==='rules') return;
+  var seq=++aiFillSeq;
+  aiFillT=setTimeout(function(){ aiFillName(q,seq); },1500);     /* only once you stop typing: saves your AI quota */
+}
+function aiFillName(q,seq){
+  var pd=S.food.pending; if(!pd||pd.manualNums||String(pd.name||'').trim()!==q) return Promise.resolve(false);
+  var n=document.getElementById('autofill'); if(n){ n.hidden=false; n.textContent='✨ '+T_('Estimating…'); }
+  return (S.sample?S.sample(namePrompt(q)):geminiCall(namePrompt(q),{json:true})).then(function(res){
+    if(seq!=null&&seq!==aiFillSeq) return false;
+    var cur=S.food.pending; if(cur!==pd||pd.manualNums||String(pd.name||'').trim()!==q) return false;
+    var d=looseJSON(res&&res.text); if(!d) throw new Error('unreadable');
+    pd.items=prepItems(d.items); recalc(pd); pd.source='ai'; pd.confidence=String(d.confidence||'');
+    fillNums(pd,{kcal:pd.kcal,protein:pd.protein,carbs:pd.carbs,fat:pd.fat},'AI estimate'+(d.assumptions?': '+String(d.assumptions).replace(/[.\s]+$/,''):'')+'. Change anything that’s off.');
+    return true;
+  }).catch(function(){ var n2=document.getElementById('autofill'); if(n2&&seq===aiFillSeq){ n2.textContent=''; n2.hidden=true; } return false; });
 }
 
 /* ---- barcode: its own layer outside #app so a redraw never kills the camera ---- */
@@ -3279,6 +3478,7 @@ function mealEditor(pd){
 
   h+='<div class="fld" style="margin-bottom:4px"><label>Meal</label>'
     + '<input data-fkey="pn" data-in="p-name" value="'+esc(pd.name||'')+'" placeholder="e.g. Chicken and rice"></div>';
+  if(!isEdit) h+='<div id="autofill" class="fs-hint" style="color:var(--acc)"'+(pd.autoQ&&pd.assumptions?'':' hidden')+'>'+(pd.autoQ&&pd.assumptions?'✨ '+esc(T_(pd.assumptions)):'')+'</div>';
   if(pd.source==='manual'&&!isEdit&&!hasItems) h+='<div id="fsres" class="fsres">'+searchHTML()+'</div>';
 
   if(hasItems){
@@ -10210,12 +10410,20 @@ document.addEventListener('click',function(ev){
   if(act==='save-meal'){
     var pd=S.food.pending; if(!pd) return;
     if(!num(pd.kcal)&&!String(pd.name||'').trim()){ toast('Give it a name or some calories'); return; }
+    if(!num(pd.kcal)&&!pd.manualNums&&!pd.editId&&!pd.filling){
+      var nm0=String(pd.name).trim(), qg=quickGuess(nm0);
+      if(qg) fillNums(pd,qg,'Filled in: '+qg.note+', '+qg.from+'.');
+      else { var sm=strongMatch(nm0,S.food.search&&S.food.search.results);
+        if(sm&&sm.per){ var r3=foodFrom({k:sm.per.kcal*100,p:sm.per.protein*100,c:sm.per.carbs*100,f:sm.per.fat*100},sm.grams,foodAmount(nm0),'1 serving'); fillNums(pd,r3,'Filled in from '+sm.name+'.'); }
+        else if(aiMode()!=='rules'){ pd.filling=true; t.disabled=true; t.textContent=T_('Estimating…');
+          aiFillName(nm0,null).then(function(ok){ pd.filling=false; if(!ok){ toast('Couldn’t estimate that. Type the calories in.'); render(); return; } var sb=document.querySelector('[data-act="save-meal"]'); if(sb){ sb.disabled=false; sb.click(); } else render(); }); return; } }
+    }
     put('meals',{
       id:pd.editId||uid(), date:pd.date||foodDate(), at:pd.at||Date.now(),
       name:String(pd.name||'Meal').trim()||'Meal',
       kcal:Math.round(num(pd.kcal)), protein:Math.round(num(pd.protein)),
       carbs:Math.round(num(pd.carbs)), fat:Math.round(num(pd.fat)),
-      note:String(pd.assumptions||pd.note||''), thumb:pd.thumb||(pd.thumbs&&pd.thumbs[0])||'',
+      note:String(pd.assumptions||pd.note||'').replace(' Change anything that’s off.',''), thumb:pd.thumb||(pd.thumbs&&pd.thumbs[0])||'',
       source:pd.source||'manual',
       items:(pd.items||[]).map(function(i){
         var o={name:i.name,grams:num(i.grams),kcal:num(i.kcal),
@@ -10492,8 +10700,9 @@ function inputMain(ev){
     var f={'p-name':'name','p-kcal':'kcal','p-protein':'protein','p-carbs':'carbs',
            'p-fat':'fat','p-hint':'hint'}[kind];
     if(f) S.food.pending[f]=v;
-    if(kind==='p-name'&&S.food.pending.source==='manual'&&!S.food.pending.editId
-       &&!(S.food.pending.items&&S.food.pending.items.length)) foodSearchSoon(v);
+    if(/^p-(kcal|protein|carbs|fat)$/.test(kind)){ S.food.pending.manualNums=true; S.food.pending.items=[]; clearTimeout(aiFillT); aiFillSeq++; var af=document.getElementById('autofill'); if(af) af.hidden=true; S.food.pending.assumptions=''; }
+    if(kind==='p-name'&&(S.food.pending.source==='manual'||S.food.pending.autoQ)&&!S.food.pending.editId
+       &&!(S.food.pending.items&&S.food.pending.items.length&&!S.food.pending.autoQ)){ S.food.pending.source='manual'; autoFill(v); foodSearchSoon(v); }
     return;                       /* no re-render: keeps the keyboard and caret steady */
   }
   if(kind==='i-grams'){
