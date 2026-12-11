@@ -74,10 +74,11 @@ function parseRoster() {   /* roster_0..roster_N: JSON with each player; take yo
   return mine;
 }
 const pick = (o, re) => { if (!o) return null; for (const [k, v] of Object.entries(o)) if (re.test(k) && v !== '' && v != null && !isNaN(+v)) return +v; return null; };
-function modeOf(text) {
-  const t = low(text);
-  return { mode: /compet|ranked(?!.*un)/.test(t) && !/unranked/.test(t) ? 'comp' : /quick|unranked|qp/.test(t) ? 'qp' : /arcade/.test(t) ? 'arcade' : /stadium/.test(t) ? 'stadium' : t ? 'other' : '',
-    six: /6v6|6 v 6/.test(t), queue: /open/.test(t) ? 'open' : /role/.test(t) ? 'role' : '' };
+function modeOf(text) {   /* Stadium first (it has its own ranked), then Competitive / Quick Play; fmt = 6v6, 5v5, 2v2v2, … */
+  const t = low(text), fm = t.match(/(\d)\s*v\s*(\d)(?:\s*v\s*(\d))?/), fmt = fm ? fm.slice(1).filter(Boolean).join('v') : '';
+  const comp = /compet|\branked/.test(t) && !/unranked/.test(t);
+  return { mode: /stadium/.test(t) ? 'stadium' : comp ? 'comp' : /quick|unranked|\bqp\b/.test(t) ? 'qp' : /arcade/.test(t) ? 'arcade' : t ? 'other' : '',
+    ranked: comp, fmt, six: fmt === '6v6', queue: /open/.test(t) ? 'open' : /role/.test(t) ? 'role' : '' };
 }
 function resultOf(v) { const t = low(v); return /victory|win/.test(t) ? 'win' : /defeat|loss|lose|lost/.test(t) ? 'loss' : /draw|tie/.test(t) ? 'draw' : ''; }
 function endMatch(why) {
@@ -89,7 +90,7 @@ function endMatch(why) {
     const md = modeOf(label), result = resultOf(info.match_outcome || info.outcome || info.result || m.outcome);
     const end = Date.now(), dur = Math.round((end - m.start) / 1000);
     if (/practice|training|tutorial|custom|lobby/.test(low(label)) || (!result && dur < 120)) { log('skipped', `${label || 'no mode'} · ${dur}s · ${why}`); notify(); return; }
-    const match = { id: 'pc' + m.start.toString(36), at: end, start: m.start, dur, map: info.map_name || info.map || '', label, mode: md.mode, six: md.six, queue: md.queue, result,
+    const match = { id: 'pc' + m.start.toString(36), at: end, start: m.start, dur, map: info.map_name || info.map || '', label, mode: md.mode, ranked: md.ranked, fmt: md.fmt, six: md.six, queue: md.queue, result,
       score: info.score || info.match_score || '', hero: (me && (me.hero_name || me.hero)) || info.hero_name || info.hero || '',
       k: Math.max(m.k, pick(me, /^(kills|eliminations|elims)$/) || 0), d: Math.max(m.d, pick(me, /^deaths$/) || 0), a: Math.max(m.a, pick(me, /^assists$/) || 0),
       dmg: pick(me, /damage|dmg/), heal: pick(me, /heal/), src: 'pc', created: end, why };

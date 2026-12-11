@@ -2,7 +2,7 @@
 const bg = overwolf.windows.getMainWindow().UQ;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-const MODE = m => (m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : m.label || 'Match') + (m.six ? ' 6v6' : '') + (m.queue ? ` · ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
+const MODE = m => (m.mode === 'stadium' ? 'Stadium' + (m.ranked ? ' Ranked' : '') : m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : m.mode === 'arcade' ? 'Arcade' : m.label || 'Match') + (m.fmt && m.fmt !== '5v5' ? ' ' + m.fmt : m.six ? ' 6v6' : '') + (m.queue ? ` · ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
 let err = '';
 function render() {
   const s = bg.state(), a = s.auth;

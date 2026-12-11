@@ -4,7 +4,7 @@
   "meta": {
     "name": "Uquna for Overwatch",
     "author": "Uquna",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minimum-overwolf-version": "0.160.0",
     "description": "Sends every Overwatch match you finish (map, mode, win or loss, hero, kills and deaths) to your Uquna account.",
     "dock_button_title": "Uquna",

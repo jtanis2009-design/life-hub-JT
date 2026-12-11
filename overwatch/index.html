@@ -331,8 +331,9 @@ function roleTabs() { return `<div class="tabs">${[['all', 'All'], ['tank', 'Tan
 /* ---------- 🎮 matches you logged: from the PC app (Overwolf) or match-history screenshots ----------
    hub.owmatches = [{ id, at (end, ms), map, label, mode 'qp'|'comp'|…, six, queue 'open'|'role', result 'win'|'loss'|'draw', score, dur (s), hero, k, d, a, src 'pc'|'shot' }] */
 const MT = K.coll('owmatches');
-const mName = m => (m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : m.mode === 'arcade' ? 'Arcade' : m.mode === 'stadium' ? 'Stadium' : m.label || 'Match') + (m.six ? ' 6v6' : '') + (m.queue ? ` · ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
-const mKey = m => (m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : mName(m)) + (m.six ? ' 6v6' : '') + (m.mode === 'comp' && m.queue ? ` ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
+const mFmt = m => m.fmt && m.fmt !== '5v5' ? ' ' + m.fmt : m.six ? ' 6v6' : '';
+const mName = m => (m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : m.mode === 'arcade' ? 'Arcade' : m.mode === 'stadium' ? 'Stadium' + (m.ranked ? ' Ranked' : '') : m.label || 'Match') + mFmt(m) + (m.queue ? ` · ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
+const mKey = m => m.mode === 'comp' || m.mode === 'qp' ? (m.mode === 'comp' ? 'Competitive' : 'Quick Play') + mFmt(m) + (m.mode === 'comp' && m.queue ? ` ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '') : mName(m);
 const mDur = s => s ? `${Math.floor(s / 60)}:${K.pad(s % 60)}` : '';
 const RES = { win: ['Victory', 'var(--good)'], loss: ['Defeat', 'var(--bad)'], draw: ['Draw', 'var(--muted)'] };
 function matchesOn(day) { return MT.all().filter(m => K.ymd(new Date(m.at)) === day).sort((a, b) => b.at - a.at); }
@@ -368,14 +369,14 @@ function shotImport() {
   const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
   i.onchange = async () => { const files = [...i.files].slice(0, 6); if (!files.length) return; K.toast(`Reading ${K.plural(files.length, 'screenshot')}…`);
     try { if (!K.ai) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '../lib/ai.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
-      const raw = await K.ai('Screenshots of the Overwatch in-game match history (one row per match: map name, the mode in two lines like "UNRANKED / 6V6 QUICK PLAY" or "COMPETITIVE / OPEN QUEUE", "2 HOURS AGO - 13:02" where 13:02 is the match length, and VICTORY!/DEFEAT!/DRAW with a score like "3-0"). Screenshots may overlap: list each match once. Reply JSON only: {"games":[{"map":"Busan","mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other","six":true|false (6v6),"queue":"open"|"role"|null,"label":"6v6 Quick Play","agoMin":number (minutes ago: "5 minutes ago"=5, "1 hour ago"=60, "2 hours ago"=120, "yesterday"=1440),"dur":"13:02","result":"win"|"loss"|"draw","score":"2-1"|null}]}', { json: true, images: files });
+      const raw = await K.ai('Screenshots of the Overwatch in-game match history (one row per match: map name, the mode in two lines like "UNRANKED / 6V6 QUICK PLAY" or "COMPETITIVE / OPEN QUEUE", "2 HOURS AGO - 13:02" where 13:02 is the match length, and VICTORY!/DEFEAT!/DRAW with a score like "3-0"). Screenshots may overlap: list each match once. Reply JSON only: {"games":[{"map":"Busan","mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other","ranked":true|false (competitive/ranked, also for Stadium),"fmt":"6v6"|"5v5"|"2v2v2"|null (team format if shown),"queue":"open"|"role"|null,"label":"6v6 Quick Play","agoMin":number (minutes ago: "5 minutes ago"=5, "1 hour ago"=60, "2 hours ago"=120, "yesterday"=1440),"dur":"13:02","result":"win"|"loss"|"draw","score":"2-1"|null}]}', { json: true, images: files });
       const j = JSON.parse(String(raw).replace(/^```json|```$/g, '').trim()), shotAt = Math.max(...files.map(f => f.lastModified || 0)) || Date.now();
       const have = MT.all(); let add = 0, dup = 0;
       for (const g of j.games || []) {
         const dur = durSec(g.dur), at = shotAt - (+g.agoMin || 0) * 60000, map = String(g.map || '').trim(); if (!map) continue;
         const res = { win: 'win', loss: 'loss', draw: 'draw' }[g.result] || '';
         if (have.some(m => m.map.toLowerCase() === map.toLowerCase() && (!dur || !m.dur || Math.abs(m.dur - dur) <= 3) && (m.result || res) === res && Math.abs(m.at - at) < 3 * 36e5)) { dup++; continue; }
-        const m = { id: 'sh' + Math.round(at).toString(36) + map.slice(0, 3).toLowerCase(), at: Math.round(at), map, label: g.label || '', mode: { quickplay: 'qp', competitive: 'comp' }[g.mode] || g.mode || '', six: !!g.six, queue: g.queue || '', result: res, score: g.score || '', dur, src: 'shot' };
+        const m = { id: 'sh' + Math.round(at).toString(36) + map.slice(0, 3).toLowerCase(), at: Math.round(at), map, label: g.label || '', mode: { quickplay: 'qp', competitive: 'comp' }[g.mode] || g.mode || '', ranked: !!g.ranked, fmt: g.fmt || '', six: g.fmt === '6v6' || !!g.six, queue: g.queue || '', result: res, score: g.score || '', dur, src: 'shot' };
         MT.upsert(m); have.push(m); add++;
       }
       render(); K.toast(add ? `Added ${K.plural(add, 'match', 'matches')}${dup ? ` (${dup} already there)` : ''} ✓` : dup ? 'Those matches are already in your log.' : 'Couldn’t find matches in that screenshot.');
