@@ -156,9 +156,12 @@ const TOOLS = [
   { name: 'change_school_day', description: 'Change school on one day: school starts later ("first two hours are cancelled", "school starts at 10:30 tomorrow"), ends early, or no school at all. The school alarm and the bus plan move with it by themselves. Use when they say school/lessons change; if they only talk about the alarm, use change_alarm.', parameters: obj({ date: S('YYYY-MM-DD'), starts_at: S('HH:MM the first lesson now starts, optional'), ends_at: S('HH:MM school now ends, optional'), no_school: Bo('true = no school that day'), reset: Bo('true = back to the normal timetable') }, ['date']) },
   { name: 'read_app', description: 'Read ALL saved data of any app in Uquna (also the ones the other tools don’t cover). Apps: ' + Object.keys(APP_KEYS()).join(', ') + '. Use it whenever they ask about something you can’t see otherwise.', parameters: obj({ app: S('app name'), query: S('optional words to only keep matching items') }, ['app']) },
   { name: 'edit_item', description: 'Change or delete one saved item in any app (a to-do, event, note, grade, shift, payment, habit, countdown, anime, clothing item, …) when no other tool fits. First find it with read_app or search.', parameters: obj({ app: S('app name'), find: S('words from the item (title/name) or its id'), changes_json: S('JSON object with the fields to change, e.g. {"date":"2026-12-12","start":"10:00"}. Empty when deleting.'), delete: Bo('true = delete the item') }, ['app', 'find']) },
+  { name: 'now_playing', description: 'The song / podcast / video playing on THIS phone right now (Spotify, YouTube Music, any player): title, artist, app, paused or playing. Use for "what song is this", "what am I listening to".', parameters: obj({}) },
+  { name: 'media_control', description: 'Control the music playing on THIS phone: play, pause, next or previous. (For a PC use pc_command.)', parameters: obj({ action: S('play, pause, next or previous') }, ['action']) },
+  { name: 'plan_trip', description: 'Public transport (and walking) from one place to another in the Netherlands/Europe: when to leave, which lines, transfers and arrival time. Use for "how long until I am at X", "how do I get to X", "when do I need to leave for X". Without from it uses where they are now.', parameters: obj({ to: S('destination: address, stop or place, e.g. "Langeweg 120, Middelharnis"'), from: S('start: address, stop or place, e.g. "metro Beurs Rotterdam" (optional: their location now)'), time: S('YYYY-MM-DDTHH:MM, optional (default now)'), arrive_by: Bo('time is when they must arrive (default false = leave at)') }, ['to']) },
   { name: 'run_routine', description: 'Run one of the user’s routines by name (e.g. "goodnight", "gym mode"). Returns its steps; then do those steps with the other tools.', parameters: obj({ name: S('routine name') }, ['name']) },
 ];
-const READS = new Set(['list_alarms', 'read_app', 'get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget', 'next_bus', 'water_status', 'log_water', 'sleep_status', 'workout_today', 'find_deals', 'run_routine', 'watch_status', 'open_app']);
+const READS = new Set(['now_playing', 'media_control', 'plan_trip', 'list_alarms', 'read_app', 'get_day', 'get_week', 'get_status', 'search', 'money_summary', 'remember', 'forget', 'next_bus', 'water_status', 'log_water', 'sleep_status', 'workout_today', 'find_deals', 'run_routine', 'watch_status', 'open_app']);
 
 /* ---------- every app's data (read_app / edit_item) ---------- */
 function APP_KEYS() { return {
@@ -220,6 +223,10 @@ function dayInfo(d) {
   const a = K.alarms.all().filter(a => a.on).map(a => K.alarmTime(a, d)).filter(Boolean); if (a.length) out.alarms = a;
   return out;
 }
+/* the installed Uquna Android app (not the music app!) is older than this feature needs */
+let needApk = false;
+const APK_URL = 'https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk';
+const OLD_APP = 'NOT the music app: the Uquna Android app itself is too old for this (installed version ' + ((window.LifeHubNative && LifeHubNative.version && LifeHubNative.version()) || '?') + ', needs 16). Tell them to install the new Uquna app with the button below this message (their data stays), then ask again. Spotify or other music apps need no update.';
 const READ = {
   list_alarms() {
     const d0 = K.ymd();
@@ -242,6 +249,44 @@ const READ = {
     const p = await K.planMorning(d).catch(() => null) || K.morningPlan(d), first = K.lessonsOn(d)[0];
     if (!p) return { date: d, first_lesson: first ? first.start + ' ' + first.subject : null, info: 'No bus plan available (no internet or no trip set in Travel).' };
     return { date: d, first_lesson: p.first + ' ' + (p.subject || ''), wake: p.wake, leave_home: p.leave, bus: p.line, stop: p.bus && p.bus.stop, bus_departs: p.bus && p.bus.stopTime, at_school: p.arrive, last_bus_that_still_works: p.lastBus, minutes_spare: p.spare };
+  },
+  now_playing() {
+    const N = window.LifeHubNative;
+    if (N && !N.nowPlaying) { needApk = true; return { error: OLD_APP }; }
+    if (!N) return { error: 'Only the Uquna Android app can see what plays on the phone.' + (U.pcs().length ? ' For the PC, use pc_command.' : '') };
+    let j = {}; try { j = JSON.parse(N.nowPlaying() || '{}'); } catch {}
+    if (j.access === false) { try { N.openMediaAccess(); } catch {} return { error: 'Uquna needs “Notification access” to see what’s playing. The settings screen is opening now: switch on Uquna, then ask again.' }; }
+    if (!j.title) return { info: 'Nothing is playing on the phone right now.' };
+    return j;
+  },
+  media_control({ action }) {
+    const N = window.LifeHubNative, a = String(action || '').toLowerCase().replace(/^(resume|start)$/, 'play').replace(/^(stop)$/, 'pause').replace(/^(skip|forward)$/, 'next').replace(/^(back|prev)$/, 'previous');
+    if (N && !N.mediaControl) { needApk = true; return { error: OLD_APP }; }
+    if (!N) return { error: 'Only the Uquna Android app can control music on the phone.' };
+    if (!['play', 'pause', 'next', 'previous'].includes(a)) return { error: 'action must be play, pause, next or previous' };
+    const r = N.mediaControl(a); if (r === 'access') { try { N.openMediaAccess(); } catch {} return { error: 'Uquna needs “Notification access” for that: the settings screen is opening, switch on Uquna and ask again.' }; }
+    return r === 'ok' ? { done: a } : { error: 'Nothing is playing on the phone.' };
+  },
+  async plan_trip({ to, from, time, arrive_by }) {
+    const API = 'https://api.transitous.org/api/', get = async u => { const r = await fetch(API + u); if (!r.ok) throw new Error('journey planner answered ' + r.status); return r.json(); };
+    const find = async q => { const near = await K.here(30 * 60000).catch(() => null), p = new URLSearchParams({ text: q, language: 'nl' }); if (near) p.set('place', near.join(','));
+      const l = await get('v1/geocode?' + p); const x = l[0]; if (!x) throw new Error('couldn’t find “' + q + '”');
+      return { place: x.type === 'STOP' && x.id ? x.id : x.lat + ',' + x.lon, name: (ar => ar && !x.name.includes(ar) ? x.name + ', ' + ar : x.name)(((x.areas || []).find(a => a.default || a.matched) || {}).name) }; };
+    try {
+      let A;
+      if (from) A = await find(from);
+      else { const h = await K.here(5 * 60000); if (!h) return { error: 'I don’t know where they are now (no location). Ask where they’re leaving from.' }; A = { place: h.join(','), name: 'your location' }; }
+      const B = await find(to);
+      const q = new URLSearchParams({ fromPlace: A.place, toPlace: B.place, numItineraries: '4' });
+      if (time) { const d = new Date(time); if (!isNaN(d)) q.set('time', d.toISOString()); }
+      if (arrive_by) q.set('arriveBy', 'true');
+      const data = await get('v5/plan?' + q), hm = t => K.hm(new Date(t)), min = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 60000);
+      const its = (data.itineraries || []).filter(it => !it.legs.some(l => l.cancelled)).slice(0, 3);
+      if (!its.length) return { from: A.name, to: B.name, info: 'No public transport connection found for that time.' };
+      return { from: A.name, to: B.name, options: its.map(it => ({ leave: hm(it.startTime), arrive: hm(it.endTime), total_minutes: min(it.startTime, it.endTime), transfers: it.transfers,
+        legs: it.legs.filter(l => l.mode !== 'WALK' || min(l.startTime, l.endTime) >= 3).map(l => l.mode === 'WALK' ? `walk ${min(l.startTime, l.endTime)} min` :
+          `${hm(l.startTime)} ${({ BUS: 'bus', TRAM: 'tram', SUBWAY: 'metro', RAIL: 'train', REGIONAL_RAIL: 'train', FERRY: 'ferry', COACH: 'bus' })[l.mode] || l.mode.toLowerCase()} ${l.routeShortName || ''} ${l.from.name} → ${l.to.name} (${hm(l.endTime)})${l.realTime ? '' : ' [timetable]'}`.replace(/\s+/g, ' ')) })) };
+    } catch (e) { return { error: e.message }; }
   },
   water_status() { const w = K.waterOn(K.ymd()); return { drank_ml: w.ml, goal_ml: w.goal, left_ml: Math.max(0, w.goal - w.ml) }; },
   log_water({ ml }) {
@@ -437,6 +482,7 @@ Their to-do lists: ${lists.join(', ')}. School subjects: ${subs.join(', ') || 'n
 Already looked up for you (use these; only call get_day/get_week/get_status for other days or more detail): ${facts()}
 When they send a photo, look at it closely and use it: homework or a worksheet → help explain it and offer to add it as homework; a receipt → offer log_money; a schedule, poster or flyer → offer the events or to-dos; food → rough calories and protein; anything else → just answer about it.
 You are talking on their device "${U.device().name}". ${U.pcs().length ? `Their PCs with Jarvis: ${U.pcs().map(p => p.name).join(', ')}. Use pc_command to control a PC (apps, music, volume, audio output, monitors, lock/sleep, Crunchyroll, scenes, typing, PC stats). Without a PC name it goes to ${U.pcFor() ? U.pcFor().name : 'the first one'}.` : 'No PCs are linked yet: if they ask to control their PC, tell them to link Jarvis in ⚙️ → PCs.'} Things they asked you to remember: ${JSON.stringify(U.memory().map(m => m.fact))}. When they tell you a lasting fact or preference, call remember. Never remember passwords, PINs, keys or codes.
+Music on this phone: now_playing and media_control. Getting somewhere (travel time, which bus/train/metro, when to leave): plan_trip, also for places other than school.
 Their routines (run with run_routine when they say the name): ${routines().map(r => r.name).join(', ')}.
 At the very end of most answers, add 2-3 short follow-up replies the user might tap, in this exact form on its own line: [[chips: Option one | Option two | Option three]]. Keep each under 5 words. Skip it after a confirm card.
 ${lastVoice ? 'They SPOKE this message and your answer will be read out loud: keep it extra short, no lists or tables, no emoji, no italic actions.' : ''}
@@ -451,8 +497,9 @@ function render() {
     <div class="sugg">${['What do I have tomorrow?', 'Move my school alarm an hour later tomorrow', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
   for (const m of chat) {
     if (m.role === 'user') html += `<div class="msg me">${(m.thumbs || []).map(t => `<img class="att" src="${t}" alt="Photo you sent">`).join('')}${esc(m.content)}</div>`;
+    else if (m.kind === 'apk') html += `<div class="preview"><div class="k">Update the Uquna app</div><p class="small muted" style="margin:4px 0 8px">This needs the newest Uquna Android app (your Spotify is fine). Download it, open it and tap Install: your data stays.</p><a class="btn primary" href="${APK_URL}">⬇ Install the new Uquna app</a></div>`;
     else if (m.kind === 'done') html += `<div class="preview done"><div class="k">${m.undone ? 'Undone' : 'Done'}</div><ul>${m.items.map(i => `<li>${m.undone ? '<s>' + i + '</s>' : i}</li>`).join('')}</ul>${!m.undone && m.log && U.lastUndoable() && U.lastUndoable().id === m.log ? `<button class="btn" type="button" data-act="undo">↩️ Undo</button>` : ''}</div>`;
-    else html += `<div class="msg ai ${m.err ? 'err' : ''}">${K.md(m.content)}</div>` + (m.chips && m === chat[chat.length - 1] && !pending && !busy ? `<div class="sugg chips">${m.chips.map(c => `<button type="button" data-s="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : '');
+    else html += `<div class="msg ai ${m.err ? 'err' : ''}">${K.md(m.content)}${m.err && m === chat[chat.length - 1] && !busy && chat[chat.length - 2] && chat[chat.length - 2].role === 'user' ? `<div class="row-btns" style="margin-top:8px"><button class="btn" type="button" data-act="retry">↻ Try again</button></div>` : ''}</div>` + (m.chips && m === chat[chat.length - 1] && !pending && !busy ? `<div class="sugg chips">${m.chips.map(c => `<button type="button" data-s="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : '');
   }
   if (pending) html += `<div class="preview"><div class="k">Shall I do this?</div><ul>${pending.calls.map(c => `<li>${(DESCRIBE[c.name] || (() => esc(c.name)))(c.args)}</li>`).join('')}</ul>
     <div class="row-btns"><button class="btn primary" type="button" data-act="do">✓ Do it</button><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
@@ -494,6 +541,7 @@ async function send(q) {
   const sent = pics; pics = []; drawPics();
   chat.push(Object.assign({ role: 'user', content: q }, sent.length ? { thumbs: sent.map(p => p.thumb) } : {})); save();
   if (sent.length && !K.aiReady()) { chat.push({ role: 'assistant', content: 'I need the AI key to look at photos (Settings → AI assistant).', err: true }); save(); render(); return; }
+  if (!sent.length && quick(q)) return;
   if (!K.aiReady()) { offline(q); return; }
   busy = true; render(); let spoke = '';
   try {
@@ -514,6 +562,12 @@ async function send(q) {
         msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: resp }]);
         continue;
       }
+      if (reads.length && reads.length === res.calls.length && reads.every(c => c.name === 'media_control' || c.name === 'now_playing')) {
+        /* answer music calls ourselves: asking the AI again only to say “Paused.” took 20-30 s */
+        const said = reads.map(c => { if (c.name === 'now_playing') { const j = READ.now_playing(); return j.error || j.info || songLine(j); }
+          const r = READ.media_control(c.args || {}); return r.error || MEDIA_SAID[r.done] || 'Done.'; });
+        spoke = said.join(' '); chat.push({ role: 'assistant', content: spoke }); break;
+      }
       if (reads.length) {
         const out = await Promise.all(reads.map(async c => { let r; try { r = c.name === 'pc_command' ? await U.pcSend(c.args.command, c.args.pc) : await READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; }));
         msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: out }]);
@@ -522,6 +576,7 @@ async function send(q) {
       const cp = chipsOf(res.text || 'Okay.'); chat.push(Object.assign({ role: 'assistant', content: cp.text || 'Okay.' }, cp.chips.length ? { chips: cp.chips } : {})); spoke = cp.text || 'Okay.'; break;
     }
   } catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message, err: true }); spoke = 'Sorry, something went wrong.'; }
+  if (needApk) { needApk = false; chat.push({ role: 'assistant', kind: 'apk', content: '' }); }
   busy = false; K.put('ai.waiting', null); save(); render();
   if (document.hidden && spoke && K.native) K.showNotification('Uquna', spoke.slice(0, 180), K.root + 'assistant/');
   U.say(spoke, lastVoice); lastVoice = false;
@@ -546,6 +601,23 @@ async function doPending(inline) {
   if (pending.calls.some(c => (c.name === 'add_task' && c.args.time) || c.name === 'set_alarm' || (c.name === 'add_event' && c.args.remind_minutes != null)) && !K.notifyOn()) K.askNotify();
   pending = null; save(); if (inline) return results; render();
 }
+/* ⚡ music on the phone right away, without asking the AI: "pause", "next song", "what song is this?" */
+const songLine = j => `Now playing “${j.title}”${j.artist ? ' by ' + j.artist : ''}${j.app ? ' (' + j.app + (j.playing === false ? ', paused' : '') + ')' : ''}.`;
+const MEDIA_SAID = { play: 'Playing.', pause: 'Paused.', next: 'Skipped to the next song.', previous: 'Back to the previous song.' };
+function quick(q) {
+  const N = window.LifeHubNative; if (!N || !N.mediaControl) return false;
+  const t = q.toLowerCase().replace(/^(hey |ok )?uquna[,!]?\s*/, '').replace(/[.!?]+$/, '').replace(/\b(please|pls|the|music|song|track|spotify)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const act = /^(pause|stop|pauze|stop maar)$/.test(t) ? 'pause' : /^(play|resume|continue|start|speel|verder)$/.test(t) ? 'play'
+    : /^(next|skip|next one|skip this|skip it|volgende)$/.test(t) ? 'next' : /^(previous|prev|back|go back|last one|vorige)$/.test(t) ? 'previous' : '';
+  const ask = !act && /^(what('?s| is)( this| playing| playing now| playing right now| playing currently| currently playing| on)?|what am i listening to( now| right now| currently)?|what am i currently listening to|wat speelt er|welk nummer is dit|which one is this|which is this|name this|now playing)$/.test(t);
+  if (!act && !ask) return false;
+  let say;
+  if (act) { const r = DO_MEDIA(act); say = r.error || MEDIA_SAID[act]; }
+  else { const j = READ.now_playing(); say = j.error || j.info || songLine(j); }
+  chat.push({ role: 'assistant', content: say }); save(); render(); U.say(say, lastVoice); lastVoice = false;
+  return true;
+}
+const DO_MEDIA = a => READ.media_control({ action: a });
 /* without an AI key: "remind me …" / "add …" still make a to-do */
 function offline(q) {
   if (/^(undo( that)?|ongedaan( maken)?|maak (dat )?ongedaan)[.!]?$/i.test(q.trim())) { pending = { calls: [{ name: 'undo_last', args: {} }] }; save(); render(); return; }
@@ -585,6 +657,7 @@ document.addEventListener('click', e => {
   else if (b.dataset.act === 'settings') U.settings();
   else if (b.dataset.act === 'undo') { if (U.undo()) { chat.forEach(x => { if (x.kind === 'done' && x.log && !U.logs().some(l => l.id === x.log && !l.undone)) x.undone = true; }); save(); render(); K.toast('Undone'); } }
   else if (b.dataset.act === 'cancel') { pending = null; chat.push({ role: 'assistant', content: 'Okay, I didn’t change anything.' }); save(); render(); }
+  else if (b.dataset.act === 'retry') { if (busy) return; chat.pop(); const u = chat.pop(); save(); send(u.content); }
   else if (b.dataset.act === 'clear') { chat.length = 0; pending = null; save(); render(); }
 });
 render();

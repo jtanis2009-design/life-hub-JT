@@ -1027,6 +1027,8 @@ var NLD={
 };
 /* numeric and ordering patterns; applied before phrase matching */
 var NLR=[
+ [/^(.+): ([\d.]+) kg × (\d+)( \((\d+) left\))? was too light\. Next sets: ([\d.]+) kg$/,function(m,a,b,c,d,e,f){ return a+': '+b+' kg × '+c+(d?' ('+e+' over)':'')+' was te licht. Volgende sets: '+f+' kg'; }],
+ [/^Last time ([\d.]+)kg × (.+) was far too light, so ([\d.]+)kg \(\+([\d.]+)kg\) to land at about (\d+) reps$/,'Vorige keer $1kg × $2 was veel te licht, dus $3kg (+$4kg) om rond $5 reps uit te komen'],
  [/^In you now: about (\d+) mg · at bedtime \((.+)\): (\d+) mg$/,'Nu in je lijf: ongeveer $1 mg · bij bedtijd ($2): $3 mg'],[/^For good sleep, no coffee after about (\S+)\. Bedtime:/,'Voor goed slapen geen koffie na ongeveer $1. Bedtijd:'],[/^Over the daily limit/,'Boven de daglimiet'],
  [/^stronger than about (\d+)% of lifters \((.+)\)/,'sterker dan ongeveer $1% van de sporters ($2)'],[/^your own progress: ([+-]?\d+)% since your first log/,'eigen voortgang: $1% sinds je eerste log'],
  [/^(Bronze|Silver|Gold|Platinum|Diamond) at about (\S+) kg 1-rep max, e\.g\. (\S+) kg × (\d+)$/,function(m,a,b,c,d){ return ({Bronze:'Brons',Silver:'Zilver',Gold:'Goud',Platinum:'Platina',Diamond:'Diamant'})[a]+' bij ongeveer '+b+' kg 1RM, bijv. '+c+' kg × '+d; }],
@@ -1538,7 +1540,7 @@ function historyFor(name){
       if(exKey(e.name)!==key) return;
       var done=(e.sets||[]).filter(function(x){return x.done&&!x.warm;});
       if(done.length) out.push({at:s.finishedAt,target:e.target||{},sets:done.map(function(x){
-        return {kg:num(x.kg),reps:num(x.reps)}; })});
+        return {kg:num(x.kg),reps:num(x.reps),rir:String(x.rir==null?'':x.rir).trim()}; })});
     });
   });
   return out;   // newest first (finished() is newest first)
@@ -1563,11 +1565,41 @@ function suggest(name,planKg,planReps,planSets,st){
   }
   if(allTop&&maxKg>0&&st/maxKg>=0.1&&!last.sets.every(function(s){ return s.reps>=top+2; }))
     return {kg:maxKg,why:'Last time '+fmt(maxKg)+'kg × '+hit+' — all reps hit, but +'+fmt(st)+'kg is a big jump on this machine, so first get '+(top+2)+' reps on every set'};
+  /* far too light (every set 4+ reps past the top, counting the reps you had left): jump to a weight for the top of the range, not one small step */
+  var easy=allTop&&maxKg>0&&last.sets.every(function(s){ return s.reps+(s.rir===''?0:num(s.rir))>=top+4; });
+  if(easy&&!fastCut){ var jk=lightJump(maxKg,0,last.sets,top,st);
+    if(jk>maxKg+st) return {kg:jk,why:'Last time '+fmt(maxKg)+'kg × '+hit+' was far too light, so '+fmt(jk)+'kg (+'+fmt(jk-maxKg)+'kg) to land at about '+top+' reps'}; }
   if(allTop) return {kg:roundStep(maxKg+st,st),
     why:'Last time '+fmt(maxKg)+'kg × '+hit+' — all reps hit, so +'+fmt(st)+'kg'+(bs&&bs.ready&&bs.phase==='gaining'?' (you are gaining weight, a good time to push)':'')};
   var prevMax=0; if(h[1]) h[1].sets.forEach(function(s){ if(s.kg>prevMax) prevMax=s.kg; });
   if(cut&&prevMax&&maxKg<prevMax) return {kg:maxKg,why:'Last time '+fmt(maxKg)+'kg × '+hit+' — a dip while you are losing weight is normal; hold here and build back'};
   return {kg:maxKg,why:'Last time '+fmt(maxKg)+'kg × '+hit+' — hold the weight and beat the reps'};
+}
+
+/* ⬆️ a weight that lands at about the top of the rep range with 1 rep left, from how far past it you went (Epley).
+   Never less than one step up, never more than +20% at once (+25% on small weights), rounded down to the machine's step. */
+function lightJump(kg,base,sets,top,st){
+  var e=0; sets.forEach(function(s){ var r=Math.min(20,num(s.reps)+(String(s.rir==null?'':s.rir).trim()===''?0:num(s.rir))); var v=(num(s.kg)+base)*(1+r/30); if(v>e) e=v; });
+  var want=e/(1+(top+1)/30)-base, cap=kg*(kg<20?1.25:1.2);
+  var k=Math.floor(Math.min(want,cap)/st+1e-9)*st;
+  return Math.max(k,roundStep(kg+st,st));
+}
+/* 💪 during a workout: a set that was clearly too easy (3+ reps past the top of the range, or 4+ reps left at the top)
+   raises the weight on the sets still to come, right away. Only if you didn't already set those sets heavier yourself. */
+function autoBump(e,si){
+  try{
+    if(!e||e.kind==='protocol'||isTimed(e)) return '';
+    var st0=e.sets[si]; if(!st0||st0.warm) return '';
+    var kg=num(st0.kg), top=topRep((e.target||{}).reps); if(!kg||!top) return '';
+    var reps=num(st0.reps), rirS=String(st0.rir==null?'':st0.rir).trim(), rir=rirS===''?0:num(rirS);
+    if(!(reps>=top+3||(reps>=top&&rirS!==''&&rir>=4))) return '';
+    var rest=e.sets.filter(function(x,j){ return j>si&&!x.done&&!x.warm&&num(x.kg)<=kg; }); if(!rest.length) return '';
+    var step=stepFor({name:e.name,step:((e.target||{}).plan||{}).step});
+    var nk=lightJump(kg,exBase(e),[st0],top,step); if(!(nk>kg)) return '';
+    rest.forEach(function(x){ x.kg=fmt(nk); });
+    e.bumped=(e.bumped||0)+1;
+    return e.name+': '+fmt(kg)+' kg × '+reps+(rirS!==''?' ('+rir+' left)':'')+' was too light. Next sets: '+fmt(nk)+' kg';
+  }catch(x){ return ''; }
 }
 
 /* ---------------- actions ---------------- */
@@ -2903,11 +2935,13 @@ function offItem(p){
   if(!k||!nm) return null;
   var pr=num(n.proteins_100g), c=num(n.carbohydrates_100g), f=num(n.fat_100g);
   var sq=num(p.serving_quantity), g=sq>0&&sq<1500?sq:100;
-  var brand=String(p.brands||'').split(',')[0].trim();
+  /* the newer database search gives brand tags like "xx:albert-heijn" (xx = any language): make that "Albert Heijn" */
+  var brand=String(p.brands||'').split(',')[0].trim().replace(/^[a-z]{2}:/i,'');
+  if(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(brand)) brand=brand.split('-').map(function(w){ return w==='ah'?'AH':w.length<3?w:w.charAt(0).toUpperCase()+w.slice(1); }).join(' ');
   return {
     name:nm+(brand&&nm.toLowerCase().indexOf(brand.toLowerCase())<0?' ('+brand+')':''),
     grams:g, k100:Math.round(k), p100:Math.round(pr*10)/10,
-    serving:sq>0?String(p.serving_size||sq+' g'):'',
+    serving:sq>0?String(p.serving_size||sq+' g').replace(/(\d)\.0 ?g\b/,'$1 g'):'',
     kcal:Math.round(k*g/100), protein:Math.round(pr*g/10)/10, carbs:Math.round(c*g/10)/10, fat:Math.round(f*g/10)/10,
     per:{kcal:k/100,protein:pr/100,carbs:c/100,fat:f/100}
   };
@@ -2933,7 +2967,7 @@ function useFoodItem(it,source){
   pd.name=it.name; pd.items=[{name:it.name,grams:it.grams,kcal:it.kcal,protein:it.protein,carbs:it.carbs,fat:it.fat,per:it.per}];
   pd.source=source; pd.confidence=''; pd.assumptions=it.serving?'One serving on the label is '+it.serving+'. Change the grams to what you ate.'
     :'No serving size on the label, so this starts at 100 g. Change the grams to what you ate.';
-  recalc(pd);
+  recalc(pd); pd.base=null; pd.portion=1;
   S.food.pending=pd; S.food.search=null; S.food.err=''; S.view='food'; render();
 }
 
@@ -2979,11 +3013,11 @@ function foodSearch(q){
   .then(function(list){
     if(seq!==searchSeq) return;
     var out=myFoodMatches(q).concat(list.map(offItem).filter(Boolean)).slice(0,10);
-    S.food.search={q:q,results:out,done:true}; paintSearch();
+    S.food.search={q:q,results:out,done:true}; paintSearch(); autoFillAfterSearch(q,out);
   })
   .catch(function(e){
     if(seq!==searchSeq) return;
-    S.food.search={q:q,results:myFoodMatches(q),err:lookupErr(e)}; paintSearch();
+    S.food.search={q:q,results:myFoodMatches(q),err:lookupErr(e)}; paintSearch(); autoFillAfterSearch(q,[]);
   });
 }
 function namePrompt(q){
@@ -3012,6 +3046,309 @@ function aiFood(){
     if(S.food.search){ S.food.search.ai=false; S.food.search.err=photoErr(e).replace('that photo','that meal'); }
     paintSearch();
   });
+}
+
+/* ================= ✨ AUTOFILL: type a name, the numbers fill in =================
+   1) everyday foods below (instant, works offline)  2) your own saved foods  3) a close product match  4) an AI estimate.
+   Per 100 g: kcal, protein, carbs, fat · then a normal portion in grams and what that portion is. Amounts in the name win: "200g chicken", "2 eggs". */
+var GENERIC=[
+ ['egg|eggs|ei|eieren|boiled egg|gekookt ei',143,12.6,0.7,9.5,55,'1 egg'],
+ ['fried egg|gebakken ei|spiegelei',196,13.6,0.8,15,60,'1 egg'],
+ ['scrambled eggs|roerei',166,11,1.6,12.5,120,'2 eggs'],
+ ['banana|banaan|bananen',89,1.1,22.8,0.3,120,'1 banana'],
+ ['apple|appel|appels',52,0.3,13.8,0.2,180,'1 apple'],
+ ['orange|sinaasappel',47,0.9,11.8,0.1,160,'1 orange'],
+ ['pear|peer',57,0.4,15,0.1,170,'1 pear'],
+ ['mandarin|mandarijn|clementine',53,0.8,13.3,0.3,75,'1 mandarin'],
+ ['grapes|druiven',69,0.7,18,0.2,100,'a handful'],
+ ['strawberries|aardbeien',32,0.7,7.7,0.3,150,'a bowl'],
+ ['blueberries|blauwe bessen',57,0.7,14.5,0.3,100,'a bowl'],
+ ['kiwi',61,1.1,14.7,0.5,75,'1 kiwi'],
+ ['avocado',160,2,8.5,14.7,100,'half an avocado'],
+ ['chicken breast|chicken|kipfilet|kip|grilled chicken',165,31,0,3.6,150,'1 breast'],
+ ['chicken thigh|kippendij|kippendijen',209,26,0,10.9,120,'1 thigh'],
+ ['minced beef|ground beef|gehakt|rundergehakt',250,26,0,15,125,'a portion'],
+ ['steak|biefstuk',217,26,0,12,150,'1 steak'],
+ ['salmon|zalm',208,20,0,13,125,'1 fillet'],
+ ['tuna|tonijn|canned tuna',116,26,0,1,110,'1 can (drained)'],
+ ['shrimp|prawns|garnalen',99,24,0.2,0.3,100,'a portion'],
+ ['cod|kabeljauw|white fish|witvis',82,18,0,0.7,125,'1 fillet'],
+ ['tofu',144,15.6,2.8,8.7,125,'a portion'],
+ ['rice|white rice|rijst|witte rijst|cooked rice',130,2.7,28,0.3,200,'a plate portion (cooked)'],
+ ['brown rice|zilvervliesrijst',123,2.7,25.6,1,200,'a plate portion (cooked)'],
+ ['pasta|spaghetti|macaroni|penne|cooked pasta',158,5.8,31,0.9,220,'a plate portion (cooked)'],
+ ['potatoes|potato|aardappelen|aardappel|boiled potatoes',87,1.9,20,0.1,250,'a plate portion'],
+ ['fries|french fries|patat|friet|frietjes',312,3.4,41,15,150,'a medium portion'],
+ ['sweet potato|zoete aardappel',86,1.6,20,0.1,200,'1 sweet potato'],
+ ['bread|slice of bread|brood|boterham|sneetje brood|whole wheat bread|volkorenbrood|bruin brood',247,10,41,3.4,35,'1 slice'],
+ ['white bread|wit brood',265,9,49,3.2,35,'1 slice'],
+ ['toast|toastje',313,11,56,4,10,'1 toast'],
+ ['croissant',406,8,46,21,60,'1 croissant'],
+ ['bagel',257,10,50,1.6,90,'1 bagel'],
+ ['wrap|tortilla',310,8.5,52,7.5,60,'1 wrap'],
+ ['oats|oatmeal|havermout|porridge oats',379,13,67,6.5,50,'a bowl (dry)'],
+ ['porridge|pap|havermoutpap',85,3.5,12,2.3,300,'a bowl (made with milk)'],
+ ['muesli|granola',400,9,64,10,60,'a bowl'],
+ ['cornflakes',378,7,84,0.9,40,'a bowl'],
+ ['milk|melk|halfvolle melk|semi skimmed milk',46,3.4,4.8,1.5,250,'1 glass'],
+ ['whole milk|volle melk',61,3.3,4.6,3.4,250,'1 glass'],
+ ['chocolate milk|chocomel|chocolademelk',75,3.4,10.5,2,250,'1 glass'],
+ ['yogurt|yoghurt|plain yogurt|halfvolle yoghurt',51,4,4.7,1.5,200,'a bowl'],
+ ['greek yogurt|griekse yoghurt',97,9,3.6,5,150,'a bowl'],
+ ['skyr',63,11,4,0.2,150,'a bowl'],
+ ['quark|kwark|magere kwark',58,10,4,0.2,250,'a bowl'],
+ ['cottage cheese|huttenkase|hüttenkäse',98,11,3.4,4.3,150,'a bowl'],
+ ['cheese|kaas|gouda|slice of cheese|plakje kaas',356,25,0,28,20,'1 slice'],
+ ['butter|boter|roomboter',717,0.9,0.1,81,10,'for 1 slice'],
+ ['peanut butter|pindakaas',588,25,20,50,15,'for 1 slice'],
+ ['chocolate spread|nutella|hazelnootpasta',539,6,57,31,15,'for 1 slice'],
+ ['hagelslag|chocolate sprinkles',480,5,70,20,15,'for 1 slice'],
+ ['jam|jelly|jam spread',250,0.4,62,0.1,15,'for 1 slice'],
+ ['ham|ham slice|plakje ham',110,18,1,4,20,'1 slice'],
+ ['chicken fillet slice|kipfilet beleg',105,22,1,1.5,20,'1 slice'],
+ ['salami',407,22,1,35,15,'3 slices'],
+ ['almonds|amandelen',579,21,22,50,30,'a handful'],
+ ['peanuts|pinda|pindas|pinda\'s',567,26,16,49,30,'a handful'],
+ ['nuts|mixed nuts|noten|gemengde noten',607,20,21,54,30,'a handful'],
+ ['broccoli',34,2.8,7,0.4,150,'a portion'],
+ ['salad|sla|green salad|salade',20,1.3,3,0.2,100,'a side'],
+ ['vegetables|groente|groenten|mixed vegetables',40,2,7,0.3,200,'a portion'],
+ ['carrot|carrots|wortel|wortels|worteltjes',41,0.9,9.6,0.2,100,'a portion'],
+ ['cucumber|komkommer',15,0.7,3.6,0.1,100,'half'],
+ ['tomato|tomaat|tomaten',18,0.9,3.9,0.2,100,'1 tomato'],
+ ['beans|bonen|kidney beans|kidneybonen',127,8.7,22.8,0.5,150,'a portion'],
+ ['chickpeas|kikkererwten',164,8.9,27,2.6,150,'a portion'],
+ ['lentils|linzen',116,9,20,0.4,150,'a portion'],
+ ['pizza|slice of pizza|pizza slice|pizzapunt',266,11,33,10,110,'1 slice'],
+ ['whole pizza|hele pizza|frozen pizza|diepvriespizza',250,10,30,10,350,'1 pizza'],
+ ['burger|hamburger',254,13,30,9,220,'1 burger'],
+ ['big mac',257,12,20,15,215,'1 Big Mac'],
+ ['kapsalon',220,11,15,13,500,'1 kapsalon'],
+ ['doner|döner|doner kebab|kebab|broodje doner|broodje kebab',215,12,20,10,350,'1 sandwich'],
+ ['shoarma|broodje shoarma',220,13,18,11,350,'1 sandwich'],
+ ['frikandel|frikadel',240,11,9,18,70,'1 frikandel'],
+ ['kroket|croquette',240,7,22,13,70,'1 kroket'],
+ ['broodje kroket',260,8,30,12,130,'1 sandwich'],
+ ['kaassoufle|kaassouffle|cheese souffle',300,8,25,19,70,'1 piece'],
+ ['nuggets|chicken nuggets|kipnuggets',296,15,18,18,100,'6 nuggets'],
+ ['sushi',150,6,28,1.5,200,'8 pieces'],
+ ['soup|soep|tomato soup|tomatensoep',40,1.5,6,1,250,'a bowl'],
+ ['pea soup|erwtensoep|snert',90,5.5,9,3.5,300,'a bowl'],
+ ['stamppot',110,4,12,5,400,'a plate'],
+ ['nasi|nasi goreng',160,6,20,6,350,'a plate'],
+ ['bami|bami goreng',160,6,20,6,350,'a plate'],
+ ['lasagna|lasagne',135,8,13,5.5,350,'a portion'],
+ ['spaghetti bolognese|pasta bolognese',150,7.5,18,5,400,'a plate'],
+ ['chicken and rice|kip met rijst',140,13,17,2.5,400,'a plate'],
+ ['protein shake|eiwitshake|whey shake|whey',375,75,8,5,30,'1 scoop'],
+ ['protein bar|eiwitreep|proteinbar',360,32,35,10,55,'1 bar'],
+ ['chocolate|chocolade|milk chocolate|melkchocolade',535,7.6,59,30,25,'a few pieces'],
+ ['chips|crisps|paprika chips',536,6,53,33,40,'a small bowl'],
+ ['cookie|koekje|biscuit',480,6,68,20,15,'1 cookie'],
+ ['stroopwafel',450,3.5,65,19,30,'1 stroopwafel'],
+ ['ontbijtkoek|gingerbread',310,4,72,1.5,25,'1 slice'],
+ ['ice cream|ijs|ijsje',207,3.5,24,11,100,'2 scoops'],
+ ['cake|taart|piece of cake|stuk taart',370,5,50,17,90,'1 slice'],
+ ['donut|doughnut',452,5,51,25,60,'1 donut'],
+ ['pancake|pancakes|pannenkoek|pannenkoeken',227,6.4,28,9.7,100,'1 pancake'],
+ ['poffertjes',260,6,38,9,150,'a portion'],
+ ['rice cake|rijstwafel|rijstwafels',387,8,81,3,8,'1 rice cake'],
+ ['cola|coke|coca cola',42,0,10.6,0,330,'1 can'],
+ ['cola zero|coke zero|diet coke|cola light|pepsi max',0.3,0,0,0,330,'1 can'],
+ ['orange juice|jus d\'orange|sinaasappelsap',45,0.7,10.4,0.2,250,'1 glass'],
+ ['apple juice|appelsap',46,0.1,11.3,0.1,250,'1 glass'],
+ ['monster|monster energy|energy drink',47,0,12,0,500,'1 can'],
+ ['monster ultra|monster zero|ultra white|ultra|sugar free energy drink',2,0,0.9,0,500,'1 can'],
+ ['red bull|redbull',46,0,11,0,250,'1 can'],
+ ['coffee|koffie|black coffee|espresso',2,0.1,0,0,150,'1 cup'],
+ ['cappuccino',40,2.2,3.5,2,180,'1 cup'],
+ ['latte|caffe latte|latte macchiato',50,3,4.6,2.2,250,'1 glass'],
+ ['tea|thee',1,0,0.2,0,250,'1 cup'],
+ ['beer|bier|pils',43,0.5,3.6,0,330,'1 can'],
+ ['water|sparkling water|spa',0,0,0,0,250,'1 glass'],
+ ['casein|caseine|casein protein',360,80,6,2,30,'1 scoop'],
+ ['creatine|creatine monohydrate|creatine powder',0,0,0,0,5,'1 scoop'],
+ ['oat milk|havermelk|haverdrink',45,1,6.5,1.5,250,'1 glass'],
+ ['almond milk|amandelmelk|amandeldrink',13,0.4,0.1,1.1,250,'1 glass'],
+ ['soy milk|sojamelk|sojadrink',39,3.3,2.5,1.8,250,'1 glass'],
+ ['skimmed milk|skim milk|magere melk',35,3.5,4.8,0.1,250,'1 glass'],
+ ['honey|honing',304,0.3,82,0,15,'1 tbsp'],
+ ['frozen fruit|frozen berries|diepvriesfruit|bevroren fruit|mixed berries|bosvruchten',45,0.8,10,0.3,100,'a handful'],
+ ['cocoa|cacao|cocoa powder|cacaopoeder',228,20,58,14,5,'1 tsp'],
+ ['ice cubes|ice|ijsblokjes',0,0,0,0,50,'a few'],
+ ['chia seeds|chia|chiazaad',486,17,42,31,10,'1 tbsp'],
+ ['flaxseed|lijnzaad',534,18,29,42,10,'1 tbsp'],
+ ['dates|dadels',282,2.5,75,0.4,20,'2 dates'],
+ ['maltodextrin|dextrose|mass gainer|weight gainer',380,10,80,1.5,50,'1 scoop']
+];
+var GEN_IDX=null;
+function genIndex(){ if(GEN_IDX) return GEN_IDX; GEN_IDX={}; GENERIC.forEach(function(g){ g[0].split('|').forEach(function(a){ GEN_IDX[normFood(a)]=g; }); }); return GEN_IDX; }
+function normFood(s){ return String(s||'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9äöüé ]+/g,' ').replace(/\b(a|an|the|een|de|het|some|wat|of|van|portion|portie|plate|bord|bowl|kom|met|with)\b/g,' ').replace(/\s+/g,' ').trim(); }
+/* "200g chicken", "chicken 200 gram", "2 eggs", "half a pizza" → {grams|count, text} */
+function foodAmount(q){
+  var t=String(q||'').toLowerCase().trim(), g=0, n=0, m;
+  if((m=t.match(/(\d+(?:[.,]\d+)?)\s*(g|gr|gram|grams|grammen|ml|milliliter)\b/))){ g=parseFloat(m[1].replace(',','.')); t=t.replace(m[0],' '); }
+  else if((m=t.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilo|l|liter|litre)\b/))){ g=parseFloat(m[1].replace(',','.'))*1000; t=t.replace(m[0],' '); }
+  else if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*(x|×|stuks?|pieces?|slices?|plakjes?|sneetjes?|cans?|blikjes?|glasses?|glazen?|scoops?|schepjes?)?\s+/))){ n=parseFloat(m[1].replace(',','.')); t=t.slice(m[0].length); }
+  else if((m=t.match(/^(half|halve|een halve|a half)\s+/))){ n=0.5; t=t.slice(m[0].length); }
+  return {grams:g,count:n,text:t.replace(/\s+/g,' ').trim()};
+}
+function genericFor(text){
+  var idx=genIndex(), k=normFood(text); if(!k) return null;
+  if(idx[k]) return idx[k];
+  var sing=k.replace(/(en|s)$/,''); if(idx[sing]) return idx[sing];
+  return null;
+}
+function foodFrom(per100,portionG,amt,label){
+  var g=amt.grams||(amt.count?amt.count*portionG:portionG);
+  return {grams:Math.round(g),kcal:Math.round(per100.k*g/100),protein:Math.round(per100.p*g/10)/10,carbs:Math.round(per100.c*g/10)/10,fat:Math.round(per100.f*g/10)/10,
+    note:(amt.grams?fmt(g)+' g':amt.count?fmt(amt.count)+'× '+label.replace(/^1 /,'')+' ('+Math.round(g)+' g)':label+' ('+Math.round(g)+' g)')};
+}
+/* instant guess from the built-in list or your own foods; null when it doesn't know */
+function quickGuess(q){
+  var a=foodAmount(q); if(a.text.length<2) return null;
+  var mine=(S.profile.myFoods||[]).filter(function(f){ return normFood(f.name)===normFood(a.text); })[0];
+  if(mine){ var r=foodFrom({k:num(mine.k100),p:num(mine.p100),c:num(mine.c100),f:num(mine.f100)},num(mine.serving)||100,a,'1 serving'); r.from='your saved '+mine.name; return r; }
+  var gen=genericFor(a.text);
+  if(gen){ var r2=foodFrom({k:gen[1],p:gen[2],c:gen[3],f:gen[4]},gen[5],a,gen[6]); r2.from='typical values'; return r2; }
+  return null;
+}
+/* a product from the database only counts when every word you typed is in its name */
+function strongMatch(q,results){
+  var w=normFood(foodAmount(q).text).split(' ').filter(function(x){ return x.length>1; }); if(!w.length) return null;
+  return (results||[]).filter(function(r){ var n=normFood(r.name); return w.every(function(x){ return n.indexOf(x)>=0; }); })[0]||null;
+}
+/* 🍽️ "I ate half of it": scales what's filled in (items by their grams, otherwise the totals) */
+var PORTIONS=[[0.25,'¼'],[0.5,'½'],[0.75,'¾'],[1,'All'],[1.5,'1½'],[2,'2×']];
+var PON=' style="background:var(--acc);color:#111;border-color:var(--acc)"';
+function portionHTML(pd){
+  return '<div id="portion" style="margin:8px 0 4px"><div style="font-size:12px;color:var(--mut2);font-weight:700;margin-bottom:5px">How much did you eat?</div><div class="chips" style="margin:0">'
+    + PORTIONS.map(function(x){ return '<button data-act="portion" data-f="'+x[0]+'"'+((pd.portion||1)===x[0]?PON:'')+'>'+x[1]+'</button>'; }).join('')+'</div></div>';
+}
+function setPortion(pd,f){
+  if(!pd) return;
+  if(!pd.base) pd.base={kcal:num(pd.kcal),protein:num(pd.protein),carbs:num(pd.carbs),fat:num(pd.fat),items:(pd.items||[]).map(function(i){ return {grams:num(i.grams),kcal:num(i.kcal),protein:num(i.protein),carbs:num(i.carbs),fat:num(i.fat)}; })};
+  var b=pd.base;
+  if(pd.items&&pd.items.length&&b.items.length===pd.items.length){
+    pd.items.forEach(function(it,i){ var o=b.items[i];
+      if(it.per&&o.grams){ var g=Math.round(o.grams*f); it.grams=g; it.kcal=Math.round(it.per.kcal*g); it.protein=Math.round(it.per.protein*g*10)/10; it.carbs=Math.round(it.per.carbs*g*10)/10; it.fat=Math.round(it.per.fat*g*10)/10; }
+      else { it.kcal=Math.round(o.kcal*f); it.protein=Math.round(o.protein*f*10)/10; it.carbs=Math.round(o.carbs*f*10)/10; it.fat=Math.round(o.fat*f*10)/10; } });
+    recalc(pd);
+  } else { pd.kcal=Math.round(b.kcal*f); pd.protein=Math.round(b.protein*f); pd.carbs=Math.round(b.carbs*f); pd.fat=Math.round(b.fat*f); }
+  pd.portion=f;
+}
+function fillNums(pd,r,why){
+  if(!pd||pd.manualNums) return;
+  pd.base=null; pd.portion=1;
+  var pc=document.querySelectorAll('[data-act="portion"]'); for(var pi=0;pi<pc.length;pi++) pc[pi].removeAttribute('style'); if(pc[3]) pc[3].setAttribute('style',PON.slice(8,-1));
+  pd.kcal=r.kcal; pd.protein=Math.round(r.protein); pd.carbs=Math.round(r.carbs); pd.fat=Math.round(r.fat);
+  pd.autoQ=String(pd.name||''); pd.assumptions=why;
+  [['p-kcal','kcal'],['p-protein','protein'],['p-carbs','carbs'],['p-fat','fat']].forEach(function(x){ var el=document.querySelector('[data-in="'+x[0]+'"]'); if(el) el.value=pd[x[1]]; });
+  var n=document.getElementById('autofill'); if(n){ n.hidden=!why; n.textContent=why?'✨ '+T_(why):''; }
+}
+function clearFill(pd){
+  if(!pd||pd.manualNums||!pd.autoQ) return;
+  pd.items=[]; fillNums(pd,{kcal:'',protein:'',carbs:'',fat:''},''); pd.autoQ='';
+}
+/* while typing: instant guess, then (after the product search) a close product, then (after a pause) the AI */
+var aiFillT=0, aiFillSeq=0;
+function autoFill(q){
+  var pd=S.food.pending; if(!pd||pd.editId||pd.manualNums) return;
+  clearTimeout(aiFillT); aiFillSeq++;
+  var g=quickGuess(q);
+  if(g){ pd.items=[]; fillNums(pd,g,'Filled in: '+g.note+', '+g.from+'. Change anything that’s off.'); return true; }
+  clearFill(pd); return false;
+}
+function autoFillAfterSearch(q,results){
+  var pd=S.food.pending; if(!pd||pd.editId||pd.manualNums||String(pd.name||'').trim()!==q) return;
+  if(quickGuess(q)) return;
+  var m=strongMatch(q,results), a=foodAmount(q);
+  if(m&&m.per){ var r=foodFrom({k:m.per.kcal*100,p:m.per.protein*100,c:m.per.carbs*100,f:m.per.fat*100},m.grams,a,m.serving?'1 serving':'100 g');
+    pd.items=[]; fillNums(pd,r,'Filled in: '+r.note+' of '+m.name+'. Change anything that’s off.'); return; }
+  if(aiMode()==='rules') return;
+  var seq=++aiFillSeq;
+  aiFillT=setTimeout(function(){ aiFillName(q,seq); },1500);     /* only once you stop typing: saves your AI quota */
+}
+function aiFillName(q,seq){
+  var pd=S.food.pending; if(!pd||pd.manualNums||String(pd.name||'').trim()!==q) return Promise.resolve(false);
+  var n=document.getElementById('autofill'); if(n){ n.hidden=false; n.textContent='✨ '+T_('Estimating…'); }
+  return (S.sample?S.sample(namePrompt(q)):geminiCall(namePrompt(q),{json:true})).then(function(res){
+    if(seq!=null&&seq!==aiFillSeq) return false;
+    var cur=S.food.pending; if(cur!==pd||pd.manualNums||String(pd.name||'').trim()!==q) return false;
+    var d=looseJSON(res&&res.text); if(!d) throw new Error('unreadable');
+    pd.items=prepItems(d.items); recalc(pd); pd.source='ai'; pd.confidence=String(d.confidence||'');
+    fillNums(pd,{kcal:pd.kcal,protein:pd.protein,carbs:pd.carbs,fat:pd.fat},'AI estimate'+(d.assumptions?': '+String(d.assumptions).replace(/[.\s]+$/,''):'')+'. Change anything that’s off.');
+    return true;
+  }).catch(function(){ var n2=document.getElementById('autofill'); if(n2&&seq===aiFillSeq){ n2.textContent=''; n2.hidden=true; } return false; });
+}
+
+/* ================= 🥤 MY PROTEIN SHAKE: put in what goes in once, log it with one tap =================
+   Kept in your profile (shakes: [{id, name, lines: [{t, k, p}]}]); each line is read like the food search ("30g whey", "300ml milk", "1 banana").
+   k / p: calories and protein you typed yourself for an ingredient it doesn't know (or to correct it). */
+function shakeLine(l){
+  var g=quickGuess(l.t||''), k=String(l.k==null?'':l.k).trim(), p=String(l.p==null?'':l.p).trim();
+  if(k!==''||p!==''){ return {kcal:k!==''?num(k):(g?g.kcal:0),protein:p!==''?num(p):(g?g.protein:0),carbs:g?g.carbs:0,fat:g?g.fat:0,known:true,own:true}; }
+  return g?{kcal:g.kcal,protein:g.protein,carbs:g.carbs,fat:g.fat,known:true,note:g.note}:{kcal:0,protein:0,carbs:0,fat:0,known:false};
+}
+function shakeTotal(sh){
+  var t={kcal:0,protein:0,carbs:0,fat:0,unknown:0};
+  (sh.lines||[]).forEach(function(l){ if(!String(l.t||'').trim()) return; var r=shakeLine(l); if(!r.known) t.unknown++; t.kcal+=r.kcal; t.protein+=r.protein; t.carbs+=r.carbs; t.fat+=r.fat; });
+  t.kcal=Math.round(t.kcal); t.protein=Math.round(t.protein); t.carbs=Math.round(t.carbs); t.fat=Math.round(t.fat); return t;
+}
+function shakes(){ return S.profile.shakes||[]; }
+function shakeTotTxt(t){ return t.kcal+' kcal · '+t.protein+' g protein · '+t.carbs+'c · '+t.fat+'f'+(t.unknown?' · '+t.unknown+' not known yet':''); }
+function shakeCard(d){
+  var L=shakes(), E=S.shakeEdit, h='<div class="card"><div class="card-b" style="padding-top:13px">'
+    + '<div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:14.5px;flex:1">🥤 My protein shake</b>'
+    + (L.length&&!E?'<button class="lnk" data-act="sh-new">+ Another</button>':'')+'</div>';
+  if(E){
+    h+='<div class="fld" style="margin:8px 0 6px"><label>Name</label><input data-fkey="shn" data-in="sh-name" value="'+esc(E.name||'')+'" placeholder="e.g. Morning shake"></div>'
+      + '<div class="hint" style="margin:0 0 6px">One ingredient per line with the amount, e.g. “30g whey”, “300ml milk”, “1 banana”, “15g peanut butter”. Unknown one? Type its kcal and protein.</div>';
+    E.lines.forEach(function(l,i){ var r=shakeLine(l);
+      h+='<div style="display:grid;grid-template-columns:1fr 62px 62px 28px;gap:6px;align-items:center;margin-bottom:4px">'
+        + '<input data-fkey="sht'+i+'" data-in="sh-t" data-i="'+i+'" value="'+esc(l.t||'')+'" placeholder="'+(i?'e.g. 300ml milk':'e.g. 30g whey')+'">'
+        + '<input data-fkey="shk'+i+'" data-in="sh-k" data-i="'+i+'" id="shk'+i+'" type="text" inputmode="numeric" value="'+esc(l.k==null?'':l.k)+'" placeholder="'+(r.known&&!r.own?Math.round(r.kcal):'kcal')+'" aria-label="kcal">'
+        + '<input data-fkey="shp'+i+'" data-in="sh-p" data-i="'+i+'" id="shp'+i+'" type="text" inputmode="decimal" value="'+esc(l.p==null?'':l.p)+'" placeholder="'+(r.known&&!r.own?Math.round(r.protein)+'p':'prot')+'" aria-label="protein g">'
+        + '<button class="lnk" data-act="sh-rm" data-i="'+i+'" aria-label="Remove">✕</button></div>'
+        + '<div class="hint" id="shr'+i+'" style="margin:-2px 0 6px">'+esc(shLineHint(l))+'</div>';
+    });
+    h+='<button class="lnk" data-act="sh-line">+ Ingredient</button>'
+      + '<div style="margin:10px 0 8px;font-weight:800" id="shtot">'+esc(shakeTotTxt(shakeTotal(E)))+'</div>'
+      + '<div class="row-btns" style="display:flex;gap:8px"><button class="btn p" data-act="sh-save">Save shake</button><button class="btn" data-act="sh-cancel">Cancel</button>'
+      + (E.id&&L.some(function(x){ return x.id===E.id; })?'<button class="btn d" style="width:auto" data-act="sh-del">Delete</button>':'')+'</div>';
+  } else if(!L.length){
+    h+='<div class="hint" style="margin:6px 0 8px">Put in what goes in your shake once. Then one tap logs it with all its calories and protein.</div>'
+      + '<button class="btn" data-act="sh-new">Set up my shake</button>';
+  } else {
+    L.forEach(function(sh){ var t=shakeTotal(sh);
+      h+='<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:0"><b>'+esc(sh.name||'Shake')+'</b>'
+        + '<div style="font-size:12px;color:var(--mut2)">'+esc(shakeTotTxt(t))+'</div></div>'
+        + '<button class="btn p" style="width:auto" data-act="sh-log" data-id="'+esc(sh.id)+'">+ Drank it</button>'
+        + '<button class="lnk" data-act="sh-edit" data-id="'+esc(sh.id)+'">Edit</button></div>'; });
+    h+='<div class="duo" style="margin-top:6px;align-items:end"><div class="fld" style="margin:0"><label>When (empty = now)</label><input data-fkey="shat" data-in="sh-at" type="time" value="'+esc(S.shAt||'')+'"></div><div></div></div>';
+  }
+  return h+'</div></div>';
+}
+function shLineHint(l){
+  if(!String(l.t||'').trim()) return '';
+  var r=shakeLine(l); if(r.own) return 'Your numbers: '+Math.round(r.kcal)+' kcal, '+fmt(Math.round(r.protein*10)/10)+' g protein';
+  return r.known?'≈ '+Math.round(r.kcal)+' kcal, '+fmt(Math.round(r.protein*10)/10)+' g protein ('+r.note+')':'Not known: type its kcal and protein (from the label).';
+}
+function shPaint(i){
+  var E=S.shakeEdit; if(!E) return; var l=E.lines[i];
+  if(l){ var r=shakeLine({t:l.t}), h=document.getElementById('shr'+i), k=document.getElementById('shk'+i), p=document.getElementById('shp'+i);
+    if(h) h.textContent=T_(shLineHint(l)); if(k) k.placeholder=r.known?Math.round(r.kcal):'kcal'; if(p) p.placeholder=r.known?Math.round(r.protein)+'p':'prot'; }
+  var tt=document.getElementById('shtot'); if(tt) tt.textContent=T_(shakeTotTxt(shakeTotal(E)));
+}
+function shakeLog(id){
+  var sh=shakes().filter(function(x){ return x.id===id; })[0]; if(!sh) return;
+  var d=foodDate(), x=new Date(d+'T12:00'), at=d===ymd()?Date.now():x.getTime(), tm=String(S.shAt||'');
+  if(/^\d{1,2}:\d\d$/.test(tm)){ var p=tm.split(':'); x.setHours(+p[0],+p[1],0,0); at=x.getTime(); }
+  var t=shakeTotal(sh), items=(sh.lines||[]).filter(function(l){ return String(l.t||'').trim(); }).map(function(l){ var r=shakeLine(l); return {name:l.t,grams:0,kcal:Math.round(r.kcal),protein:Math.round(r.protein*10)/10,carbs:Math.round(r.carbs*10)/10,fat:Math.round(r.fat*10)/10}; });
+  var m={id:uid(),date:d,at:at,name:sh.name||'Protein shake',kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat,note:'Your shake: '+items.map(function(i){ return i.name; }).join(', '),thumb:'',source:'shake',items:items};
+  put('meals',m,true); S.shAt='';
+  S.food.added={name:m.name,id:m.id}; clearTimeout(S.food.addedT); S.food.addedT=setTimeout(function(){ S.food.added=null; if(S.view==='food') renderSoft(); },6000);
+  toast((sh.name||'Shake')+': +'+t.kcal+' kcal, +'+t.protein+' g protein'); render();
 }
 
 /* ---- barcode: its own layer outside #app so a redraw never kills the camera ---- */
@@ -3184,6 +3521,7 @@ function viewFood(){
     + '</div></div></div>';
 
   h+=waterCard(d);
+  try{ h+=shakeCard(d); }catch(e){}
   try{ h+=cafCard(d); }catch(e){}
   h+=gapCard(d);
   var wToday=S.weights.filter(function(w){ return w.date===d; })[0];
@@ -3245,6 +3583,8 @@ function mealEditor(pd){
 
   h+='<div class="fld" style="margin-bottom:4px"><label>Meal</label>'
     + '<input data-fkey="pn" data-in="p-name" value="'+esc(pd.name||'')+'" placeholder="e.g. Chicken and rice"></div>';
+  if(!isEdit) h+='<div id="autofill" class="fs-hint" style="color:var(--acc)"'+(pd.autoQ&&pd.assumptions?'':' hidden')+'>'+(pd.autoQ&&pd.assumptions?'✨ '+esc(T_(pd.assumptions)):'')+'</div>';
+  h+=portionHTML(pd);
   if(pd.source==='manual'&&!isEdit&&!hasItems) h+='<div id="fsres" class="fsres">'+searchHTML()+'</div>';
 
   if(hasItems){
@@ -8688,16 +9028,41 @@ function bedAt(){ var p=cafBed().split(':'), d=new Date(); d.setHours(+p[0],+p[1
 /* the last time a coffee (90 mg) would still be under 50 mg at bedtime */
 function cafCutoff(){ var h=CAF_HALF*Math.log(90/50)/Math.log(2), t=new Date(bedAt()-h*36e5); return pad2(t.getHours())+':'+pad2(t.getMinutes()); }
 function pad2(n){ return (n<10?'0':'')+n; }
-function addCaf(mg,label,d,at){
+/* calories of the drinks that usually have sugar (per serving above); they go into Food by themselves */
+var CAF_KCAL={cola:139,redbull:112,monster:235,energy:113};
+/* when a drink was had: the time in “When” (for a drink you forgot to log), else now (or midday on another day) */
+function cafAt(d){
+  d=d||foodDate(); var t=String(S.cafAt||''), x=new Date(d+'T12:00');
+  if(/^\d{1,2}:\d\d$/.test(t)){ var p=t.split(':'); x.setHours(+p[0],+p[1],0,0); return x.getTime(); }
+  return d===ymd()?Date.now():x.getTime();
+}
+function cafDrink(k,d){
+  var cd=CAF_DRINKS.filter(function(x){ return x[0]===k; })[0]; if(!cd) return '';
+  d=d||foodDate(); var at=cafAt(d), kc=CAF_KCAL[k], mid=kc?'caf-'+at:'';
+  var st=addCaf(cd[2],cd[1],d,at,mid);
+  if(kc) put('meals',{id:mid,date:d,at:at,name:cd[1]+' ('+cd[3]+')',kcal:kc,protein:0,carbs:Math.round(kc/4),fat:0,note:'Added with the caffeine'+(k==='monster'?' (regular Monster with sugar; pick the can below for the exact one)':''),thumb:'',source:'caffeine',items:[]},true);
+  return {st:st,kcal:kc||0,at:at,label:cd[1],k:k};
+}
+/* 🕒 move a logged drink to another time: its calories and its Monster +1 move with it */
+function cafRetime(d,i,hm){
+  var w=waterOn(d); if(!w||!w.caf||!w.caf[i]||!/^\d{1,2}:\d\d$/.test(hm)) return;
+  var cur=JSON.parse(JSON.stringify(w)), x=cur.caf[i], old=x[0], t=new Date(old), p=hm.split(':'); t.setHours(+p[0],+p[1],0,0); x[0]=t.getTime();
+  cur.caf.sort(function(a,b){ return a[0]-b[0]; }); put('water',cur,true);
+  var mid=x[3]||('caf-'+old), m=byId('meals',mid); if(m){ var cm=JSON.parse(JSON.stringify(m)); cm.at=x[0]; put('meals',cm,true); }
+  try{ var L=JSON.parse(localStorage.getItem('hub.monster')||'[]'), ch=false; L.forEach(function(e){ if(e.caf===old){ e.caf=x[0]; e.created=x[0]; ch=true; } }); if(ch){ localStorage.setItem('hub.monster',JSON.stringify(L)); localStorage.setItem('hub.changedAt',String(Date.now())); } }catch(e){}
+}
+function addCaf(mg,label,d,at,mealId){
   d=d||foodDate(); mg=Math.round(num(mg)); if(!(mg>0&&mg<=1000)) throw new Error('Give caffeine between 1 and 1000 mg');
   var w=waterOn(d), cur=w?JSON.parse(JSON.stringify(w)):{id:'wa-'+d,date:d,ml:0,log:[]};
-  cur.caf=(cur.caf||[]).concat([[at||Date.now(),mg,String(label||'Caffeine').slice(0,40)]]).slice(-30);
+  var row=[at||Date.now(),mg,String(label||'Caffeine').slice(0,40)]; if(mealId) row.push(mealId);
+  cur.caf=(cur.caf||[]).concat([row]).sort(function(a,b){ return a[0]-b[0]; }).slice(-30);
   put('water',cur,true);
   return cafStatus(d);
 }
 function removeCaf(d,i){
   var w=waterOn(d); if(!w||!w.caf||!w.caf[i]) return;
-  var cur=JSON.parse(JSON.stringify(w)); cur.caf.splice(i,1); put('water',cur,true);
+  var cur=JSON.parse(JSON.stringify(w)), x=cur.caf[i]; cur.caf.splice(i,1); put('water',cur,true);
+  var mid=x[3]||('caf-'+x[0]); if(byId('meals',mid)) drop('meals',mid);
 }
 function cafStatus(d){
   d=d||ymd(); var t=cafTotal(d), lim=cafLimit(), bed=d===ymd()?cafLeft(bedAt()):0, L=[];
@@ -8715,17 +9080,22 @@ function cafCard(d){
     + '<span style="font-weight:800">'+t+'</span><span style="color:var(--mut2);font-size:12.5px">/ '+lim.day+' mg</span></div>'
     + '<div class="bar" style="margin:8px 0 8px"><i style="width:'+pct.toFixed(1)+'%;background:'+col+'"></i></div>';
   if(now&&(left||t)) h+='<div style="font-size:12.5px;color:var(--mut2);margin-bottom:8px">In you now: about <b style="color:var(--txt)">'+left+' mg</b> · at bedtime ('+cafBed()+'): <b style="color:'+(bed>50?'#e5a03b':'var(--txt)')+'">'+bed+' mg</b></div>';
-  h+='<div class="chips" style="margin:0">'+CAF_DRINKS.map(function(x){ return '<button data-act="caf-add" data-k="'+x[0]+'">'+esc(x[1])+' <small style="color:var(--mut2)">'+x[2]+'</small></button>'; }).join('')+'</div>'
+  h+='<div class="duo" style="margin:0 0 8px;align-items:end"><div class="fld" style="margin:0"><label>When (empty = now)</label><input data-fkey="cafat" data-in="caf-at" type="time" value="'+esc(S.cafAt||'')+'"></div>'
+    + (S.cafAt?'<button class="btn" data-act="caf-now">Now</button>':'<div class="hint" style="margin:0 0 9px">Forgot one? Set the time first.</div>')+'</div>';
+  h+='<div class="chips" style="margin:0">'+CAF_DRINKS.map(function(x){ return '<button data-act="caf-add" data-k="'+x[0]+'">'+esc(x[1])+' <small style="color:var(--mut2)">'+x[2]+(CAF_KCAL[x[0]]?' · '+CAF_KCAL[x[0]]+' kcal':'')+'</small></button>'; }).join('')+'</div>'
     + '<div class="duo" style="margin-top:8px;align-items:end"><div class="fld" style="margin:0"><label>Other (mg)</label><input data-fkey="cafmg" id="cafmg" type="text" inputmode="numeric" placeholder="e.g. 150"></div>'
     + '<button class="btn" data-act="caf-other">Add</button></div>';
   if(log.length){
     h+='<div style="margin-top:8px">';
     log.forEach(function(x,i){ var tt=new Date(x[0]);
       h+='<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13px">'
-        + '<span style="color:var(--mut2);width:42px">'+pad2(tt.getHours())+':'+pad2(tt.getMinutes())+'</span><span style="flex:1">'+esc(x[2])+'</span><b>'+num(x[1])+' mg</b>'
+        + (S.cafEdit===d+'|'+i?'<input data-in="caf-time" data-d="'+esc(d)+'" data-i="'+i+'" type="time" value="'+pad2(tt.getHours())+':'+pad2(tt.getMinutes())+'" style="width:96px">'
+          :'<button class="lnk" data-act="caf-time" data-d="'+esc(d)+'" data-i="'+i+'" style="width:46px;text-align:left" aria-label="Change the time">'+pad2(tt.getHours())+':'+pad2(tt.getMinutes())+'</button>')
+        + '<span style="flex:1">'+esc(x[2])+(x[3]&&byId('meals',x[3])?' <small style="color:var(--mut2)">· '+Math.round(num(byId('meals',x[3]).kcal))+' kcal</small>':'')+'</span><b>'+num(x[1])+' mg</b>'
         + '<button class="lnk" data-act="caf-del" data-d="'+esc(d)+'" data-i="'+i+'" aria-label="Remove">✕</button></div>'; });
     h+='</div>';
   }
+  if(log.length) h+='<div class="hint" style="margin-top:4px">Tap a time to change it.</div>';
   h+=monsterAsk(d);
   if(now&&t>lim.day) h+='<div class="hint" style="margin-top:6px;color:#e05555">Over the daily limit'+(lim.teen?' for under-18s (3 mg per kg)':'')+'.</div>';
   else if(now) h+='<div class="hint" style="margin-top:6px">For good sleep, no coffee after about '+cafCutoff()+'. Bedtime: <button class="lnk" data-act="caf-bed">'+cafBed()+'</button></div>';
@@ -8749,8 +9119,10 @@ function monsterPick(d,at,canId){
   var cur=JSON.parse(JSON.stringify(w)), x=(cur.caf||[]).filter(function(y){ return y[0]===at; })[0]; if(!x) return;
   var n=parseInt(String(x[2]),10)||1;
   x[2]=((n>1?n+'× ':'')+M.label(c)).slice(0,40); put('water',cur,true);
-  for(var i=0;i<n;i++) M.drink(canId,{date:d,caf:at,withCaf:false});
-  toast(c.name+' added to your Monster collection');
+  for(var i=0;i<n;i++) M.drink(canId,{date:d,caf:at,withCaf:false,withKcal:false});
+  if(M.mealFor&&M.kcalOn()){ var mid=x[3]||('caf-'+at); put('meals',M.mealFor(c,d,at,n,mid),true);
+    if(!x[3]){ var w2=JSON.parse(JSON.stringify(waterOn(d))), y=(w2.caf||[]).filter(function(z){ return z[0]===at; })[0]; if(y){ y[3]=mid; put('water',w2,true); } } }
+  toast(c.name+' added to your Monster collection'+(M.kcalOf?' · '+M.kcalOf(c).kcal*n+' kcal':''));
 }
 
 /* "had a monster", "2 coffees", "200mg caffeine", "pre workout scoop", "koffie" */
@@ -10058,8 +10430,25 @@ document.addEventListener('click',function(ev){
     finished().forEach(function(z){ if(dd.indexOf(ymd(new Date(z.finishedAt)))>=0) S.openSes[z.id]=true; }); render(); return; }
   if(act==='mon-pick'){ monsterPick(t.dataset.d,+t.dataset.at,t.dataset.can); render(); return; }
   if(act==='mon-more'){ location.href='../monster/?pick='+encodeURIComponent(t.dataset.at)+'&d='+encodeURIComponent(t.dataset.d); return; }
-  if(act==='caf-add'){ var cd0=CAF_DRINKS.filter(function(x){ return x[0]===t.dataset.k; })[0]; if(cd0){ addCaf(cd0[2],cd0[1]); var bl0=foodDate()===ymd()?cafLeft(bedAt()):0; toast(cd0[1]+': '+cafTotal()+' mg today'+(bl0>50?' · '+bl0+' mg left at bedtime':'')+(cd0[0]==='pre'&&bl0>50?'. Late for a pre-workout: next time go without after '+cafCutoff()+'.':'')); render(); } return; }
-  if(act==='caf-other'){ var cin=document.getElementById('cafmg'), cv=num(cin&&cin.value); if(cv>0&&cv<=1000){ addCaf(cv,'Caffeine'); toast(cafTotal()+' mg today'); render(); } else toast('Type the mg first'); return; }
+  if(act==='caf-add'){ var r0=cafDrink(t.dataset.k); if(r0){ var bl0=foodDate()===ymd()?cafLeft(bedAt()):0, hh=new Date(r0.at);
+      toast(r0.label+(S.cafAt?' at '+pad2(hh.getHours())+':'+pad2(hh.getMinutes()):'')+': '+cafTotal(foodDate())+' mg today'+(r0.kcal?' · +'+r0.kcal+' kcal':'')+(bl0>50?' · '+bl0+' mg left at bedtime':'')+(r0.k==='pre'&&bl0>50?'. Late for a pre-workout: next time go without after '+cafCutoff()+'.':''));
+      S.cafAt=''; render(); } return; }
+  if(act==='caf-other'){ var cin=document.getElementById('cafmg'), cv=num(cin&&cin.value); if(cv>0&&cv<=1000){ addCaf(cv,'Caffeine',foodDate(),cafAt()); S.cafAt=''; toast(cafTotal(foodDate())+' mg today'); render(); } else toast('Type the mg first'); return; }
+  if(act==='sh-new'){ S.shakeEdit={id:uid(),name:shakes().length?'':'Protein shake',lines:[{t:'1 scoop whey'},{t:'300ml milk'},{t:''}]}; render(); return; }
+  if(act==='sh-edit'){ var se=shakes().filter(function(x){ return x.id===t.dataset.id; })[0]; if(se){ S.shakeEdit=JSON.parse(JSON.stringify(se)); S.shakeEdit.lines.push({t:''}); render(); } return; }
+  if(act==='sh-line'){ if(S.shakeEdit){ S.shakeEdit.lines.push({t:''}); render(); } return; }
+  if(act==='sh-rm'){ if(S.shakeEdit){ S.shakeEdit.lines.splice(parseInt(t.dataset.i,10),1); if(!S.shakeEdit.lines.length) S.shakeEdit.lines.push({t:''}); render(); } return; }
+  if(act==='sh-cancel'){ S.shakeEdit=null; render(); return; }
+  if(act==='sh-save'){ var E=S.shakeEdit; if(!E) return; E.lines=E.lines.filter(function(l){ return String(l.t||'').trim(); });
+    if(!E.lines.length){ toast('Add at least one ingredient'); E.lines.push({t:''}); return; }
+    E.name=String(E.name||'').trim()||'Protein shake';
+    var all=shakes().filter(function(x){ return x.id!==E.id; }); all.push(E); saveProfile({shakes:all}); S.shakeEdit=null;
+    var tt0=shakeTotal(E); toast('Saved: '+tt0.kcal+' kcal, '+tt0.protein+' g protein'); render(); return; }
+  if(act==='sh-del'){ var E2=S.shakeEdit; if(!E2) return; if(S.confirm!=='sh-del'){ S.confirm='sh-del'; t.textContent=T_('Tap again'); return; }
+    S.confirm=''; saveProfile({shakes:shakes().filter(function(x){ return x.id!==E2.id; })}); S.shakeEdit=null; render(); return; }
+  if(act==='sh-log'){ shakeLog(t.dataset.id); return; }
+  if(act==='caf-now'){ S.cafAt=''; render(); return; }
+  if(act==='caf-time'){ S.cafEdit=t.dataset.d+'|'+t.dataset.i; render(); setTimeout(function(){ var ti=document.querySelector('[data-in="caf-time"]'); if(ti){ ti.focus(); try{ ti.showPicker&&ti.showPicker(); }catch(e){} } },50); return; }
   if(act==='caf-del'){ removeCaf(t.dataset.d,parseInt(t.dataset.i,10)); render(); return; }
   if(act==='caf-bed'){ S.cafBedEdit=!S.cafBedEdit; render(); return; }
   if(act==='water'){ var nm=addWater(parseInt(t.dataset.ml,10)); if(parseInt(t.dataset.ml,10)>0) toast('Water: '+fmt(nm/1000)+' L'); return; }
@@ -10159,6 +10548,8 @@ document.addEventListener('click',function(ev){
     if(sr) useFoodItem(sr,'search'); return;
   }
   if(act==='ai-food'){ aiFood(); return; }
+  if(act==='portion'){ var pp=S.food.pending; if(!pp) return; if(!num(pp.kcal)&&!(pp.items&&pp.items.length)){ toast('Fill in the food first'); return; }
+    setPortion(pp,parseFloat(t.dataset.f)); render(); return; }
   if(act==='manual'){
     S.food.search=null;
     S.food.pending={name:'',kcal:'',protein:'',carbs:'',fat:'',thumb:'',source:'manual'};
@@ -10190,12 +10581,20 @@ document.addEventListener('click',function(ev){
   if(act==='save-meal'){
     var pd=S.food.pending; if(!pd) return;
     if(!num(pd.kcal)&&!String(pd.name||'').trim()){ toast('Give it a name or some calories'); return; }
+    if(!num(pd.kcal)&&!pd.manualNums&&!pd.editId&&!pd.filling){
+      var nm0=String(pd.name).trim(), qg=quickGuess(nm0);
+      if(qg) fillNums(pd,qg,'Filled in: '+qg.note+', '+qg.from+'.');
+      else { var sm=strongMatch(nm0,S.food.search&&S.food.search.results);
+        if(sm&&sm.per){ var r3=foodFrom({k:sm.per.kcal*100,p:sm.per.protein*100,c:sm.per.carbs*100,f:sm.per.fat*100},sm.grams,foodAmount(nm0),'1 serving'); fillNums(pd,r3,'Filled in from '+sm.name+'.'); }
+        else if(aiMode()!=='rules'){ pd.filling=true; t.disabled=true; t.textContent=T_('Estimating…');
+          aiFillName(nm0,null).then(function(ok){ pd.filling=false; if(!ok){ toast('Couldn’t estimate that. Type the calories in.'); render(); return; } var sb=document.querySelector('[data-act="save-meal"]'); if(sb){ sb.disabled=false; sb.click(); } else render(); }); return; } }
+    }
     put('meals',{
       id:pd.editId||uid(), date:pd.date||foodDate(), at:pd.at||Date.now(),
       name:String(pd.name||'Meal').trim()||'Meal',
       kcal:Math.round(num(pd.kcal)), protein:Math.round(num(pd.protein)),
       carbs:Math.round(num(pd.carbs)), fat:Math.round(num(pd.fat)),
-      note:String(pd.assumptions||pd.note||''), thumb:pd.thumb||(pd.thumbs&&pd.thumbs[0])||'',
+      note:String(pd.assumptions||pd.note||'').replace(' Change anything that’s off.',''), thumb:pd.thumb||(pd.thumbs&&pd.thumbs[0])||'',
       source:pd.source||'manual',
       items:(pd.items||[]).map(function(i){
         var o={name:i.name,grams:num(i.grams),kcal:num(i.kcal),
@@ -10366,6 +10765,7 @@ document.addEventListener('click',function(ev){
     var nowDone=!c2.ex[ei].sets[si].done;
     if(nowDone) fillSet(c2.ex[ei],si);
     c2.ex[ei].sets[si].done=nowDone;
+    var bumpMsg=nowDone&&S.settings.autoBump!==false?autoBump(c2.ex[ei],si):'';
     if(nowDone){
       if(!c2.ex[ei].t0) c2.ex[ei].t0=nowHM();
       if(!c2.ex[ei].t1&&c2.ex[ei].sets.every(function(x){ return x.done; })) c2.ex[ei].t1=nowHM();
@@ -10374,7 +10774,7 @@ document.addEventListener('click',function(ev){
     var sp=ssPartner(c2,ei), firstOfPair=c2.ex[ei].ss&&c2.ex[ei].ss[1]==='1'&&sp!=null&&(c2.ex[sp].sets||[]).some(function(x){ return !x.done; });
     if(nowDone&&firstOfPair){ primeAudio(); if(S.rest){ S.rest=null; paintRest(); nativeRestStop(); } toast('Straight to '+c2.ex[sp].name); }
     else if(nowDone){ primeAudio(); startRest(c2.ex[ei].name); }        /* a tap is our one chance to unlock audio */
-    if(nowDone){ prCheck(c2,ei,si); scrollNext(); }
+    if(nowDone){ prCheck(c2,ei,si); scrollNext(); if(bumpMsg){ toast('💪 '+T_(bumpMsg)); if(navigator.vibrate) navigator.vibrate([60,40,60]); } }
     else if(S.rest){ S.rest=null; paintRest(); nativeRestStop(); }
     return;
   }
@@ -10455,6 +10855,12 @@ function inputMain(ev){
 
   if(kind.indexOf('mv-')===0&&mvInput(kind,el)) return;
   if(kind==='caf-bed'){ if(/^\d{1,2}:\d\d$/.test(v)) saveProfile({bedtime:v}); return; }
+  if(kind==='caf-at'){ S.cafAt=v; return; }
+  if(kind==='sh-at'){ S.shAt=v; return; }
+  if(kind==='sh-name'){ if(S.shakeEdit) S.shakeEdit.name=v; return; }
+  if(kind==='sh-t'||kind==='sh-k'||kind==='sh-p'){ var se2=S.shakeEdit, li=parseInt(el.dataset.i,10); if(!se2||!se2.lines[li]) return;
+    se2.lines[li][kind.slice(3)]=v; shPaint(li); return; }
+  if(kind==='caf-time'){ if(/^\d{1,2}:\d\d$/.test(v)){ cafRetime(el.dataset.d,parseInt(el.dataset.i,10),v); S.cafEdit=''; toast('Moved to '+v); } return; }
   if(kind==='rk-brand'){ setMach(el.dataset.n,{brand:String(v).trim()}); return; }
   if(/^mach-(set|step|rest|reps|alts|brand)$/.test(kind)){ var me=(active()||{ex:[]}).ex[parseInt(el.dataset.ei,10)]; if(me){ var pt={}; var f=kind.slice(5); pt[f]=f==='step'||f==='rest'?num(v):v; setMach(me.name,pt); } return; }
   if(kind==='dt-date'){ S.dtDate=v; return; }
@@ -10471,12 +10877,13 @@ function inputMain(ev){
     var f={'p-name':'name','p-kcal':'kcal','p-protein':'protein','p-carbs':'carbs',
            'p-fat':'fat','p-hint':'hint'}[kind];
     if(f) S.food.pending[f]=v;
-    if(kind==='p-name'&&S.food.pending.source==='manual'&&!S.food.pending.editId
-       &&!(S.food.pending.items&&S.food.pending.items.length)) foodSearchSoon(v);
+    if(/^p-(kcal|protein|carbs|fat)$/.test(kind)){ S.food.pending.base=null; S.food.pending.portion=1; S.food.pending.manualNums=true; S.food.pending.items=[]; clearTimeout(aiFillT); aiFillSeq++; var af=document.getElementById('autofill'); if(af) af.hidden=true; S.food.pending.assumptions=''; }
+    if(kind==='p-name'&&(S.food.pending.source==='manual'||S.food.pending.autoQ)&&!S.food.pending.editId
+       &&!(S.food.pending.items&&S.food.pending.items.length&&!S.food.pending.autoQ)){ S.food.pending.source='manual'; autoFill(v); foodSearchSoon(v); }
     return;                       /* no re-render: keeps the keyboard and caret steady */
   }
   if(kind==='i-grams'){
-    var pdd=S.food.pending; if(!pdd||!pdd.items) return;
+    var pdd=S.food.pending; if(!pdd||!pdd.items) return; pdd.base=null; pdd.portion=1;
     var it=pdd.items[parseInt(el.dataset.i,10)]; if(!it||!it.per) return;
     var g=num(v);
     it.grams=v;

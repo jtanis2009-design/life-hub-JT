@@ -16,11 +16,28 @@ final class Bridge {
     private final Activity a;
     Bridge(Activity a) { this.a = a; }
 
-    @JavascriptInterface public int version() { return 15; }
+    @JavascriptInterface public int version() { return 17; }
 
     /** ✨ update notes: the newest one the app has notified about, and what you've seen in Uquna (+ whether you want them) */
     @JavascriptInterface public int updSeen() { return Store.prefs(a).getInt("updseen", 0); }
     @JavascriptInterface public void setUpdSeen(int v, boolean on) { android.content.SharedPreferences p = Store.prefs(a); p.edit().putInt("updseen", Math.max(v, p.getInt("updseen", 0))).putBoolean("updon", on).apply(); }
+
+    /** 🎧 offline music: import files into the app, list them, play/pause/next/seek, delete */
+    @JavascriptInterface public void musicImport() { a.runOnUiThread(() -> ((MainActivity) a).pickMusic()); }
+    @JavascriptInterface public String musicList() { return Player.list(a); }
+    @JavascriptInterface public String musicState() { return Player.state(a); }
+    @JavascriptInterface public void musicCmd(String cmd, String arg) { Player.cmd(a, cmd, arg); }
+    @JavascriptInterface public boolean musicDelete(String name) {
+        String n = safe(name); Player.forget(n); boolean ok = new File(Player.dir(a), n).delete();
+        if (n.equals(Player.cur)) Player.cmd(a, Player.names(a).isEmpty() ? "stop" : "next", ""); return ok;
+    }
+
+    /** 🎵 what's playing on the phone (needs Notification access) and play/pause/next/previous */
+    @JavascriptInterface public String nowPlaying() { return NowPlaying.json(a); }
+    @JavascriptInterface public String mediaControl(String action) { return NowPlaying.control(a, action); }
+    @JavascriptInterface public void openMediaAccess() {
+        try { a.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+    }
 
     /* ❤️ live heart rate over Bluetooth (HrBle) */
     @JavascriptInterface public boolean hrOk() { return HrBle.available(a); }
