@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.2'
+$Version = '2.3'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
 $Dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'UqunaOW' } else { Join-Path $HOME '.uquna-ow' }
@@ -200,23 +200,58 @@ $script:tabs = New-Object System.Collections.ArrayList   # @{ at; jpg } scoreboa
 $script:adviceAt = 0; $script:rankAt = 0; $script:bedDone = @{}; $script:vals = @{};
 $script:lastResult = 0; $script:lastHistory = 0; $script:lastMatch = $null; $script:potgAt = 0; $script:clipAt = 0; $script:lastPoints = 0; $script:session = New-Object System.Collections.ArrayList; $script:lastOw = 0; $script:summed = $true
 $Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFEAT / DRAW) and, if there are more, scoreboards (Tab) from that match, oldest first. On a scoreboard "me" is the highlighted row. Reply JSON only: {"map":string|null,"mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other"|null,"ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":string|null (mode as shown),"result":"win"|"loss"|"draw"|null,"score":"2-1"|null,"time":"12:34"|null (match time on the newest scoreboard),"heroes":["Moira","Ana"] (my hero on each scoreboard, in order, no repeats),"team":["name"] (the other players on MY team on the newest scoreboard, not me),"e":number|null,"a":number|null,"d":number|null,"dmg":number|null,"heal":number|null,"mit":number|null (my stats on the newest scoreboard)}. Use null when not shown.'
-function Record-Match([byte[]]$resultJpg, [string]$ocrResult) {
+# ---------- background work: the AI and uploads run beside the screen watcher, so nothing on screen is missed while waiting ----------
+$script:jobs = New-Object System.Collections.ArrayList; $script:pool = $null
+function Open-Pool {
+  $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+  foreach ($n in 'NowMs', 'Log', 'Save-Auth', 'Load-Auth', 'Get-Token', 'FsUrl', 'DocId', 'Send-Shot', 'Save-Match', 'Save-Value', 'Get-Value', 'Get-AiKey', 'Get-Models', 'Ask-Ai') {
+    $iss.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry $n, (Get-Item "function:$n").Definition)) }
+  foreach ($v in 'FBKey', 'Docs', 'Dir', 'AuthFile', 'LogFile', 'DryRun') { $iss.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry $v, (Get-Variable $v -ValueOnly), '')) }
+  $script:pool = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspacePool(1, 3, $iss, $Host); $script:pool.Open()
+}
+function Start-Bg([scriptblock]$work, [object[]]$argList, [scriptblock]$done, $ctx) {
+  $ps = [PowerShell]::Create(); $ps.RunspacePool = $script:pool; [void]$ps.AddScript('$ErrorActionPreference = ''Stop''; & {' + $work.ToString() + '} @args')
+  foreach ($a in $argList) { [void]$ps.AddArgument($a) }
+  [void]$script:jobs.Add(@{ ps = $ps; h = $ps.BeginInvoke(); done = $done; ctx = $ctx; at = (NowMs) })
+}
+function Poll-Bg {   # on the screen watcher's thread: finish what the background did (toasts, overlay, saving)
+  for ($i = $script:jobs.Count - 1; $i -ge 0; $i--) {
+    $jb = $script:jobs[$i]
+    if (-not $jb.h.IsCompleted) { if ((NowMs) - $jb.at -gt 180000) { $script:jobs.RemoveAt($i); try { $jb.ps.Stop(); $jb.ps.Dispose() } catch { }; Log 'background job timed out' }; continue }
+    $script:jobs.RemoveAt($i); $out = $null; $err = $null
+    try { $r = $jb.ps.EndInvoke($jb.h); if ($r -and $r.Count) { $out = $r[$r.Count - 1] }; if ($jb.ps.Streams.Error.Count) { $err = $jb.ps.Streams.Error[0].ToString() } } catch { $err = $_.Exception.InnerException.Message; if (-not $err) { $err = $_.Exception.Message } }
+    $jb.ps.Dispose()
+    if ($jb.done) { try { & $jb.done $out $err $jb.ctx } catch { Log "after background job: $($_.Exception.Message)" } }
+  }
+}
+function Save-Bg($m) { Start-Bg { param($m) Save-Match $m } @(, $m) { param($r, $err, $ctx) if ($err) { Log "save failed: $err"; Tip 'Uquna: match not saved' $err 'Warning' } } $null }
+
+$script:doneIds = @{}
+function Begin-Match([byte[]]$resultJpg, [string]$ocrResult) {   # right away: a match with the result Windows read; the AI fills in the rest in the background
   $now = NowMs; $imgs = New-Object 'System.Collections.Generic.List[byte[]]'; $imgs.Add($resultJpg)
   $from = [Math]::Max(0, $script:tabs.Count - 3); for ($i = $from; $i -lt $script:tabs.Count; $i++) { $imgs.Add([byte[]]$script:tabs[$i].jpg) }
   $lastTab = $script:tabs | Select-Object -Last 1
-  $j = $null; try { $j = Ask-Ai $Prompt $imgs } catch { Log "read failed: $($_.Exception.Message)" }
-  $res = if ($j -and $j.result) { $j.result } elseif ($ocrResult -match 'VICTORY') { 'win' } elseif ($ocrResult -match 'DEFEAT') { 'loss' } elseif ($ocrResult -match 'DRAW') { 'draw' } else { '' }
-  $dur = 0; if ($j -and $j.time -match '(\d+):(\d\d)' -and $lastTab) { $dur = [int]$matches[1] * 60 + [int]$matches[2] + [int](($now - $lastTab.at) / 1000) }
-  $mode = if ($j -and $j.mode) { @{ quickplay = 'qp'; competitive = 'comp' }[[string]$j.mode] } else { '' }; if (-not $mode -and $j -and $j.mode) { $mode = [string]$j.mode }
-  $m = [ordered]@{ id = 'pa' + [Convert]::ToString($now, 16); at = $now; map = $(if ($j -and $j.map) { [string]$j.map } else { '' }); label = $(if ($j) { [string]$j.label } else { '' })
-    mode = $mode; ranked = [bool]($j -and $j.ranked); fmt = $(if ($j -and $j.fmt) { [string]$j.fmt } else { '' }); six = [bool]($j -and $j.fmt -eq '6v6'); queue = $(if ($j -and $j.queue) { [string]$j.queue } else { '' })
-    result = $res; score = $(if ($j -and $j.score) { [string]$j.score } else { '' }); dur = $dur; src = 'pc'; auto = $true; created = $now }
-  if ($j -and $j.heroes) { $m.heroes = @($j.heroes | Where-Object { $_ }); $m.hero = $m.heroes[-1] }
-  if ($j -and $j.team) { $m.team = @($j.team | Where-Object { $_ } | Select-Object -First 6) }
-  foreach ($f in 'e', 'a', 'd', 'dmg', 'heal', 'mit') { if ($j -and $null -ne $j.$f) { $m[$(if ($f -eq 'e') { 'k' } else { $f })] = [double]$j.$f } }
-  Save-Match $m | Out-Null; Log ("match saved: {0} {1} {2} tabs={3}" -f $m.map, $m.mode, $m.result, $script:tabs.Count)
+  $res = if ($ocrResult -match 'VICTORY') { 'win' } elseif ($ocrResult -match 'DEFEAT') { 'loss' } elseif ($ocrResult -match 'DRAW') { 'draw' } else { '' }
+  $m = [ordered]@{ id = 'pa' + [Convert]::ToString($now, 16); at = $now; map = ''; label = ''; mode = ''; ranked = $false; fmt = ''; six = $false; queue = ''
+    result = $res; score = ''; dur = 0; src = 'pc'; auto = $true; created = $now }
   [void]$script:session.Add($m); $script:summed = $false; $script:tabs.Clear(); $script:lastMatch = $m
+  Start-Bg { param($p, $imgs) Ask-Ai $p $imgs } @($Prompt, $imgs) { param($j, $err, $ctx) Finish-Match $ctx.m $j $ctx.tabAt $err } @{ m = $m; tabAt = $(if ($lastTab) { $lastTab.at } else { 0 }) }
   return $m
+}
+function Finish-Match($m, $j, $tabAt, $err) {
+  if ($err) { Log "read failed: $err" }
+  if ($j) {
+    if ($j.result) { $m.result = [string]$j.result }
+    if ($j.time -match '(\d+):(\d\d)' -and $tabAt) { $m.dur = [int]$matches[1] * 60 + [int]$matches[2] + [int](($m.at - $tabAt) / 1000) }
+    if ($j.mode) { $mm = @{ quickplay = 'qp'; competitive = 'comp' }[[string]$j.mode]; $m.mode = $(if ($mm) { $mm } else { [string]$j.mode }) }
+    if ($j.map) { $m.map = [string]$j.map }; if ($j.label) { $m.label = [string]$j.label }; $m.ranked = [bool]$j.ranked
+    if ($j.fmt) { $m.fmt = [string]$j.fmt; $m.six = ($j.fmt -eq '6v6') }; if ($j.queue) { $m.queue = [string]$j.queue }; if ($j.score) { $m.score = [string]$j.score }
+    if ($j.heroes) { $m.heroes = @($j.heroes | Where-Object { $_ }); if ($m.heroes.Count) { $m.hero = $m.heroes[-1] } }
+    if ($j.team) { $m.team = @($j.team | Where-Object { $_ } | Select-Object -First 6) }
+    foreach ($f in 'e', 'a', 'd', 'dmg', 'heal', 'mit') { if ($null -ne $j.$f) { $m[$(if ($f -eq 'e') { 'k' } else { $f })] = [double]$j.$f } }
+  }
+  $script:doneIds[$m.id] = $true; Save-Bg $m
+  Log ("match: {0} {1} {2}" -f $m.map, $m.mode, $m.result); After-Match $m
 }
 
 if ($DryRun) { return }   # (testing: everything above is defined, no window)
@@ -280,8 +315,13 @@ function Show-Overlay($lines) {   # lines: @{ t = text; strike = bool; c = 'good
   $f.ResumeLayout(); $f.Show(); $f.TopMost = $true; $script:ovTimer.Stop(); $script:ovTimer.Start()
 }
 $AdvicePrompt = 'Overwatch scoreboard (Tab) screenshot. My row is highlighted. Read the heroes of MY team and the ENEMY team. Then, as a strong Overwatch coach for the current game, judge the matchup: which heroes on MY team are weak against this enemy team or don''t fit my team, and whether MY hero is a good pick (if not, up to 2 heroes to swap to). Keep reasons very short. Reply JSON only: {"mine":["Ana",...],"enemy":["Winston",...],"me":"Ana","meOk":true|false,"swaps":[{"hero":"Cassidy","why":"max 6 words"}],"weak":[{"hero":"Widowmaker","why":"max 6 words"}],"tip":"max 12 words"}'
+$script:advBusy = $false
 function Team-Advice([byte[]]$jpg) {
-  $j = Ask-Ai $AdvicePrompt @(,$jpg); if (-not $j -or -not $j.mine) { return }
+  if ($script:advBusy) { return }; $script:advBusy = $true
+  Start-Bg { param($p, $jpg) Ask-Ai $p @(, $jpg) } @($AdvicePrompt, $jpg) { param($j, $err, $ctx) $script:advBusy = $false; if ($err) { Log "advice failed: $err" } elseif ($j) { Show-Advice $j } } $null
+}
+function Show-Advice($j) {
+  if (-not $j.mine) { return }
   $L = New-Object System.Collections.ArrayList
   [void]$L.Add(@{ t = 'Uquna · team check'; c = 'accent'; big = $true })
   $weak = @($j.weak | Where-Object { $_.hero })
@@ -321,6 +361,7 @@ function Bed-Check {
 
 $script:busy = $false
 function Watch {   # every 2 seconds
+  Poll-Bg
   if ($script:busy) { return }
   $ow = Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue
   $now = NowMs
@@ -348,14 +389,14 @@ function Watch {   # every 2 seconds
       }
       elseif ($kind -eq 'rank' -and $script:lastMatch -and $now - $script:lastMatch.at -lt 240000 -and $now - $script:rankAt -gt 60000 -and -not $script:lastMatch.rank) {
         $script:rankAt = $now
-        try { $j = Ask-Ai 'Overwatch competitive rank screen after a match. Reply JSON only: {"rank":"Gold 2"|null (division and tier now),"progress":number|null (percent toward the next tier now),"change":number|null (percent gained this match, negative if lost),"role":"tank"|"damage"|"support"|"open"|null}' @(,(To-Jpeg $bmp))
-          if ($j -and $j.rank) { $lm = $script:lastMatch; $lm.rank = [string]$j.rank; if ($null -ne $j.progress) { $lm.prog = [int]$j.progress }; if ($null -ne $j.change) { $lm.change = [int]$j.change }; if ($j.role) { $lm.rrole = [string]$j.role }
-            if (-not $lm.mode) { $lm.mode = 'comp' }; Save-Match $lm | Out-Null; Log "rank: $($j.rank) $($j.progress)% ($($j.change))" } }
-        catch { Log "rank failed: $($_.Exception.Message)" }
+        Start-Bg { param($jpg) Ask-Ai 'Overwatch competitive rank screen after a match. Reply JSON only: {"rank":"Gold 2"|null (division and tier now),"progress":number|null (percent toward the next tier now),"change":number|null (percent gained this match, negative if lost),"role":"tank"|"damage"|"support"|"open"|null}' @(, $jpg) } @(, (To-Jpeg $bmp)) {
+          param($j, $err, $lm) if ($err) { Log "rank failed: $err"; return }
+          if ($j -and $j.rank) { $lm.rank = [string]$j.rank; if ($null -ne $j.progress) { $lm.prog = [int]$j.progress }; if ($null -ne $j.change) { $lm.change = [int]$j.change }; if ($j.role) { $lm.rrole = [string]$j.role }
+            if (-not $lm.mode) { $lm.mode = 'comp' }; if ($script:doneIds[$lm.id]) { Save-Bg $lm }; Log "rank: $($j.rank) $($j.progress)% ($($j.change))" } } $script:lastMatch
       }
       elseif ($kind -eq 'result' -and $now - $script:lastResult -gt 120000) {
         $script:lastResult = $now; $jpg = To-Jpeg $bmp
-        try { $m = Record-Match $jpg $txt; After-Match $m }
+        try { [void](Begin-Match $jpg $txt) }
         catch { Log "save failed: $($_.Exception.Message)"; Tip 'Uquna: match not saved' $_.Exception.Message 'Warning' }
       }
       elseif ($kind -eq 'potg' -and $now - $script:potgAt -gt 90000) {
@@ -365,21 +406,21 @@ function Watch {   # every 2 seconds
         if ($mine) {
           if ($script:set.clips) { $script:clipAt = $now + 14000 }   # a Play of the Game is about 12 seconds
           $lm = $script:lastMatch
-          if ($lm -and $now - $lm.at -lt 300000) { $lm.potg = $true; try { Save-Match $lm | Out-Null } catch { } }
+          if ($lm -and $now - $lm.at -lt 300000) { $lm.potg = $true; if ($script:doneIds[$lm.id]) { Save-Bg $lm } }   # not read yet? it's saved with the 🏆 when it is
           Tip '🏆 Your Play of the Game!' $(if ($script:set.clips) { 'Saving the clip with Xbox Game Bar (Videos\Captures).' } else { 'Marked on the match in Uquna.' })
         }
       }
       elseif ($kind -eq 'points' -and $now - $script:lastPoints -gt 300000) {   # your Competitive Points balance is on screen: keep Uquna's count right
         $script:lastPoints = $now
-        try { $j = Ask-Ai 'Overwatch screenshot. Reply JSON only: {"cp":number|null (Competitive Points balance shown, not Legacy),"legacy":number|null (Legacy Competitive Points balance if shown)}. null when not shown.' @(,(To-Jpeg $bmp))
+        Start-Bg { param($jpg, $now)
+          $j = Ask-Ai 'Overwatch screenshot. Reply JSON only: {"cp":number|null (Competitive Points balance shown, not Legacy),"legacy":number|null (Legacy Competitive Points balance if shown)}. null when not shown.' @(, $jpg)
           if ($j -and ($null -ne $j.cp -or $null -ne $j.legacy)) { $o = Get-Value 'hub.owcp'; if (-not $o) { $o = [pscustomobject]@{} }
             $h = @{}; $o.PSObject.Properties | ForEach-Object { $h[$_.Name] = $_.Value }
             if ($null -ne $j.cp) { $h.balance = [int]$j.cp; $h.at = $now }; if ($null -ne $j.legacy) { $h.legacy = [int]$j.legacy }
-            Save-Value 'hub.owcp' $h; Log "points: $($j.cp) legacy $($j.legacy)" } }
-        catch { Log "points failed: $($_.Exception.Message)" }
+            Save-Value 'hub.owcp' $h; "points: $($j.cp) legacy $($j.legacy)" } } @((To-Jpeg $bmp), $now) { param($r, $err) Log $(if ($err) { "points failed: $err" } else { "$r" }) } $null
       }
       elseif ($kind -eq 'history' -and $now - $script:lastHistory -gt 300000) {   # you opened your match history: let Uquna fill in lengths and scores
-        $script:lastHistory = $now; try { Send-Shot (To-Jpeg $bmp) | Out-Null; Log 'history sent' } catch { Log "history failed: $($_.Exception.Message)" }
+        $script:lastHistory = $now; Start-Bg { param($b) Send-Shot $b } @(, (To-Jpeg $bmp)) { param($r, $err) Log $(if ($err) { "history failed: $err" } else { 'history sent' }) } $null
       }
     } finally { $bmp.Dispose() }
   } catch { Log "watch: $($_.Exception.Message)" }
@@ -391,7 +432,7 @@ $hot.add_Pressed({
   if ($script:busy) { return }; $script:busy = $true
   try { $bmp = Grab-Screen; $kind = Screen-Kind (Read-Text $bmp); $jpg = To-Jpeg $bmp; $bmp.Dispose(); [System.Media.SystemSounds]::Asterisk.Play()
     if ($kind -eq 'tab') { [void]$script:tabs.Add(@{ at = (NowMs); jpg = $jpg }); Tip 'Scoreboard kept ✓' 'Your stats go to Uquna with the match when it ends.' }
-    else { Send-Shot $jpg | Out-Null; Tip 'Sent to Uquna ✓' 'Uquna reads it the next time you open Overwatch there.' } }
+    else { Start-Bg { param($b) Send-Shot $b } @(, $jpg) { param($r, $err) if ($err) { Tip 'Uquna: not sent' $err 'Warning' } else { Tip 'Sent to Uquna ✓' 'Uquna reads it the next time you open Overwatch there.' } } $null } }
   catch { Tip 'Uquna: not sent' $_.Exception.Message 'Warning'; [System.Media.SystemSounds]::Hand.Play() }
   $script:busy = $false
 })
@@ -412,6 +453,7 @@ $out = New-Object System.Windows.Forms.ToolStripMenuItem 'Log out'; $out.add_Cli
 $quit = New-Object System.Windows.Forms.ToolStripMenuItem 'Quit'; $quit.add_Click({ $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($quit)
 $icon.ContextMenuStrip = $menu
 
+Open-Pool
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 2000; $timer.add_Tick({ Watch }); $timer.Start()
 Log "started $Version (OCR: $([bool]$script:ocr))"
 if (-not $script:ocr) { Tip 'Uquna: can''t read the screen' 'Windows text recognition is missing. Matches won''t be saved by themselves; F9 still works.' 'Warning' }
