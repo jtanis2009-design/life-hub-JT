@@ -14,6 +14,9 @@ Then just play:
 - Opening your match history (Career Profile -> History) also sends it, so Uquna fills in match lengths.
 - F9 = send what's on screen by hand.
 - When you stop playing, a short summary of the session pops up.
+- Your Play of the Game: it saves the clip with Xbox Game Bar (last 30 seconds) and marks it in Uquna.
+  Turn on once: Windows Settings -> Gaming -> Captures -> "Record what happened". Clips go to Videos\Captures.
+- Competitive Points: whenever your points balance is on screen (e.g. Hero Gallery), Uquna's count is updated.
 
 Needs: Overwatch in Borderless Windowed (Options -> Video -> Display mode), otherwise screenshots are black.
 Uses the AI key you added in Uquna (Settings -> AI assistant).

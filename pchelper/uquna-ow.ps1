@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.0'
+$Version = '2.1'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
 $Dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'UqunaOW' } else { Join-Path $HOME '.uquna-ow' }
@@ -58,6 +58,25 @@ function Save-Match($m) {   # the same way Uquna's cloud sync stores a list item
   return 'saved'
 }
 
+function Save-Value([string]$key, $value) {   # a whole Uquna value, e.g. hub.owcp
+  $t = Get-Token; if (-not $t) { throw 'Not logged in.' }
+  $now = NowMs
+  $w = @{ writes = @(@{ update = @{ name = "$Docs/users/$($t.uid)/hub/$(DocId $key)"; fields = @{ k = @{ stringValue = $key }; j = @{ stringValue = ($value | ConvertTo-Json -Compress -Depth 5) }; t = @{ integerValue = "$now" }; d = @{ booleanValue = $false } } }
+    updateTransforms = @(@{ fieldPath = 's'; setToServerValue = 'REQUEST_TIME' }) }) } | ConvertTo-Json -Depth 10 -Compress
+  if ($DryRun) { return "DRYRUN COMMIT $w" }
+  Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/${Docs}:commit" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($w)) | Out-Null
+}
+function Get-Value([string]$key) {
+  $t = Get-Token; if (-not $t) { return $null }
+  try { $d = Invoke-RestMethod -Uri (FsUrl $t (DocId $key)) -Headers @{ Authorization = "Bearer $($t.it)" }; return $d.fields.j.stringValue | ConvertFrom-Json } catch { return $null }
+}
+$script:tagName = $null
+function My-Name {   # your BattleTag name (from Uquna → Overwatch), to know which Play of the Game is yours
+  if ($null -ne $script:tagName) { return $script:tagName }
+  $o = Get-Value 'hub.ow'; $script:tagName = if ($o -and $o.tag) { ([string]$o.tag).Split('#')[0].ToUpperInvariant() } else { '' }
+  return $script:tagName
+}
+
 # ---------- Uquna's AI (Google Gemini, the key you added in Uquna; it's in your cloud as hub.aikey) ----------
 $script:aiKey = $null; $script:models = $null
 function Get-AiKey {
@@ -103,6 +122,10 @@ public class UqHot : Form {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   public static uint ForegroundPid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  public static void RecordThat() {   // Xbox Game Bar: Win + Alt + G = save the last 30 seconds
+    keybd_event(0x5B, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x47, 0, 0, UIntPtr.Zero);
+    keybd_event(0x47, 0, 2, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); keybd_event(0x5B, 0, 2, UIntPtr.Zero); }
   public event EventHandler Pressed;
   public bool Ok;
   public UqHot(uint vk) { ShowInTaskbar = false; WindowState = FormWindowState.Minimized; FormBorderStyle = FormBorderStyle.FixedToolWindow; Ok = RegisterHotKey(Handle, 1, 0x4000, vk); }
@@ -156,17 +179,19 @@ function Read-Text($bmp) {
 # what's on screen: 'history' (match list), 'result' (VICTORY / DEFEAT / DRAW), 'tab' (scoreboard) or ''
 function Screen-Kind([string]$t) {
   if (-not $t) { return '' }
+  if ($t -match 'PLAY OF THE GAME') { return 'potg' }
   $res = ([regex]::Matches($t, '\b(VICTORY|DEFEAT|DRAW)\b')).Count
   if ($t -match 'RESETS EVERY PATCH' -or $res -ge 3) { return 'history' }
   $cols = ([regex]::Matches($t, '\b(DMG|MIT|ELIMS?|ELIMINATIONS|ASSISTS|DEATHS|DAMAGE|HEALING|MITIGATED)\b')).Count
   if ($cols -ge 3) { return 'tab' }
   if ($res -ge 1 -and $t.Length -lt 400) { return 'result' }   # the big banner: little other text on screen
+  if ($t -match 'COMPETITIVE POINTS') { return 'points' }
   return ''
 }
 
 # ---------- one match at a time ----------
 $script:tabs = New-Object System.Collections.ArrayList   # @{ at; jpg } scoreboard pictures this match (newest last)
-$script:lastResult = 0; $script:lastHistory = 0; $script:session = New-Object System.Collections.ArrayList; $script:lastOw = 0; $script:summed = $true
+$script:lastResult = 0; $script:lastHistory = 0; $script:lastMatch = $null; $script:potgAt = 0; $script:clipAt = 0; $script:lastPoints = 0; $script:session = New-Object System.Collections.ArrayList; $script:lastOw = 0; $script:summed = $true
 $Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFEAT / DRAW) and, if there are more, scoreboards (Tab) from that match, oldest first. On a scoreboard "me" is the highlighted row. Reply JSON only: {"map":string|null,"mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other"|null,"ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":string|null (mode as shown),"result":"win"|"loss"|"draw"|null,"score":"2-1"|null,"time":"12:34"|null (match time on the newest scoreboard),"heroes":["Moira","Ana"] (my hero on each scoreboard, in order, no repeats),"e":number|null,"a":number|null,"d":number|null,"dmg":number|null,"heal":number|null,"mit":number|null (my stats on the newest scoreboard)}. Use null when not shown.'
 function Record-Match([byte[]]$resultJpg, [string]$ocrResult) {
   $now = NowMs; $imgs = New-Object 'System.Collections.Generic.List[byte[]]'; $imgs.Add($resultJpg)
@@ -182,7 +207,7 @@ function Record-Match([byte[]]$resultJpg, [string]$ocrResult) {
   if ($j -and $j.heroes) { $m.heroes = @($j.heroes | Where-Object { $_ }); $m.hero = $m.heroes[-1] }
   foreach ($f in 'e', 'a', 'd', 'dmg', 'heal', 'mit') { if ($j -and $null -ne $j.$f) { $m[$(if ($f -eq 'e') { 'k' } else { $f })] = [double]$j.$f } }
   Save-Match $m | Out-Null; Log ("match saved: {0} {1} {2} tabs={3}" -f $m.map, $m.mode, $m.result, $script:tabs.Count)
-  [void]$script:session.Add($m); $script:summed = $false; $script:tabs.Clear()
+  [void]$script:session.Add($m); $script:summed = $false; $script:tabs.Clear(); $script:lastMatch = $m
   return $m
 }
 
@@ -201,6 +226,9 @@ function Show-Login {
   [void]$f.ShowDialog(); return $script:loginOk
 }
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Uquna for Overwatch.lnk'
+$SetFile = Join-Path $Dir 'settings.json'
+$script:set = @{ clips = $true }; if (Test-Path $SetFile) { try { $o = Get-Content $SetFile -Raw | ConvertFrom-Json; if ($null -ne $o.clips) { $script:set.clips = [bool]$o.clips } } catch { } }
+function Save-Settings { $script:set | ConvertTo-Json | Set-Content $SetFile -Encoding UTF8 }
 function Set-Startup([bool]$on) {
   if (-not $on) { Remove-Item $startup -ErrorAction SilentlyContinue; return }
   $s = (New-Object -ComObject WScript.Shell).CreateShortcut($startup); $s.TargetPath = 'powershell.exe'
@@ -230,6 +258,8 @@ function Watch {   # every 2 seconds
       $script:summed = $true; $script:session.Clear() }
     return }
   $script:lastOw = $now
+  if ($script:clipAt -and $now -ge $script:clipAt) {   # your Play of the Game just finished playing: save the clip
+    $script:clipAt = 0; try { [UqHot]::RecordThat(); Log 'potg clip: Win+Alt+G' } catch { Log "clip failed: $($_.Exception.Message)" } }
   if (-not ($ow | Where-Object { $_.Id -eq [UqHot]::ForegroundPid() })) { return }   # only while Overwatch is on screen
   $script:busy = $true
   try {
@@ -244,6 +274,26 @@ function Watch {   # every 2 seconds
         $script:lastResult = $now; $jpg = To-Jpeg $bmp
         try { $m = Record-Match $jpg $txt; Tip ("{0} saved to Uquna ✓" -f (ResText $m)) ("{0}{1}{2}" -f $(if ($m.map) { $m.map } else { 'Match' }), $(if ($m.hero) { ' · ' + $m.hero } else { '' }), $(if ($null -ne $m.d) { " · {0}/{1}/{2}" -f $m.k, $m.a, $m.d } else { '' })) }
         catch { Log "save failed: $($_.Exception.Message)"; Tip 'Uquna: match not saved' $_.Exception.Message 'Warning' }
+      }
+      elseif ($kind -eq 'potg' -and $now - $script:potgAt -gt 90000) {
+        $script:potgAt = $now; $me = My-Name
+        $mine = $me -and ($txt -replace '[^A-Z0-9 ]', ' ') -match ('\b' + [regex]::Escape($me) + '\b')
+        Log "potg seen (mine: $mine, name: $me)"
+        if ($mine) {
+          if ($script:set.clips) { $script:clipAt = $now + 14000 }   # a Play of the Game is about 12 seconds
+          $lm = $script:lastMatch
+          if ($lm -and $now - $lm.at -lt 300000) { $lm.potg = $true; try { Save-Match $lm | Out-Null } catch { } }
+          Tip '🏆 Your Play of the Game!' $(if ($script:set.clips) { 'Saving the clip with Xbox Game Bar (Videos\Captures).' } else { 'Marked on the match in Uquna.' })
+        }
+      }
+      elseif ($kind -eq 'points' -and $now - $script:lastPoints -gt 300000) {   # your Competitive Points balance is on screen: keep Uquna's count right
+        $script:lastPoints = $now
+        try { $j = Ask-Ai 'Overwatch screenshot. Reply JSON only: {"cp":number|null (Competitive Points balance shown, not Legacy),"legacy":number|null (Legacy Competitive Points balance if shown)}. null when not shown.' @(,(To-Jpeg $bmp))
+          if ($j -and ($null -ne $j.cp -or $null -ne $j.legacy)) { $o = Get-Value 'hub.owcp'; if (-not $o) { $o = [pscustomobject]@{} }
+            $h = @{}; $o.PSObject.Properties | ForEach-Object { $h[$_.Name] = $_.Value }
+            if ($null -ne $j.cp) { $h.balance = [int]$j.cp; $h.at = $now }; if ($null -ne $j.legacy) { $h.legacy = [int]$j.legacy }
+            Save-Value 'hub.owcp' $h; Log "points: $($j.cp) legacy $($j.legacy)" } }
+        catch { Log "points failed: $($_.Exception.Message)" }
       }
       elseif ($kind -eq 'history' -and $now - $script:lastHistory -gt 300000) {   # you opened your match history: let Uquna fill in lengths and scores
         $script:lastHistory = $now; try { Send-Shot (To-Jpeg $bmp) | Out-Null; Log 'history sent' } catch { Log "history failed: $($_.Exception.Message)" }
@@ -267,6 +317,8 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $hdr = $menu.Items.Add("Uquna for Overwatch $Version · $((Load-Auth).email)"); $hdr.Enabled = $false
 $auto = New-Object System.Windows.Forms.ToolStripMenuItem 'Start with Windows'; $auto.Checked = Test-Path $startup
 $auto.add_Click({ Set-Startup (-not (Test-Path $startup)); $auto.Checked = Test-Path $startup }); [void]$menu.Items.Add($auto)
+$clip = New-Object System.Windows.Forms.ToolStripMenuItem 'Save my Plays of the Game (Xbox Game Bar)'; $clip.Checked = $script:set.clips
+$clip.add_Click({ $script:set.clips = -not $script:set.clips; $clip.Checked = $script:set.clips; Save-Settings }); [void]$menu.Items.Add($clip)
 $lg = New-Object System.Windows.Forms.ToolStripMenuItem 'Open log'; $lg.add_Click({ if (Test-Path $LogFile) { Start-Process notepad.exe $LogFile } }); [void]$menu.Items.Add($lg)
 $out = New-Object System.Windows.Forms.ToolStripMenuItem 'Log out'; $out.add_Click({ Remove-Item $AuthFile -ErrorAction SilentlyContinue; $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($out)
 $quit = New-Object System.Windows.Forms.ToolStripMenuItem 'Quit'; $quit.add_Click({ $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($quit)

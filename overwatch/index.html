@@ -345,7 +345,7 @@ function matchesOn(day) { return MT.all().filter(m => K.ymd(new Date(m.at)) === 
 function wlSum(list) { const w = list.filter(m => m.result === 'win').length, l = list.filter(m => m.result === 'loss').length, d = list.filter(m => m.result === 'draw').length; return { n: list.length, w, l, d }; }
 function matchRow(m) {
   const r = RES[m.result] || ['?', 'var(--muted)'];
-  return `<button type="button" class="day" data-match="${esc(m.id)}" style="width:100%;text-align:left"><div class="d" style="width:46px">${K.hm(new Date(m.at))}<small>${m.src === 'pc' ? '🖥️ PC' : '📷'}</small></div><div class="body" style="flex:1;min-width:0"><b>${esc(m.map || 'Unknown map')}</b><div class="small muted">${esc(mName(m))}${heroText(m) ? ' · ' + esc(heroText(m)) : ''}${m.dur ? ' · ' + mDur(m.dur) : ''}${m.k || m.d || m.a ? ` · ${m.k || 0}/${m.d || 0}/${m.a || 0}` : ''}</div></div><div style="text-align:right;font-weight:800;color:${r[1]}">${r[0]}${m.score ? `<div class="small muted" style="font-weight:600">${esc(m.score)}</div>` : ''}</div></button>`;
+  return `<button type="button" class="day" data-match="${esc(m.id)}" style="width:100%;text-align:left"><div class="d" style="width:46px">${K.hm(new Date(m.at))}<small>${m.src === 'pc' ? '🖥️ PC' : '📷'}</small></div><div class="body" style="flex:1;min-width:0"><b>${esc(m.map || 'Unknown map')}${m.potg ? ' <span title="Play of the Game">🏆</span>' : ''}</b><div class="small muted">${esc(mName(m))}${heroText(m) ? ' · ' + esc(heroText(m)) : ''}${m.dur ? ' · ' + mDur(m.dur) : ''}${m.k || m.d || m.a ? ` · ${m.k || 0}/${m.d || 0}/${m.a || 0}` : ''}</div></div><div style="text-align:right;font-weight:800;color:${r[1]}">${r[0]}${m.score ? `<div class="small muted" style="font-weight:600">${esc(m.score)}</div>` : ''}</div></button>`;
 }
 function matchesHtml() {
   const all = MT.all();
@@ -356,6 +356,7 @@ function matchesHtml() {
   const todayL = matchesOn(K.ymd()), wkL = all.filter(m => m.at > Date.now() - 7 * 864e5), today = wlSum(todayL), wk = wlSum(wkL);
   const tsum = l => l.reduce((a, m) => a + (m.dur || 0), 0), miss = l => l.some(m => !m.dur);
   h += `<div class="grid2"><div class="stat"><div class="k">Today</div><div class="v num">${today.n}<small> games</small></div><div class="s"><span class="wl"><span class="w">${today.w}W</span> · <span class="l">${today.l}L</span>${today.d ? ` · ${today.d}D` : ''}</span>${tsum(todayL) ? ` · ${miss(todayL) ? '≥' : ''}${hm2(tsum(todayL))}` : ''}</div></div><div class="stat"><div class="k">Last 7 days</div><div class="v num">${wk.n}<small> games</small></div><div class="s">${wk.w + wk.l ? Math.round(wk.w / (wk.w + wk.l) * 100) + '% wins' : ''}${tsum(wkL) ? ` · ${miss(wkL) ? '≥' : ''}${hm2(tsum(wkL))}` : ''}</div></div></div>`;
+  const potgs = wkL.filter(m => m.potg).length; if (potgs) h += `<p class="small" style="margin:-4px 2px 12px">🏆 ${K.plural(potgs, 'Play of the Game', 'Plays of the Game')} this week${potgs ? ' · clips are in Videos\\Captures on your PC' : ''}</p>`;
   /* per mode: games, wins and time played (last 7 days) */
   const by = {}; for (const m of wkL) (by[mKey(m)] = by[mKey(m)] || []).push(m);
   const rows = Object.entries(by).sort((a, b) => tsum(b[1]) - tsum(a[1]) || b[1].length - a[1].length);
@@ -388,7 +389,7 @@ const loadAi = () => K.ai ? Promise.resolve() : new Promise((res, rej) => { cons
 async function readShots(files, shotAt) {
   await loadAi();
   const me = (cfg().tag || '').split('#')[0];
-  const raw = await K.ai(`Screenshots from Overwatch. Each is either (a) the match history list (one row per match: map name, the mode in two lines like "UNRANKED / 6V6 QUICK PLAY" or "COMPETITIVE / OPEN QUEUE", "2 HOURS AGO - 13:02" where 13:02 is the match length, VICTORY!/DEFEAT!/DRAW with a score like "3-0"), or (b) a scoreboard (Tab) / end-of-match screen with every player's stats, or (c) something else. Screenshots may overlap: list each match once. On a scoreboard, "me" is the highlighted row${me ? ` (player name ${me})` : ''}. Reply JSON only: {"games":[{"map":"Busan","mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other","ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":"6v6 Quick Play","agoMin":number (minutes ago: "5 minutes ago"=5, "1 hour ago"=60, "2 hours ago"=120, "yesterday"=1440),"dur":"13:02","result":"win"|"loss"|"draw","score":"2-1"|null}],"scoreboards":[{"map":"Busan"|null,"mode":"quickplay"|"competitive"|"stadium"|"other"|null,"fmt":"6v6"|null,"queue":"open"|"role"|null,"result":"win"|"loss"|"draw"|null (only if shown),"time":"12:34"|null (match time if shown),"hero":"Hudson","e":number,"a":number,"d":number,"dmg":number,"heal":number,"mit":number}]}. Use null for anything not shown.`, { json: true, images: files });
+  const raw = await K.ai(`Screenshots from Overwatch. Each is either (a) the match history list (one row per match: map name, the mode in two lines like "UNRANKED / 6V6 QUICK PLAY" or "COMPETITIVE / OPEN QUEUE", "2 HOURS AGO - 13:02" where 13:02 is the match length, VICTORY!/DEFEAT!/DRAW with a score like "3-0"), or (b) a scoreboard (Tab) / end-of-match screen with every player's stats, or (c) something else. Screenshots may overlap: list each match once. On a scoreboard, "me" is the highlighted row${me ? ` (player name ${me})` : ''}. Reply JSON only: {"games":[{"map":"Busan","mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other","ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":"6v6 Quick Play","agoMin":number (minutes ago: "5 minutes ago"=5, "1 hour ago"=60, "2 hours ago"=120, "yesterday"=1440),"dur":"13:02","result":"win"|"loss"|"draw","score":"2-1"|null}],"cp":number|null (Competitive Points balance if shown, not Legacy),"legacyCp":number|null,"scoreboards":[{"map":"Busan"|null,"mode":"quickplay"|"competitive"|"stadium"|"other"|null,"fmt":"6v6"|null,"queue":"open"|"role"|null,"result":"win"|"loss"|"draw"|null (only if shown),"time":"12:34"|null (match time if shown),"hero":"Hudson","e":number,"a":number,"d":number,"dmg":number,"heal":number,"mit":number}]}. Use null for anything not shown.`, { json: true, images: files });
   const j = JSON.parse(String(raw).replace(/^```json|```$/g, '').trim());
   const have = MT.all(); let add = 0, dup = 0, stats = 0;
   const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -411,6 +412,7 @@ async function readShots(files, shotAt) {
     Object.assign(m, { heroes: hs, hero: b.hero || m.hero || '', k: hi(b.e, m.k), a: hi(b.a, m.a), d: hi(b.d, m.d), dmg: hi(b.dmg, m.dmg), heal: hi(b.heal, m.heal), mit: hi(b.mit, m.mit) });
     if (res && !m.result) m.result = res; MT.upsert(m); stats++;
   }
+  if (j.cp != null || j.legacyCp != null) { const c = cpCfg(); if (j.cp != null) { c.balance = Math.round(+j.cp); c.at = shotAt; } if (j.legacyCp != null) c.legacy = Math.round(+j.legacyCp); K.put('owcp', c); stats++; }
   return { add, dup, stats };
 }
 const shotMsg = r => r.add || r.stats ? `Added ${K.plural(r.add, 'match', 'matches')}${r.stats ? ` · stats for ${K.plural(r.stats, 'match', 'matches')}` : ''}${r.dup ? ` (${r.dup} already there)` : ''} ✓` : r.dup ? 'Those matches are already in your log.' : 'Couldn’t find matches in that screenshot.';
@@ -530,8 +532,37 @@ function counts() {
   for (const hb of heroes) for (const t of T) { const v = (g[hb.key] || {})[t]; if (v === -1) continue; avail++; per[t].avail++; if (v === 1) { own++; per[t].own++; } }
   return { own, avail, per };
 }
+/* 🏅 Competitive Points: the last balance you (or the PC helper) saw, plus what your logged Competitive wins and draws earned since */
+const cpCfg = () => Object.assign({ perWin: 10, perDraw: 5, perStadium: 20, goal: 3000, goalName: 'a weapon variant' }, K.get('owcp', {}) || {});
+function cpNow() {
+  const c = cpCfg(), since = c.at || new Date(new Date().getFullYear(), 0, 1).getTime();
+  let earned = 0, wins = 0;
+  for (const m of MT.all()) { if (m.at <= since) continue; const ranked = m.mode === 'comp' || (m.mode === 'stadium' && m.ranked); if (!ranked) continue;
+    if (m.result === 'win') { earned += m.mode === 'stadium' ? +c.perStadium || 0 : +c.perWin || 0; wins++; } else if (m.result === 'draw') earned += +c.perDraw || 0; }
+  return { c, earned, wins, total: c.balance != null ? +c.balance + earned : null };
+}
+function cpHtml() {
+  const x = cpNow(), c = x.c, have = x.total != null ? x.total : x.earned, left = Math.max(0, (+c.goal || 0) - have), per = +c.perWin || 10;
+  return `<div class="card"><div class="k khead">🏅 Competitive Points<button class="act" type="button" data-act="cp" aria-label="Edit Competitive Points">✏️</button></div>
+    <div class="big num" style="margin:4px 0 2px">${x.total != null ? '≈ ' : ''}${have.toLocaleString()}</div>
+    <div class="small muted">${x.total != null ? `${(+c.balance).toLocaleString()} seen ${c.at ? K.fmtDay(K.ymd(new Date(c.at))) : ''}${x.earned ? ` + ${x.earned} from ${K.plural(x.wins, 'win')} since` : ''}` : `earned this year in logged games · tap ✏️ to enter your balance`}${c.legacy != null ? ` · Legacy ${(+c.legacy).toLocaleString()}` : ''}</div>
+    ${c.goal ? `<div class="progress" style="margin-top:8px"><i style="width:${Math.min(100, have / c.goal * 100)}%"></i></div><div class="small muted" style="margin-top:4px">${left ? `${left.toLocaleString()} to go for ${esc(c.goalName)} (${c.goal.toLocaleString()}) · ≈ ${Math.ceil(left / per)} more wins` : `✓ Enough for ${esc(c.goalName)}!`}</div>` : ''}</div>`;
+}
+function cpForm() {
+  const c = cpCfg(), x = cpNow();
+  K.form({ title: '🏅 Competitive Points', fields: [
+    { k: 'balance', label: 'Balance right now (from the game)', type: 'number', value: x.total != null ? x.total : '', half: true }, { k: 'legacy', label: 'Legacy points', type: 'number', value: c.legacy ?? '', half: true },
+    { k: 'perWin', label: 'Per win', type: 'number', value: c.perWin, half: true }, { k: 'perDraw', label: 'Per draw', type: 'number', value: c.perDraw, half: true },
+    { k: 'perStadium', label: 'Per Stadium ranked win', type: 'number', value: c.perStadium, half: true }, { k: 'goal', label: 'Saving for (points)', type: 'number', value: c.goal, half: true },
+    { k: 'goalName', label: 'Saving for', value: c.goalName },
+    { type: 'html', k: 'h', html: '<p class="small muted">Uquna adds points for every Competitive win and draw it logs. The PC helper updates the balance by itself whenever it’s on your screen (e.g. Hero Gallery). Season-end bonus points only show up once the balance is seen again.</p>' }],
+    save(v) { const n = cpCfg(), b = v.balance === '' ? null : Math.round(+v.balance);
+      if (b != null && b !== x.total) { n.balance = b; n.at = Date.now(); }
+      Object.assign(n, { legacy: v.legacy === '' ? null : Math.round(+v.legacy), perWin: +v.perWin || 0, perDraw: +v.perDraw || 0, perStadium: +v.perStadium || 0, goal: +v.goal || 0, goalName: v.goalName.trim() || 'a weapon variant' });
+      K.put('owcp', n); render(); } });
+}
 function weaponsHtml() {
-  let h = `<div id="wtop">${wtopHtml()}</div>`;
+  let h = cpHtml() + `<div id="wtop">${wtopHtml()}</div>`;
   h += roleTabs() + `<div class="seg" style="margin-bottom:10px">${[['all', 'All heroes'], ['missing', 'Missing some'], ['done', 'Complete']].map(([k, l]) => `<button type="button" data-wshow="${k}" aria-pressed="${wshow === k}">${l}</button>`).join('')}</div>`;
   return h + weaponsList();
 }
@@ -684,6 +715,7 @@ document.addEventListener('click', e => {
   else if (d.act === 'refresh') load(true);
   else if (d.act === 'shot') shotImport();
   else if (d.act === 'pcapp') pcSheet();
+  else if (d.act === 'cp') cpForm();
   else if (d.match) matchSheet(d.match);
 });
 document.addEventListener('change', e => { if (e.target.matches('[data-mdiv]')) { const c = metaCfg(); c.div = e.target.value; K.put('owmeta', c); render(); } if (e.target.matches('[data-mregion]')) { const c = metaCfg(); c.region = e.target.value; K.put('owmeta', c); render(); } });
