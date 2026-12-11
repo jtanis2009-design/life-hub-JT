@@ -70,6 +70,9 @@
   .meta3 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
   .meta3 select { width: 100%; }
   .good { color: var(--good); } .bad { color: var(--bad); }
+  .grade { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 6px; font-size: 12px; font-weight: 900; vertical-align: 1px; margin-left: 4px; background: var(--surface-2); color: var(--muted); }
+  .grade.gA, .grade.gB { background: color-mix(in srgb, var(--good) 22%, transparent); color: var(--good); }
+  .grade.gD, .grade.gE, .grade.gF { background: color-mix(in srgb, var(--bad) 22%, transparent); color: var(--bad); }
 </style>
 </head>
 <body style="--c:#ff6a2b">
@@ -346,7 +349,7 @@ function matchesOn(day) { return MT.all().filter(m => K.ymd(new Date(m.at)) === 
 function wlSum(list) { const w = list.filter(m => m.result === 'win').length, l = list.filter(m => m.result === 'loss').length, d = list.filter(m => m.result === 'draw').length; return { n: list.length, w, l, d }; }
 function matchRow(m) {
   const r = RES[m.result] || ['?', 'var(--muted)'];
-  return `<button type="button" class="day" data-match="${esc(m.id)}" style="width:100%;text-align:left"><div class="d" style="width:46px">${K.hm(new Date(m.at))}<small>${m.src === 'pc' ? '🖥️ PC' : '📷'}</small></div><div class="body" style="flex:1;min-width:0"><b>${esc(m.map || 'Unknown map')}${m.potg ? ' <span title="Play of the Game">🏆</span>' : ''}</b><div class="small muted">${esc(mName(m))}${heroText(m) ? ' · ' + esc(heroText(m)) : ''}${m.dur ? ' · ' + mDur(m.dur) : ''}${m.k || m.d || m.a ? ` · ${m.k || 0}/${m.d || 0}/${m.a || 0}` : ''}${m.rank ? ` · ${esc(m.rank)}${m.change ? ` (${m.change > 0 ? '+' : ''}${m.change}%)` : ''}` : ''}</div></div><div style="text-align:right;font-weight:800;color:${r[1]}">${r[0]}${m.score ? `<div class="small muted" style="font-weight:600">${esc(m.score)}</div>` : ''}</div></button>`;
+  return `<button type="button" class="day" data-match="${esc(m.id)}" style="width:100%;text-align:left"><div class="d" style="width:46px">${K.hm(new Date(m.at))}<small>${m.src === 'pc' ? '🖥️ PC' : '📷'}</small></div><div class="body" style="flex:1;min-width:0"><b>${esc(m.map || 'Unknown map')}${m.potg ? ' <span title="Play of the Game">🏆</span>' : ''}${m.review && m.review.grade ? ` <span class="grade g${esc(m.review.grade)}">${esc(m.review.grade)}</span>` : ''}</b><div class="small muted">${esc(mName(m))}${heroText(m) ? ' · ' + esc(heroText(m)) : ''}${m.dur ? ' · ' + mDur(m.dur) : ''}${m.k || m.d || m.a ? ` · ${m.k || 0}/${m.d || 0}/${m.a || 0}` : ''}${m.rank ? ` · ${esc(m.rank)}${m.change ? ` (${m.change > 0 ? '+' : ''}${m.change}%)` : ''}` : ''}</div></div><div style="text-align:right;font-weight:800;color:${r[1]}">${r[0]}${m.score ? `<div class="small muted" style="font-weight:600">${esc(m.score)}</div>` : ''}</div></button>`;
 }
 /* 📊 Insights: maps, heroes, teammates, rank progress, this year */
 let gview = 'list', gper = 30;
@@ -366,6 +369,11 @@ function insightsHtml() {
     <div class="stat"><div class="k">Time · 🏆</div><div class="v num">${hm2(o.sec)}</div><div class="s">${K.plural(o.potg, 'Play of the Game', 'Plays of the Game')}</div></div></div>
     <div class="grid2"><div class="stat"><div class="k">Best streak</div><div class="v num">${o.longest}<small> wins</small></div><div class="s">${o.streak > 1 ? `on a ${o.streak}-win streak now 🔥` : o.streak < -1 ? `${-o.streak} losses in a row now` : ''}</div></div>
     <div class="stat"><div class="k">Top hero</div><div class="v num" style="font-size:18px">${o.heroList[0] ? esc(o.heroList[0].name) : '–'}</div><div class="s">${o.heroList[0] ? `${K.plural(o.heroList[0].games, 'game')}${o.heroList[0].wr != null ? ' · ' + o.heroList[0].wr + '% wins' : ''}` : 'open Tab in matches to log heroes'}</div></div></div>`;
+  const G = ['A', 'B', 'C', 'D', 'E'], graded = MT.all().filter(m => m.at > (gper === 365 ? new Date(new Date().getFullYear(), 0, 1).getTime() : Date.now() - gper * 864e5) && m.review && G.includes(m.review.grade));
+  if (graded.length) { const avg = graded.reduce((a, m) => a + (4 - G.indexOf(m.review.grade)), 0) / graded.length, cnt = G.map(g => [g, graded.filter(m => m.review.grade === g).length]).filter(x => x[1]);
+    h += `<div class="card"><div class="k khead">📝 Match reviews<span class="grade g${G[4 - Math.round(avg)]}" style="margin-left:auto;font-size:14px;min-width:26px;height:26px">${G[4 - Math.round(avg)]}</span></div>
+      <div class="small" style="margin-top:4px">${cnt.map(([g, n]) => `<span class="grade g${g}">${g}</span> ×${n}`).join(' &nbsp;')}</div>
+      <div class="small muted" style="margin-top:6px">Average over ${K.plural(graded.length, 'reviewed match', 'reviewed matches')}. Tap a match for its tips.</div></div>`; }
   /* rank progress per role, from the rank screen after Competitive matches */
   const roles = {}; for (const r of o.rank) if (r.pts != null) (roles[r.role] = roles[r.role] || []).push(r);
   for (const [role, l] of Object.entries(roles)) { const last = l[l.length - 1], first = l[0], d = last.pts - first.pts;
@@ -406,12 +414,32 @@ function matchesHtml() {
     h += `<div class="sec">${d === K.ymd() ? 'Today' : esc(K.fmtDay(d))}<span class="wl" style="margin-left:auto;font-size:13px"><span class="w">${x.w}W</span> <span class="l">${x.l}L</span>${x.d ? ` ${x.d}D` : ''}</span></div><div class="list">${l.map(matchRow).join('')}</div>`; }
   return h;
 }
+/* your numbers per 10 minutes in this match vs your earlier matches on the same hero */
+function vsUsual(m) {
+  const hero = (heroList(m).slice(-1)[0] || '').toLowerCase(); if (!hero || !(m.dur >= 120) || m.d == null) return '';
+  const p10 = (x, v) => v != null && x.dur ? +v / x.dur * 600 : null;
+  const prev = MT.all().filter(x => x.id !== m.id && x.at < m.at && x.dur >= 120 && x.d != null && (heroList(x).slice(-1)[0] || '').toLowerCase() === hero);
+  if (prev.length < 3) return `<p class="small muted" style="margin:6px 0 0">After 3 matches on ${esc(OW.cap(hero))} with stats, Uquna compares each match with your usual.</p>`;
+  const rows = [['k', 'Elims', 1], ['d', 'Deaths', -1], ['dmg', 'Damage', 1], ['heal', 'Healing', 1]].map(([k, l, dir]) => {
+    const me = p10(m, m[k]), all = prev.map(x => p10(x, x[k])).filter(v => v != null); if (me == null || !all.length) return '';
+    const avg = all.reduce((a, v) => a + v, 0) / all.length; if (!avg && !me) return '';
+    const diff = avg ? (me - avg) / avg : 0, better = diff * dir > 0.1, worse = diff * dir < -0.1, f = v => v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(1);
+    return `<div class="item" style="min-height:0;padding:7px 12px"><span class="body"><span class="title" style="font-size:14px">${l}</span><span class="meta"><span>usual ${f(avg)}</span></span></span><span class="right" style="font-weight:800;color:${better ? 'var(--good)' : worse ? 'var(--bad)' : 'inherit'}">${f(me)} ${better ? '↑' : worse ? '↓' : ''}</span></div>`; }).join('');
+  return rows ? `<div class="sec" style="margin:10px 0 6px">Per 10 min vs your usual on ${esc(OW.cap(hero))} (${prev.length} matches)</div><div class="list" style="margin:0">${rows}</div>` : '';
+}
+function reviewHtml(m) {
+  const r = m.review; if (!r || !r.grade) return '';
+  return `<div class="card" style="margin:0 0 10px"><div class="k khead">📝 Match review<span class="grade g${esc(r.grade)}" style="margin-left:auto;font-size:15px;min-width:28px;height:28px">${esc(r.grade)}</span></div>
+    ${r.summary ? `<p class="small" style="margin:6px 0">${esc(r.summary)}</p>` : ''}
+    ${(r.good || []).map(g => `<div class="small" style="color:var(--good)">✓ ${esc(g)}</div>`).join('')}${(r.improve || []).map(g => `<div class="small" style="margin-top:3px">→ ${esc(g)}</div>`).join('')}
+    <p class="small muted" style="margin:8px 0 0">From the scoreboard only (stats, deaths, hero choice), not aim or positioning.</p></div>`;
+}
 function matchSheet(id) {
   const m = MT.byId(id); if (!m) return;
   K.form({ title: m.map || 'Match', saveLabel: 'Save', fields: [
     { k: 'result', label: 'Result', type: 'select', value: m.result || '', options: [['win', 'Victory'], ['loss', 'Defeat'], ['draw', 'Draw'], ['', 'Unknown']] },
     { k: 'map', label: 'Map', value: m.map || '', half: true }, { k: 'hero', label: 'Heroes (comma between)', value: heroList(m).join(', '), half: true },
-    { type: 'html', k: 'h', html: `${m.dmg != null || m.heal != null || m.k != null ? `<p class="small" style="margin:0 0 6px">${[m.k != null ? `<b>${m.k}</b> elims` : '', m.a != null ? `<b>${m.a}</b> assists` : '', m.d != null ? `<b>${m.d}</b> deaths` : '', m.dmg != null ? `<b>${Math.round(m.dmg).toLocaleString()}</b> damage` : '', m.heal != null ? `<b>${Math.round(m.heal).toLocaleString()}</b> healing` : '', m.mit != null ? `<b>${Math.round(m.mit).toLocaleString()}</b> mitigated` : ''].filter(Boolean).join(' · ')}</p>` : ''}<p class="small muted">${esc(mName(m))} · ${new Date(m.at).toLocaleString()}${m.dur ? ' · ' + mDur(m.dur) : ''} · from ${m.src === 'pc' ? 'the PC app' : 'a screenshot'}</p>` }],
+    { type: 'html', k: 'h', html: `${reviewHtml(m)}${m.dmg != null || m.heal != null || m.k != null ? `<p class="small" style="margin:0 0 6px">${[m.k != null ? `<b>${m.k}</b> elims` : '', m.a != null ? `<b>${m.a}</b> assists` : '', m.d != null ? `<b>${m.d}</b> deaths` : '', m.dmg != null ? `<b>${Math.round(m.dmg).toLocaleString()}</b> damage` : '', m.heal != null ? `<b>${Math.round(m.heal).toLocaleString()}</b> healing` : '', m.mit != null ? `<b>${Math.round(m.mit).toLocaleString()}</b> mitigated` : ''].filter(Boolean).join(' · ')}</p>` : ''}<p class="small muted">${esc(mName(m))} · ${new Date(m.at).toLocaleString()}${m.dur ? ' · ' + mDur(m.dur) : ''} · from ${m.src === 'pc' ? 'the PC app' : 'a screenshot'}</p>${vsUsual(m)}` }],
     save(v) { const hs = v.hero.split(',').map(x => x.trim()).filter(Boolean), old = m.heroes || [];
       m.heroes = hs.map(h => old.find(o => o && typeof o === 'object' && String(o.hero).toLowerCase() === h.toLowerCase()) || h);
       Object.assign(m, { result: v.result, map: v.map.trim(), hero: hs[hs.length - 1] || '' }); MT.upsert(m); render(); },
@@ -423,7 +451,7 @@ const loadAi = () => K.ai ? Promise.resolve() : new Promise((res, rej) => { cons
 async function readShots(files, shotAt) {
   await loadAi();
   const me = (cfg().tag || '').split('#')[0];
-  const raw = await K.ai(`Screenshots from Overwatch. Each is either (a) the match history list (one row per match: map name, the mode in two lines like "UNRANKED / 6V6 QUICK PLAY" or "COMPETITIVE / OPEN QUEUE", "2 HOURS AGO - 13:02" where 13:02 is the match length, VICTORY!/DEFEAT!/DRAW with a score like "3-0"), or (b) a scoreboard (Tab) / end-of-match screen with every player's stats, or (c) something else. Screenshots may overlap: list each match once. On a scoreboard, "me" is the highlighted row${me ? ` (player name ${me})` : ''}. Reply JSON only: {"games":[{"map":"Busan","mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other","ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":"6v6 Quick Play","agoMin":number (minutes ago: "5 minutes ago"=5, "1 hour ago"=60, "2 hours ago"=120, "yesterday"=1440),"dur":"13:02","result":"win"|"loss"|"draw","score":"2-1"|null}],"cp":number|null (Competitive Points balance if shown, not Legacy),"legacyCp":number|null,"scoreboards":[{"map":"Busan"|null,"mode":"quickplay"|"competitive"|"stadium"|"other"|null,"fmt":"6v6"|null,"queue":"open"|"role"|null,"result":"win"|"loss"|"draw"|null (only if shown),"time":"12:34"|null (match time if shown),"hero":"Hudson","e":number,"a":number,"d":number,"dmg":number,"heal":number,"mit":number}]}. Use null for anything not shown.`, { json: true, images: files });
+  const raw = await K.ai(`Screenshots from Overwatch. Each is either (a) the match history list (one row per match: map name, the mode in two lines like "UNRANKED / 6V6 QUICK PLAY" or "COMPETITIVE / OPEN QUEUE", "2 HOURS AGO - 13:02" where 13:02 is the match length, VICTORY!/DEFEAT!/DRAW with a score like "3-0"), or (b) a scoreboard (Tab) / end-of-match screen with every player's stats, or (c) something else. Screenshots may overlap: list each match once. On a scoreboard, "me" is the highlighted row${me ? ` (player name ${me})` : ''}. Reply JSON only: {"games":[{"map":"Busan","mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other","ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":"6v6 Quick Play","agoMin":number (minutes ago: "5 minutes ago"=5, "1 hour ago"=60, "2 hours ago"=120, "yesterday"=1440),"dur":"13:02","result":"win"|"loss"|"draw","score":"2-1"|null}],"cp":number|null (Competitive Points balance if shown, not Legacy),"legacyCp":number|null,"scoreboards":[{"map":"Busan"|null,"mode":"quickplay"|"competitive"|"stadium"|"other"|null,"fmt":"6v6"|null,"queue":"open"|"role"|null,"result":"win"|"loss"|"draw"|null (only if shown),"time":"12:34"|null (match time if shown),"hero":"Hudson","e":number,"a":number,"d":number,"dmg":number,"heal":number,"mit":number,"review":{"grade":"A"|"B"|"C"|"D"|"E","summary":"max 15 words","good":["max 2, short"],"improve":["max 2, specific and doable next game"]} (honest; judge only what the scoreboard shows)}]}. Use null for anything not shown.`, { json: true, images: files });
   const j = JSON.parse(String(raw).replace(/^```json|```$/g, '').trim());
   const have = MT.all(); let add = 0, dup = 0, stats = 0;
   const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -443,6 +471,7 @@ async function readShots(files, shotAt) {
     if (!m) { if (!map) continue; m = { id: 'sb' + Math.round(shotAt).toString(36), at: shotAt, map, label: '', mode: { quickplay: 'qp', competitive: 'comp' }[b.mode] || b.mode || '', fmt: b.fmt || '', six: b.fmt === '6v6', queue: b.queue || '', result: res, score: '', dur: durSec(b.time), src: 'shot' }; have.push(m); add++; }
     const hs = heroList(m); if (b.hero && !hs.some(h => h.toLowerCase() === String(b.hero).toLowerCase())) hs.push(b.hero);
     const hi = (x, y) => x == null ? y : y == null ? x : Math.max(+x, +y);   /* the scoreboard shows totals for the whole match: later screenshots have more */
+    if (b.review && b.review.grade) m.review = { grade: String(b.review.grade).slice(0, 1).toUpperCase(), summary: b.review.summary || '', good: (b.review.good || []).slice(0, 2), improve: (b.review.improve || []).slice(0, 2) };
     Object.assign(m, { heroes: hs, hero: b.hero || m.hero || '', k: hi(b.e, m.k), a: hi(b.a, m.a), d: hi(b.d, m.d), dmg: hi(b.dmg, m.dmg), heal: hi(b.heal, m.heal), mit: hi(b.mit, m.mit) });
     if (res && !m.result) m.result = res; MT.upsert(m); stats++;
   }
@@ -483,7 +512,7 @@ async function pcShots() {
 }
 /* 🖥️ PC: the F9 screenshot helper (no Overwolf) or the Overwolf app */
 /* what the PC helper last told Uquna (it checks in every 30 minutes while it runs) */
-const HELPER_V = '2.7';
+const HELPER_V = '2.8';
 function pcStatus() {
   const x = K.get('owpc', null); if (!x || !x.at) return '';
   const min = (Date.now() - x.at) / 6e4, on = min < 45, old = x.v && x.v.split('.').map(Number).reduce((a, n) => a * 100 + n, 0) < HELPER_V.split('.').map(Number).reduce((a, n) => a * 100 + n, 0);

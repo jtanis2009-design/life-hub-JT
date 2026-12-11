@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.7'
+$Version = '2.8'
 $Site = 'https://jtanis2009-design.github.io/life-hub-JT/pchelper/'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
@@ -307,7 +307,7 @@ function Screen-Kind([string]$t) {
 $script:tabs = New-Object System.Collections.ArrayList   # @{ at; jpg } scoreboard pictures this match (newest last)
 $script:adviceAt = 0; $script:rankAt = 0; $script:bedDone = @{}; $script:vals = @{};
 $script:lastResult = 0; $script:lastHistory = 0; $script:lastMatch = $null; $script:potgAt = 0; $script:clipAt = 0; $script:lastPoints = 0; $script:session = New-Object System.Collections.ArrayList; $script:lastOw = 0; $script:summed = $true
-$Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFEAT / DRAW) and, if there are more, scoreboards (Tab) from that match, oldest first. On a scoreboard "me" is the highlighted row. Reply JSON only: {"map":string|null,"mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other"|null,"ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":string|null (mode as shown),"result":"win"|"loss"|"draw"|null,"score":"2-1"|null,"time":"12:34"|null (match time on the newest scoreboard),"heroes":["Moira","Ana"] (my hero on each scoreboard, in order, no repeats),"team":["name"] (the other players on MY team on the newest scoreboard, not me),"e":number|null,"a":number|null,"d":number|null,"dmg":number|null,"heal":number|null,"mit":number|null (my stats on the newest scoreboard)}. Use null when not shown.'
+$Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFEAT / DRAW) and, if there are more, scoreboards (Tab) from that match, oldest first. On a scoreboard "me" is the highlighted row. Reply JSON only: {"map":string|null,"mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other"|null,"ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":string|null (mode as shown),"result":"win"|"loss"|"draw"|null,"score":"2-1"|null,"time":"12:34"|null (match time on the newest scoreboard),"heroes":["Moira","Ana"] (my hero on each scoreboard, in order, no repeats),"team":["name"] (the other players on MY team on the newest scoreboard, not me),"e":number|null,"a":number|null,"d":number|null,"dmg":number|null,"heal":number|null,"mit":number|null (my stats on the newest scoreboard),"review":null or (ONLY when a scoreboard is included) {"grade":"A"|"B"|"C"|"D"|"E" (how well I played my hero for the match length, my role and both teams; A = great),"summary":"max 15 words","good":["max 2 things, short"],"improve":["max 2 things: specific and doable next game, short"]} (be honest and fair; judge only what the scoreboard shows: stats per minute for that hero, deaths, hero choice against the enemy team, not aim or positioning)}. Use null when not shown.'
 # ---------- background work: the AI and uploads run beside the screen watcher, so nothing on screen is missed while waiting ----------
 $script:jobs = New-Object System.Collections.ArrayList; $script:pool = $null
 function Open-Pool {
@@ -360,6 +360,8 @@ function Finish-Match($m, $j, $tabAt, $err) {
     if ($j.heroes) { $m.heroes = @($j.heroes | Where-Object { $_ }); if ($m.heroes.Count) { $m.hero = $m.heroes[-1] } }
     if ($j.team) { $m.team = @($j.team | Where-Object { $_ } | Select-Object -First 6) }
     foreach ($f in 'e', 'a', 'd', 'dmg', 'heal', 'mit') { if ($null -ne $j.$f) { $m[$(if ($f -eq 'e') { 'k' } else { $f })] = [double]$j.$f } }
+    if ($j.review -and $j.review.grade -and $null -ne $j.d) { $m.review = [ordered]@{ grade = ([string]$j.review.grade).Substring(0, 1).ToUpper(); summary = [string]$j.review.summary
+      good = @($j.review.good | Where-Object { $_ } | Select-Object -First 2); improve = @($j.review.improve | Where-Object { $_ } | Select-Object -First 2) } }
   }
   $script:doneIds[$m.id] = $true; Save-Bg $m
   Log ("match: {0} {1} {2}" -f $m.map, $m.mode, $m.result); After-Match $m
@@ -381,7 +383,7 @@ function Show-Login {
 }
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Uquna for Overwatch.lnk'
 $SetFile = Join-Path $Dir 'settings.json'
-$script:set = @{ clips = $true; advice = $true; tilt = $true; bed = $true; gains = $true }
+$script:set = @{ clips = $true; advice = $true; tilt = $true; bed = $true; gains = $true; review = $true }
 if (Test-Path $SetFile) { try { $o = Get-Content $SetFile -Raw | ConvertFrom-Json; foreach ($k in @($script:set.Keys)) { if ($null -ne $o.$k) { $script:set[$k] = [bool]$o.$k } } } catch { } }
 function Save-Settings { $script:set | ConvertTo-Json | Set-Content $SetFile -Encoding UTF8 }
 function Set-Startup([bool]$on) {
@@ -445,6 +447,17 @@ function Show-Advice($j) {
   [void]$L.Add(@{ t = ('vs ' + (($j.enemy | Select-Object -First 6) -join ', ')); c = 'muted' })
   Show-Overlay $L; Log ("advice: weak={0} me={1} ok={2}" -f (($weak | ForEach-Object { $_.hero }) -join '/'), $j.me, $j.meOk)
 }
+# ---------- 📝 your match review on screen (same panel as the team check) ----------
+function Show-Review($m) {
+  $r = $m.review; $col = switch ($r.grade) { 'A' { 'good' } 'B' { 'good' } 'C' { '' } default { 'bad' } }
+  $L = New-Object System.Collections.ArrayList
+  [void]$L.Add(@{ t = ('Uquna · your match: grade {0}' -f $r.grade); c = 'accent'; big = $true })
+  if ($r.summary) { [void]$L.Add(@{ t = $r.summary; c = $col }) }
+  foreach ($g in $r.good) { [void]$L.Add(@{ t = ('✓ ' + $g); c = 'good' }) }
+  foreach ($g in $r.improve) { [void]$L.Add(@{ t = ('→ ' + $g); c = '' }) }
+  if ($null -ne $m.d) { [void]$L.Add(@{ t = ('{0} · {1}/{2}/{3}{4}' -f $(if ($m.hero) { $m.hero } else { 'you' }), $m.k, $m.a, $m.d, $(if ($m.dmg) { ' · ' + [Math]::Round($m.dmg) + ' dmg' } else { '' })); c = 'muted' }) }
+  Show-Overlay $L
+}
 # ---------- after a match: Gamer Gains, tilt guard ----------
 function After-Match($m) {
   $msg = @()
@@ -454,6 +467,8 @@ function After-Match($m) {
       $reps = [Math]::Round($(if ($null -ne $m.d) { $m.d * $pd } else { 0 }) + $(if ($m.result -eq 'loss') { $pl } else { 0 }) - $(if ($m.result -eq 'win') { $pw } else { 0 }))
       if ($reps -gt 0) { $msg += ('💪 +{0} {1}' -f $reps, $(if ($g.ex) { ([string]$g.ex).ToLower() } else { 'hammer curls' })) } } }
   $title = '{0} saved to Uquna ✓' -f (ResText $m)
+  if ($m.review) { $title = '{0} · grade {1}' -f (ResText $m), $m.review.grade; if ($m.review.improve.Count) { $msg += ('Next game: ' + $m.review.improve[0]) } }
+  if ($m.review -and $script:set.review) { try { Show-Review $m } catch { Log "review panel: $($_.Exception.Message)" } }
   if ($script:set.tilt) { $n = 0; for ($i = $script:session.Count - 1; $i -ge 0 -and $script:session[$i].result -eq 'loss'; $i--) { $n++ }
     if ($n -ge 3 -and ($n - 3) % 2 -eq 0) { $title = "$n losses in a row 🧘"; $msg = @('Maybe take a short break: drink some water, stretch, then queue again.') + $msg } }
   Tip $title ($msg -join ' · ')
@@ -557,6 +572,7 @@ $auto.add_Click({ Set-Startup (-not (Test-Path $startup)); $auto.Checked = Test-
 function Toggle([string]$label, [string]$key) { $it = New-Object System.Windows.Forms.ToolStripMenuItem $label; $it.Checked = $script:set[$key]; $it.Tag = $key
   $it.add_Click({ param($sender) $k = [string]$sender.Tag; $script:set[$k] = -not $script:set[$k]; $sender.Checked = $script:set[$k]; Save-Settings }); [void]$menu.Items.Add($it) }
 Toggle 'Team check overlay (when you open Tab)' 'advice'
+Toggle 'Match review after each match' 'review'
 Toggle 'Save my Plays of the Game (Xbox Game Bar)' 'clips'
 Toggle 'Gamer Gains after each match' 'gains'
 Toggle 'Tilt guard (3 losses in a row)' 'tilt'

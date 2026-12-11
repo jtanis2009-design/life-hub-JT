@@ -18,6 +18,8 @@ Then just play:
   Turn on once: Windows Settings -> Gaming -> Captures -> "Record what happened". Clips go to Videos\Captures.
 - Team check: about a minute into a match, open the scoreboard (Tab): a small panel (top right) crosses out
   heroes on your team that are weak against the enemy team and suggests swaps for you. It hides by itself.
+- Match review: after each match (when you looked at Tab) a grade A-E with what went well and 1-2 tips for
+  next game, on screen and in Uquna (tap the match). Compared with your usual numbers on that hero.
 - Rank progress: after a Competitive match it reads the rank screen (e.g. Gold 2, +24%) for Uquna's graph.
 - Tilt guard: after 3 losses in a row it suggests a short break.
 - Gamer Gains: after each match it shows the reps you now owe.

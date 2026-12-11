@@ -230,7 +230,7 @@ const READ = {
   read_app({ app, query }) {
     const a = String(app || '').toLowerCase();
     if (/wild|hatch|egg/.test(a)) return { app: 'wilds', data: wildsSummary() || 'no Wilds save yet' };
-    if (/overwatch|^ow$|gamer ?gains|competitive points/.test(a) && window.OW && OW.summary) return { app: 'overwatch', summary_from_logged_matches: OW.summary(), recent_matches: (K.raw('hub.owmatches', []) || []).slice().sort((x, y) => y.at - x.at).slice(0, 25).map(m => ({ when: new Date(m.at).toLocaleString(), map: m.map, mode: OW.modeKey(m), result: m.result, score: m.score, heroes: OW.heroNames(m), elims: m.k, deaths: m.d, assists: m.a, damage: m.dmg, healing: m.heal, rank: m.rank, rank_change: m.change, potg: !!m.potg })), profile: K.raw('hub.ow', null) };
+    if (/overwatch|^ow$|gamer ?gains|competitive points/.test(a) && window.OW && OW.summary) return { app: 'overwatch', summary_from_logged_matches: OW.summary(), recent_matches: (K.raw('hub.owmatches', []) || []).slice().sort((x, y) => y.at - x.at).slice(0, 25).map(m => ({ when: new Date(m.at).toLocaleString(), map: m.map, mode: OW.modeKey(m), result: m.result, score: m.score, heroes: OW.heroNames(m), elims: m.k, deaths: m.d, assists: m.a, damage: m.dmg, healing: m.heal, rank: m.rank, rank_change: m.change, potg: !!m.potg, review: m.review || null })), profile: K.raw('hub.ow', null) };
     if (/^today|status|overview/.test(a)) return READ.get_status();
     const { name, keys } = appKeys(app), q = String(query || '').toLowerCase().trim();
     if (!keys.length) return { error: 'no saved data for ' + app, apps: Object.keys(APP_KEYS()) };
