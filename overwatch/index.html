@@ -360,10 +360,124 @@ function spark(pts) {   /* a small line of rank points over your last matches */
 }
 function wrRow(x, extra) { const c = x.wr == null ? 'var(--muted)' : x.wr >= 55 ? 'var(--good)' : x.wr < 45 ? 'var(--bad)' : 'inherit';
   return `<div class="item" style="min-height:0;padding:9px 12px"><span class="body"><span class="title">${esc(x.name)}</span><span class="meta"><span>${K.plural(x.games, 'game')}</span><span class="wl"><span class="w">${x.wins}W</span> <span class="l">${x.losses}L</span></span>${extra || ''}</span></span><span class="right" style="font-weight:800;color:${c}">${x.wr == null ? '–' : x.wr + '%'}</span></div>`; }
+/* ---------- 🌙 evening summaries (the PC helper writes one when you stop playing) ---------- */
+const SESS = K.coll('owsessions');
+function sessCard(x, open) {
+  const d = new Date(x.end || x.start);
+  return `<div class="card${open ? ' hl' : ''}"><div class="k khead">🌙 ${open ? 'Last session' : esc(K.fmtDay(K.ymd(d)))} · ${K.hm(new Date(x.start))}–${K.hm(d)}<span class="wl" style="margin-left:auto;font-size:13px;letter-spacing:0"><span class="w">${x.w}W</span> <span class="l">${x.l}L</span>${x.d ? ` ${x.d}D` : ''}</span></div>
+    ${x.headline ? `<b style="display:block;margin:6px 0 2px">${esc(x.headline)}</b>` : ''}<div class="small muted">${K.plural(x.games, 'game')}${x.mins ? ` · ${hm2(x.mins * 60)}` : ''}</div>
+    ${(x.good || []).map(g => `<div class="small" style="color:var(--good);margin-top:4px">✓ ${esc(g)}</div>`).join('')}${(x.focus || []).map(g => `<div class="small" style="margin-top:4px">→ ${esc(g)}</div>`).join('')}
+    ${x.tomorrow ? `<div class="small" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surface-2)"><b>Next time:</b> ${esc(x.tomorrow)}</div>` : ''}</div>`;
+}
+function lastSessHtml() { const x = SESS.all().sort((a, b) => b.end - a.end)[0]; return x && Date.now() - x.end < 3 * 864e5 ? sessCard(x, true) : ''; }
+
+/* ---------- 🎯 goals ---------- */
+const GOALS = K.coll('owgoals'), GR = ['A', 'B', 'C', 'D', 'E'];
+const STATN = { d: 'deaths', k: 'eliminations', dmg: 'damage', heal: 'healing' };
+const lastHero = m => (heroList(m).slice(-1)[0] || '').toLowerCase();
+function goalName(g) {
+  return g.type === 'rank' ? `Reach ${g.rank}${g.role && g.role !== 'any' ? ' (' + (g.role === 'open' ? 'Open Queue' : OW.cap(g.role)) + ')' : ''}`
+    : g.type === 'stat' ? `${g.dir === 'over' ? 'At least' : 'Under'} ${g.value} ${STATN[g.stat] || g.stat} per 10 min on ${OW.cap(g.hero)}`
+    : g.type === 'wr' ? `Win ${g.pct}% ${g.on ? 'on ' + g.on : 'of games'}` : `Average grade ${g.grade} or better`;
+}
+function goalProg(g) {
+  const all = MT.all().slice().sort((a, b) => a.at - b.at);
+  if (g.type === 'rank') { const R2 = OW.matchStats(0).rank.filter(r => r.pts != null && (!g.role || g.role === 'any' || r.role === g.role)), last = R2[R2.length - 1], tgt = OW.rankPts(g.rank, 0);
+    if (!last || tgt == null) return { pct: 0, now: 'No Competitive rank logged yet' }; const start = g.startPts != null ? g.startPts : R2[0].pts;
+    return { pct: last.pts >= tgt ? 1 : Math.max(0, (last.pts - start) / Math.max(1, tgt - start)), now: `Now ${last.rank}${last.prog != null ? ' · ' + last.prog + '%' : ''}`, done: last.pts >= tgt }; }
+  if (g.type === 'stat') { const l = all.filter(m => lastHero(m) === String(g.hero).toLowerCase() && m.dur >= 120 && m[g.stat] != null).slice(-5);
+    if (!l.length) return { pct: 0, now: `No ${OW.cap(g.hero)} matches with stats yet` };
+    const avg = l.reduce((a, m) => a + m[g.stat] / m.dur * 600, 0) / l.length, v = +g.value, done = g.dir === 'over' ? avg >= v : avg <= v;
+    return { pct: done ? 1 : g.dir === 'over' ? avg / v : v / avg, now: `${avg >= 100 ? Math.round(avg).toLocaleString() : avg.toFixed(1)} per 10 min (last ${K.plural(l.length, 'match', 'matches')})`, done }; }
+  if (g.type === 'wr') { const on = String(g.on || '').toLowerCase(), l = all.filter(m => (m.result === 'win' || m.result === 'loss') && (!on || String(m.map || '').toLowerCase() === on || heroList(m).some(h => h.toLowerCase() === on) || OW.modeKey(m).toLowerCase().includes(on))).slice(-20);
+    if (!l.length) return { pct: 0, now: 'No matching games yet' }; const wr = Math.round(l.filter(m => m.result === 'win').length / l.length * 100);
+    return { pct: Math.min(1, wr / g.pct), now: `${wr}% in the last ${K.plural(l.length, 'game')}`, done: wr >= g.pct && l.length >= 5 }; }
+  const l = all.filter(m => m.review && GR.includes(m.review.grade)).slice(-10); if (!l.length) return { pct: 0, now: 'No reviewed matches yet' };
+  const avg = l.reduce((a, m) => a + 4 - GR.indexOf(m.review.grade), 0) / l.length, tgt = 4 - GR.indexOf(g.grade);
+  return { pct: Math.min(1, avg / Math.max(.5, tgt)), now: `Average ${GR[4 - Math.round(avg)]} (last ${K.plural(l.length, 'match', 'matches')})`, done: avg >= tgt - .25 };
+}
+function goalsHtml() {
+  const gl = GOALS.all();
+  return `<div class="sec">🎯 Goals<button class="act" type="button" data-goal="new">+ Add</button></div>` + (gl.length ? `<div class="list">${gl.map(g => { const p = goalProg(g);
+    return `<button type="button" class="item" data-goal="${esc(g.id)}" style="width:100%;text-align:left;display:block;padding:10px 12px"><span class="title" style="display:flex;gap:6px">${p.done ? '✅' : '🎯'} ${esc(goalName(g))}</span>
+      <span class="progress" style="display:block;margin:6px 0 4px"><i style="width:${Math.round(Math.max(.03, Math.min(1, p.pct)) * 100)}%"></i></span><span class="small muted">${esc(p.now)}</span></button>`; }).join('')}</div>`
+    : `<p class="hint">Set a goal, like a rank, fewer deaths on a hero or a win rate on a map. Uquna tracks it after every match.</p>`);
+}
+function goalForm(id) {
+  const g = id === 'new' ? { type: 'stat', stat: 'd', dir: 'under', role: 'any', grade: 'B', pct: 55 } : GOALS.byId(id); if (!g) return;
+  const myHeroes = OW.matchStats(0).heroList.map(x => x.name);
+  K.form({ title: id === 'new' ? '🎯 New goal' : '🎯 Goal', fields: [
+    { k: 'type', label: 'Kind of goal', type: 'select', value: g.type, options: [['stat', 'A stat on a hero (per 10 min)'], ['rank', 'Reach a rank'], ['wr', 'A win rate'], ['grade', 'Average match grade']] },
+    { type: 'html', k: 'h1', html: '<p class="small muted" style="margin:0">Fill in the part for your kind of goal:</p>' },
+    { k: 'hero', label: 'Hero (stat goal)', value: g.hero || myHeroes[0] || '', half: true, attrs: 'list="owheroes"' }, { k: 'stat', label: 'Stat', type: 'select', value: g.stat, options: Object.entries(STATN), half: true },
+    { k: 'dir', label: 'Under or over', type: 'select', value: g.dir, options: [['under', 'Under'], ['over', 'At least']], half: true }, { k: 'value', label: 'Per 10 min', type: 'number', value: g.value ?? 7, half: true },
+    { k: 'rank', label: 'Rank (rank goal)', value: g.rank || 'Platinum 5', half: true }, { k: 'role', label: 'Role', type: 'select', value: g.role || 'any', options: [['any', 'Any'], ['open', 'Open Queue'], ['tank', 'Tank'], ['damage', 'Damage'], ['support', 'Support']], half: true },
+    { k: 'on', label: 'Win rate on (map, hero or mode; empty = all)', value: g.on || '', half: true }, { k: 'pct', label: 'Win %', type: 'number', value: g.pct ?? 55, half: true },
+    { k: 'grade', label: 'Grade (grade goal)', type: 'select', value: g.grade || 'B', options: GR.slice(0, 4) },
+    { type: 'html', k: 'h2', html: `<datalist id="owheroes">${(heroes.length ? heroes.map(h => h.name) : myHeroes).map(n => `<option value="${esc(n)}">`).join('')}</datalist>` }],
+    save(v) { const n = Object.assign(id === 'new' ? {} : g, { type: v.type, hero: v.hero.trim(), stat: v.stat, dir: v.dir, value: +v.value || 0, rank: rankFix(v.rank), role: v.role, on: v.on.trim(), pct: Math.max(1, Math.min(100, +v.pct || 50)), grade: v.grade });
+      if (n.type === 'rank' && OW.rankPts(n.rank, 0) == null) { K.toast('Write the rank like “Platinum 5”.'); return false; }
+      if (n.type === 'stat' && !n.hero) { K.toast('Which hero?'); return false; }
+      if (n.type === 'rank' && n.startPts == null) { const R2 = OW.matchStats(0).rank.filter(r => r.pts != null); if (R2.length) n.startPts = R2[R2.length - 1].pts; }
+      if (!n.id) n.id = K.uid ? K.uid() : 'g' + Date.now().toString(36); GOALS.upsert(n); render(); },
+    del: id === 'new' ? null : () => { GOALS.remove(g.id); render(); } });
+}
+
+/* ---------- 🦸 your hero pool: what to focus on, drop and try, per role ---------- */
+let poolMeta = null, poolMetaQ = '';
+function poolHtml(days) {
+  const st = OW.matchStats(Date.now() - days * 864e5), byName = n => heroes.find(h => h.name.toLowerCase() === n.toLowerCase());
+  if (!heroes.length || !st.heroList.length) return '';
+  const q = JSON.stringify(metaOpts()); if (poolMetaQ !== q) { poolMetaQ = q; OW.meta(Object.assign({}, metaOpts(), { role: 'all' })).then(l => { poolMeta = l; render(); }).catch(() => {}); }
+  const grade = name => { const l = MT.all().filter(m => m.at > Date.now() - days * 864e5 && m.review && GR.includes(m.review.grade) && heroList(m).some(h => h.toLowerCase() === name.toLowerCase())); return l.length ? l.reduce((a, m) => a + 4 - GR.indexOf(m.review.grade), 0) / l.length : null; };
+  const rows = ['tank', 'damage', 'support'].map(r => {
+    const mine = st.heroList.map(x => Object.assign({}, x, { hb: byName(x.name), g: grade(x.name) })).filter(x => x.hb && x.hb.role === r);
+    const score = x => (x.wr ?? 50) + (x.g != null ? (x.g - 2) * 6 : 0) + Math.min(x.games, 10);
+    const focus = mine.filter(x => x.games >= 3).sort((a, b) => score(b) - score(a)).filter((x, i) => i === 0 || (x.wr ?? 50) >= 45).slice(0, 3);
+    const drop = mine.filter(x => x.games >= 4 && (x.wr ?? 50) < 45 && (x.g == null || x.g <= 2.5) && !focus.includes(x));
+    const tried = new Set(mine.map(x => x.hb.key)), tryIt = (poolMeta || []).filter(m => { const hb = heroBy(m.hero); return hb.role === r && !tried.has(m.hero); }).sort((a, b) => b.winrate - a.winrate)[0];
+    if (!focus.length && !drop.length && !tryIt) return '';
+    return `<div class="item" style="display:block;padding:10px 12px"><span class="title">${ROLE[r]}</span>
+      ${focus.length ? `<div class="small" style="margin-top:4px">⭐ Focus: ${focus.map(x => `<b>${esc(x.hb.name)}</b> <span class="muted">${x.wr != null ? x.wr + '%' : ''}${x.g != null ? ' · ' + GR[4 - Math.round(x.g)] : ''}</span>`).join(', ')}</div>` : `<div class="small muted" style="margin-top:4px">Play 3+ games on a ${r} hero to get a focus pick.</div>`}
+      ${drop.length ? `<div class="small" style="margin-top:3px;color:var(--bad)">✗ Maybe drop: ${drop.map(x => `${esc(x.hb.name)} (${x.wr}% in ${x.games})`).join(', ')}</div>` : ''}
+      ${tryIt ? `<div class="small" style="margin-top:3px">🧪 Try: <b>${esc(heroBy(tryIt.hero).name)}</b> <span class="muted">· ${tryIt.winrate}% for everyone at your rank</span></div>` : ''}</div>`; }).join('');
+  return rows ? `<div class="sec">🦸 Your hero pool</div><div class="list">${rows}</div><p class="hint" style="margin-top:6px">From your win rates and match grades${poolMeta ? ', plus what wins for everyone at your rank right now' : ''}.</p>` : '';
+}
+
+/* ---------- ⏱️ playtime this week (measured by the PC helper) and your limit ---------- */
+function playHtml() {
+  const P = (K.get('owplay', null) || {}).days || {}, lim = K.get('owlimit', null) || {}, d = new Date(), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
+  const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i); const k = K.ymd(x); return { k, min: +P[k] || 0, label: K.DAYS_SHORT[x.getDay()] }; });
+  let wk = days.reduce((a, x) => a + x.min, 0), src = 'measured on your PC';
+  if (!wk) { wk = MT.all().filter(m => m.at >= mon.getTime()).reduce((a, m) => a + (m.dur || 0) / 60, 0); src = 'from logged match lengths'; }
+  const h = wk / 60, max = Math.max(...days.map(x => x.min), 1), L = lim.on !== false && +lim.hours > 0 ? +lim.hours : 0;
+  return `<div class="card"><div class="k khead">⏱️ This week<button class="act" type="button" data-act="limit" style="font-size:12px;color:var(--ct);font-weight:700">${L ? 'Limit ' + L + ' h' : 'Set a limit'}</button></div>
+    <div class="big num" style="margin:4px 0 2px;color:${L && h >= L ? 'var(--bad)' : L && h >= .8 * L ? 'var(--warn,#f5a524)' : 'inherit'}">${h >= 10 ? Math.round(h) : h.toFixed(1)}<small style="font-size:15px"> h${L ? ' of ' + L : ''}</small></div>
+    ${L ? `<div class="progress" style="margin:6px 0"><i style="width:${Math.min(100, h / L * 100)}%;${h >= L ? 'background:var(--bad)' : ''}"></i></div>` : ''}
+    <div style="display:flex;gap:4px;align-items:flex-end;height:46px;margin-top:6px">${days.map(x => `<div style="flex:1;text-align:center"><div style="height:${Math.round(x.min / max * 32)}px;background:${x.k === K.ymd() ? 'var(--c)' : 'var(--surface-2)'};border-radius:4px"></div><div class="small muted" style="font-size:10px">${x.label}</div></div>`).join('')}</div>
+    <div class="small muted" style="margin-top:4px">${src}${L ? ' · the PC helper warns you at 80% and at your limit' : ''}</div></div>`;
+}
+function limitForm() {
+  const l = K.get('owlimit', null) || {};
+  K.form({ title: '⏱️ Weekly Overwatch limit', fields: [{ k: 'on', label: 'Warn me when I get close', type: 'checkbox', value: l.on !== false && +l.hours > 0 }, { k: 'hours', label: 'Hours per week', type: 'number', value: l.hours || 12 },
+    { type: 'html', k: 'h', html: '<p class="small muted">The PC helper measures how long Overwatch runs and warns you at 80% and when you reach it (Monday to Sunday).</p>' }],
+    save(v) { K.put('owlimit', { on: !!v.on, hours: Math.max(0, +v.hours || 0) }); render(); } });
+}
+
+/* ---------- 📰 patch notes for your heroes (the PC helper reads Blizzard's patch notes once a day) ---------- */
+function patchHtml() {
+  const x = K.get('owpatch', null); if (!x || !x.at || Date.now() - x.at > 21 * 864e5) return '';
+  const ic = k => k === 'buff' ? '⬆️' : k === 'nerf' ? '⬇️' : '↔️';
+  return `<div class="card"><div class="k">📰 Latest patch${x.date ? ' · ' + esc(K.fmtDay(x.date)) : ''}</div>${x.title ? `<b style="display:block;margin:4px 0">${esc(x.title)}</b>` : ''}
+    ${(x.mine || []).length ? (x.mine || []).map(m => `<div class="small" style="margin-top:4px">${ic(m.kind)} <b>${esc(m.hero)}</b>: ${esc(m.change)}</div>`).join('') : '<div class="small muted">Nothing for the heroes you play.</div>'}
+    ${(x.general || []).length ? `<div class="small muted" style="margin-top:8px">Also: ${(x.general || []).map(esc).join(' · ')}</div>` : ''}</div>`;
+}
+
 function insightsHtml() {
   const o = OW.matchStats(Date.now() - gper * 864e5);
   let h = `<div class="seg" style="margin-bottom:12px">${[[7, '7 days'], [30, '30 days'], [365, 'This year']].map(([k, l]) => `<button type="button" data-gper="${k}" aria-pressed="${gper === k}">${l}</button>`).join('')}</div>`;
   if (gper === 365) { const y = OW.matchStats(new Date(new Date().getFullYear(), 0, 1).getTime()); Object.assign(o, y); }
+  h += goalsHtml() + playHtml();
   if (!o.games) return h + `<div class="empty"><b>No logged matches here yet</b>The PC helper (or screenshots) fills this in.</div>`;
   h += `<div class="grid2"><div class="stat"><div class="k">Games</div><div class="v num">${o.games}</div><div class="s"><span class="wl"><span class="w">${o.wins}W</span> · <span class="l">${o.losses}L</span></span>${o.wr != null ? ' · ' + o.wr + '%' : ''}</div></div>
     <div class="stat"><div class="k">Time · 🏆</div><div class="v num">${hm2(o.sec)}</div><div class="s">${K.plural(o.potg, 'Play of the Game', 'Plays of the Game')}</div></div></div>
@@ -384,6 +498,9 @@ function insightsHtml() {
   if (maps.length) h += `<div class="sec">🗺️ Maps (2+ games)</div><div class="list">${maps.slice(0, 12).map(x => wrRow(x)).join('')}</div>`;
   if (o.heroList.length) h += `<div class="sec">🦸 Heroes</div><div class="list">${o.heroList.slice(0, 12).map(x => wrRow(x)).join('')}</div>`;
   if (o.mateList.length) h += `<div class="sec">👥 Played with (3+ games)</div><div class="list">${o.mateList.slice(0, 10).map(x => wrRow(x)).join('')}</div>`;
+  h += poolHtml(Math.max(gper, 30));
+  const ss = SESS.all().filter(x => x.end > Date.now() - gper * 864e5).sort((a, b) => b.end - a.end).slice(0, 6);
+  if (ss.length) h += `<div class="sec">🌙 Sessions</div>` + ss.map(x => sessCard(x, false)).join('');
   if (o.modeList.length) h += `<div class="sec">🎮 Modes</div><div class="list">${o.modeList.map(x => wrRow(x, x.sec ? `<span>${hm2(x.sec)}</span>` : '')).join('')}</div>`;
   return h;
 }
@@ -394,6 +511,7 @@ function matchesHtml() {
   if (pcq.err) h += `<p class="small" style="margin:-4px 2px 12px;color:var(--bad)">🖥️ ${esc(pcq.err)}</p>`;
   if (all.length) h += `<div class="seg" style="margin-bottom:12px">${[['list', '📋 Matches'], ['stats', '📊 Insights']].map(([k, l]) => `<button type="button" data-gview="${k}" aria-pressed="${gview === k}">${l}</button>`).join('')}</div>`;
   if (all.length && gview === 'stats') return h + insightsHtml();
+  h += lastSessHtml();
   if (!all.length) return h + `<p class="hint">Blizzard’s profile misses some modes (like 6v6 Quick Play and Open Queue). Screenshot your in-game match history, or use the PC app, to log every game.</p>`;
   const todayL = matchesOn(K.ymd()), wkL = all.filter(m => m.at > Date.now() - 7 * 864e5), today = wlSum(todayL), wk = wlSum(wkL);
   const tsum = l => l.reduce((a, m) => a + (m.dur || 0), 0), miss = l => l.some(m => !m.dur);
@@ -512,7 +630,7 @@ async function pcShots() {
 }
 /* 🖥️ PC: the F9 screenshot helper (no Overwolf) or the Overwolf app */
 /* what the PC helper last told Uquna (it checks in every 30 minutes while it runs) */
-const HELPER_V = '2.8';
+const HELPER_V = '3.0';
 function pcStatus() {
   const x = K.get('owpc', null); if (!x || !x.at) return '';
   const min = (Date.now() - x.at) / 6e4, on = min < 45, old = x.v && x.v.split('.').map(Number).reduce((a, n) => a * 100 + n, 0) < HELPER_V.split('.').map(Number).reduce((a, n) => a * 100 + n, 0);
@@ -725,7 +843,7 @@ function myHeroMap() { const m = {}; try { for (const [k, x] of heroStats()) if 
 function metaHtml() {
   const c = metaCfg(), o = metaOpts(); if (meta.q !== JSON.stringify(o)) setTimeout(loadMeta, 0);
   const seg = (k, opts, v) => `<div class="seg" style="margin-bottom:8px">${opts.map(([x, l]) => `<button type="button" data-mset="${k}|${x}" aria-pressed="${v === x}">${l}</button>`).join('')}</div>`;
-  let h = `<p class="hint">How every hero is doing for all players right now (Blizzard’s stats, PC). ⭐ = a hero you play. Tap one for abilities and perks.</p>`;
+  let h = patchHtml() + `<p class="hint">How every hero is doing for all players right now (Blizzard’s stats, PC). ⭐ = a hero you play. Tap one for abilities and perks.</p>`;
   h += seg('mode', [['competitive', 'Competitive'], ['quickplay', 'Quick Play']], c.mode);
   h += `<div class="meta3"><div class="f"><select data-mregion aria-label="Region">${[['europe', '🌍 Europe'], ['americas', '🌎 Americas'], ['asia', '🌏 Asia']].map(([v, l]) => `<option value="${v}" ${c.region === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
   if (c.mode !== 'quickplay') h += `<div class="f"><select data-mdiv aria-label="Rank">${[['auto', `My rank${myDiv() ? ' (' + OW.cap(myDiv()) + ')' : ''}`], ['all', 'All ranks']].concat(DIVS.map(d => [d, OW.cap(d) + (d === 'grandmaster' ? ' and Champion' : '')])).map(([v, l]) => `<option value="${v}" ${(c.div || 'auto') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
@@ -799,6 +917,8 @@ document.addEventListener('click', e => {
   else if (d.act === 'pcapp') pcSheet();
   else if (d.act === 'cp') cpForm();
   else if (d.gview) { gview = d.gview; render(); }
+  else if (d.goal) goalForm(d.goal);
+  else if (d.act === 'limit') limitForm();
   else if (d.gper) { gper = +d.gper; render(); }
   else if (d.match) matchSheet(d.match);
 });

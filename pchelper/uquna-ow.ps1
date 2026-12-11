@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.8'
+$Version = '3.0'
 $Site = 'https://jtanis2009-design.github.io/life-hub-JT/pchelper/'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
@@ -49,14 +49,25 @@ function Send-Shot([byte[]]$bytes) {
   Invoke-RestMethod -Method Patch -Uri (FsUrl $t $id) -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($doc)) -TimeoutSec 60 | Out-Null
   return 'sent'
 }
-function Save-Match($m) {   # the same way Uquna's cloud sync stores a list item: hub.owmatches|<id>
+function Save-Item([string]$list, $m) {   # one item of an Uquna list, the way its cloud sync stores it: <list>|<id>
   $t = Get-Token; if (-not $t) { throw 'Not logged in.' }
-  $now = NowMs; $k = 'hub.owmatches|' + $m.id; $m.updated = $now
-  $w = @{ writes = @(@{ update = @{ name = "$Docs/users/$($t.uid)/hub/$(DocId $k)"; fields = @{ k = @{ stringValue = $k }; j = @{ stringValue = ($m | ConvertTo-Json -Compress -Depth 5) }; t = @{ integerValue = "$now" }; d = @{ booleanValue = $false } } }
-    updateTransforms = @(@{ fieldPath = 's'; setToServerValue = 'REQUEST_TIME' }) }) } | ConvertTo-Json -Depth 10 -Compress
+  $now = NowMs; $k = $list + '|' + $m.id; $m.updated = $now
+  $w = @{ writes = @(@{ update = @{ name = "$Docs/users/$($t.uid)/hub/$(DocId $k)"; fields = @{ k = @{ stringValue = $k }; j = @{ stringValue = ($m | ConvertTo-Json -Compress -Depth 6) }; t = @{ integerValue = "$now" }; d = @{ booleanValue = $false } } }
+    updateTransforms = @(@{ fieldPath = 's'; setToServerValue = 'REQUEST_TIME' }) }) } | ConvertTo-Json -Depth 12 -Compress
   if ($DryRun) { return "DRYRUN COMMIT $w" }
   Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/${Docs}:commit" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($w)) -TimeoutSec 20 | Out-Null
   return 'saved'
+}
+function Save-Match($m) { Save-Item 'hub.owmatches' $m }
+function Get-Items([string]$list) {   # every item of an Uquna list (e.g. your matches), straight from the cloud
+  $t = Get-Token; if (-not $t) { return @() }
+  $q = @{ structuredQuery = @{ from = @(@{ collectionId = 'hub' }); where = @{ compositeFilter = @{ op = 'AND'; filters = @(
+    @{ fieldFilter = @{ field = @{ fieldPath = 'k' }; op = 'GREATER_THAN_OR_EQUAL'; value = @{ stringValue = $list + '|' } } },
+    @{ fieldFilter = @{ field = @{ fieldPath = 'k' }; op = 'LESS_THAN'; value = @{ stringValue = $list + '}' } } }) } }; limit = 2000 } } | ConvertTo-Json -Depth 12 -Compress
+  $rows = Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/$Docs/users/$($t.uid):runQuery" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($q)) -TimeoutSec 30
+  $out = New-Object System.Collections.ArrayList
+  foreach ($r in @($rows)) { $f = $r.document.fields; if (-not $f -or ($f.d -and $f.d.booleanValue) -or -not $f.j) { continue }; try { [void]$out.Add(($f.j.stringValue | ConvertFrom-Json)) } catch { } }
+  return , $out.ToArray()
 }
 
 function Save-Value([string]$key, $value) {   # a whole Uquna value, e.g. hub.owcp
@@ -289,6 +300,19 @@ function Read-Text($bmp) {
     return ([string]$res.Text).ToUpperInvariant() }
   finally { $ms.Dispose() }
 }
+# maps (loading screen → your record there + a tip). Also any map from your own matches.
+$MapNames = @('Antarctic Peninsula', 'Busan', 'Ilios', 'Lijiang Tower', 'Nepal', 'Oasis', 'Samoa', 'Circuit Royal', 'Dorado', 'Havana', 'Junkertown', 'Rialto', 'Route 66', 'Shambali Monastery', 'Watchpoint: Gibraltar',
+  'Blizzard World', 'Eichenwalde', 'Hollywood', 'King''s Row', 'Midtown', 'Numbani', 'Paraiso', 'Colosseo', 'Esperanca', 'New Queen Street', 'Runasapi', 'New Junk City', 'Suravasa', 'Aatlis', 'Hanaoka',
+  'Throne of Anubis', 'Temple of Anubis', 'Hanamura', 'Volskaya Industries', 'Horizon Lunar Colony', 'Paris', 'Petra', 'Black Forest', 'Castillo', 'Ecopoint: Antarctica', 'Necropolis', 'Kanezaka', 'Malevento', 'Chateau Guillard')
+function Plain([string]$t) { $n = $t.Normalize([Text.NormalizationForm]::FormD); (-join ($n.ToCharArray() | Where-Object { [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne 'NonSpacingMark' })).ToUpperInvariant() -replace '[^A-Z0-9 ]', ' ' -replace '\s+', ' ' }
+$script:plainMaps = @{}
+function Find-Map([string]$t) {
+  $p = ' ' + (Plain $t) + ' '
+  $names = @($MapNames) + @($script:hist | Where-Object { $_.map } | ForEach-Object { [string]$_.map }) | Select-Object -Unique
+  foreach ($n in ($names | Sort-Object { $_.Length } -Descending)) { if (-not $script:plainMaps.ContainsKey($n)) { $script:plainMaps[$n] = ' ' + (Plain $n).Trim() + ' ' }
+    $k = $script:plainMaps[$n]; if ($k.Trim().Length -ge 4 -and $p.Contains($k)) { return $n } }
+  return $null
+}
 # what's on screen: 'history' (match list), 'result' (VICTORY / DEFEAT / DRAW), 'tab' (scoreboard) or ''
 function Screen-Kind([string]$t) {
   if (-not $t) { return '' }
@@ -300,6 +324,7 @@ function Screen-Kind([string]$t) {
   if ($t -match '\bRANK\b' -and $t -match '\b(BRONZE|SILVER|GOLD|PLATINUM|EMERALD|DIAMOND|MASTER|GRANDMASTER|CHAMPION)\b' -and $t -match '%') { return 'rank' }
   if ($res -ge 1 -and $t.Length -lt 300 -and $t -notmatch 'POSE|EMOTE|SPRAY|HIGHLIGHT|GALLERY|SHOP|STORE|BATTLE PASS|CHALLENGE|ENEMIES|REWARD|EVENT') { return 'result' }   # the big banner: little other text on screen
   if ($t -match 'COMPETITIVE POINTS') { return 'points' }
+  if ($t.Length -lt 600 -and (Find-Map $t)) { return 'map' }   # a loading screen shows the map's name big
   return ''
 }
 
@@ -312,7 +337,7 @@ $Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFE
 $script:jobs = New-Object System.Collections.ArrayList; $script:pool = $null
 function Open-Pool {
   $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-  foreach ($n in 'NowMs', 'Log', 'Save-Auth', 'Load-Auth', 'Get-Token', 'FsUrl', 'DocId', 'Send-Shot', 'Save-Match', 'Save-Value', 'Get-Value', 'Get-AiKey', 'Get-Models', 'Ask-Ai') {
+  foreach ($n in 'NowMs', 'Log', 'Save-Auth', 'Load-Auth', 'Get-Token', 'FsUrl', 'DocId', 'Send-Shot', 'Save-Item', 'Get-Items', 'Save-Match', 'Save-Value', 'Get-Value', 'Get-AiKey', 'Get-Models', 'Ask-Ai') {
     $iss.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry $n, (Get-Item "function:$n").Definition)) }
   foreach ($v in 'FBKey', 'Docs', 'Dir', 'AuthFile', 'LogFile', 'DryRun') { $iss.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry $v, (Get-Variable $v -ValueOnly), '')) }
   $script:pool = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspacePool(1, 3, $iss, $Host); $script:pool.Open()
@@ -363,7 +388,7 @@ function Finish-Match($m, $j, $tabAt, $err) {
     if ($j.review -and $j.review.grade -and $null -ne $j.d) { $m.review = [ordered]@{ grade = ([string]$j.review.grade).Substring(0, 1).ToUpper(); summary = [string]$j.review.summary
       good = @($j.review.good | Where-Object { $_ } | Select-Object -First 2); improve = @($j.review.improve | Where-Object { $_ } | Select-Object -First 2) } }
   }
-  $script:doneIds[$m.id] = $true; Save-Bg $m
+  $script:doneIds[$m.id] = $true; Save-Bg $m; $script:hist = @($script:hist) + @([pscustomobject]$m)
   Log ("match: {0} {1} {2}" -f $m.map, $m.mode, $m.result); After-Match $m
 }
 
@@ -383,7 +408,7 @@ function Show-Login {
 }
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Uquna for Overwatch.lnk'
 $SetFile = Join-Path $Dir 'settings.json'
-$script:set = @{ clips = $true; advice = $true; tilt = $true; bed = $true; gains = $true; review = $true }
+$script:set = @{ clips = $true; advice = $true; tilt = $true; bed = $true; gains = $true; review = $true; summary = $true; maptip = $true; patch = $true; limit = $true }
 if (Test-Path $SetFile) { try { $o = Get-Content $SetFile -Raw | ConvertFrom-Json; foreach ($k in @($script:set.Keys)) { if ($null -ne $o.$k) { $script:set[$k] = [bool]$o.$k } } } catch { } }
 function Save-Settings { $script:set | ConvertTo-Json | Set-Content $SetFile -Encoding UTF8 }
 function Set-Startup([bool]$on) {
@@ -486,18 +511,99 @@ function Bed-Check {
       else { Tip '🌙 Bedtime' ("It's {0}: time to stop and sleep (school at {1})." -f $b.bed, $b.school) } } }
 }
 
+# ---------- 🗂️ your earlier matches (for map records and patch notes), loaded from Uquna now and then ----------
+$script:hist = @(); $script:histAt = 0
+function Load-History { $script:histAt = NowMs; Start-Bg { Get-Items 'hub.owmatches' } @() { param($r, $err) if ($err) { Log "history load: $err" } elseif ($r) { $script:hist = @($r); Log "history: $($script:hist.Count) matches" } } $null }
+function Top-Heroes([int]$n = 8) { @($script:hist | ForEach-Object { if ($_.heroes) { $_.heroes | ForEach-Object { if ($_ -is [string]) { $_ } elseif ($_.hero) { [string]$_.hero } } } elseif ($_.hero) { [string]$_.hero } } | Where-Object { $_ } | ForEach-Object { (Get-Culture).TextInfo.ToTitleCase($_.ToLower()) } | Group-Object | Sort-Object Count -Descending | Select-Object -First $n | ForEach-Object { $_.Name }) }
+
+# ---------- 🗺️ map tip: your record on this map + one tip, while it loads ----------
+$script:mapAt = @{}; $script:mapTips = @{}
+function Map-Tip([string]$map) {
+  $pm = Plain $map; $l = @($script:hist | Where-Object { $_.map -and (Plain ([string]$_.map)) -eq $pm })
+  $w = @($l | Where-Object { $_.result -eq 'win' }).Count; $lo = @($l | Where-Object { $_.result -eq 'loss' }).Count
+  $G = 'A', 'B', 'C', 'D', 'E'; $gr = @($l | Where-Object { $_.review -and $G -contains $_.review.grade } | ForEach-Object { 4 - [array]::IndexOf($G, [string]$_.review.grade) })
+  $avg = if ($gr.Count) { $G[4 - [int][Math]::Round(($gr | Measure-Object -Average).Average)] } else { $null }
+  $heroes = @($l | ForEach-Object { if ($_.hero) { [string]$_.hero } } | Group-Object | Sort-Object Count -Descending | Select-Object -First 2 | ForEach-Object { $_.Name })
+  $rec = if ($l.Count) { '{0}W {1}L here{2}{3}' -f $w, $lo, $(if ($avg) { " · average grade $avg" } else { '' }), $(if ($heroes.Count) { ' · you play ' + ($heroes -join ', ') } else { '' }) } else { 'Your first logged match here' }
+  $L = New-Object System.Collections.ArrayList
+  [void]$L.Add(@{ t = "Uquna · $map"; c = 'accent'; big = $true }); [void]$L.Add(@{ t = $rec; c = $(if ($w + $lo -ge 3) { if ($w -gt $lo) { 'good' } elseif ($lo -gt $w) { 'bad' } else { '' } } else { 'muted' }) })
+  $day = (Get-Date).ToString('yyyy-MM-dd'); $cached = $script:mapTips["$pm|$day"]
+  if ($cached) { [void]$L.Add(@{ t = '💡 ' + $cached; c = '' }); Show-Overlay $L; return }
+  Show-Overlay $L
+  $ctx = "Overwatch map: $map. My record there: $rec. My most played heroes overall: $((Top-Heroes 6) -join ', ')."
+  Start-Bg { param($c) Ask-Ai ($c + ' Give ONE short, concrete tip (max 18 words) for doing better on this map with my heroes. Reply JSON only: {"tip":"..."}') @() } @(, $ctx) {
+    param($j, $err, $x) if ($err -or -not $j -or -not $j.tip) { return }
+    $script:mapTips[$x.key] = [string]$j.tip; [void]$x.L.Add(@{ t = '💡 ' + [string]$j.tip; c = '' }); Show-Overlay $x.L } @{ key = "$pm|$day"; L = $L }
+}
+
+# ---------- ⏱️ playtime: real minutes with Overwatch running, per day (Uquna shows it; warns at your weekly limit) ----------
+$script:play = @{}; $script:playTick = 0; $script:playSaved = 0; $script:limitWarn = @{}
+function Week-Minutes { $d = (Get-Date).Date; $mon = $d.AddDays(-(([int]$d.DayOfWeek + 6) % 7)); $sum = 0.0
+  for ($i = 0; $i -lt 7; $i++) { $k = $mon.AddDays($i).ToString('yyyy-MM-dd'); if ($script:play.ContainsKey($k)) { $sum += [double]$script:play[$k] } }; return $sum }
+function Track-Play([long]$now, [bool]$running) {
+  if ($running -and $script:playTick) { $k = (Get-Date).ToString('yyyy-MM-dd'); $add = [Math]::Min(10000, $now - $script:playTick) / 60000.0; $script:play[$k] = [double]$(if ($script:play.ContainsKey($k)) { $script:play[$k] } else { 0 }) + $add; $script:sessMin += $add }
+  $script:playTick = $(if ($running) { $now } else { 0 })
+  if ($now - $script:playSaved -gt 600000 -and $script:play.Count) { $script:playSaved = $now
+    $keep = @{}; $cut = (Get-Date).AddDays(-60).ToString('yyyy-MM-dd'); foreach ($k in $script:play.Keys) { if ($k -ge $cut) { $keep[$k] = [Math]::Round([double]$script:play[$k], 1) } }; $script:play = $keep
+    Start-Bg { param($d) Save-Value 'hub.owplay' @{ days = $d; at = (NowMs) } } @(, $keep.Clone()) { param($r, $err) if ($err) { Log "playtime: $err" } } $null }
+  if ($running -and $script:set.limit) { $lim = Cached 'hub.owlimit' 30
+    if ($lim -and $lim.on -ne $false -and [double]$lim.hours -gt 0) { $wk = (Week-Minutes) / 60; $h = [double]$lim.hours; $wkKey = (Get-Date).Date.AddDays(-(([int](Get-Date).DayOfWeek + 6) % 7)).ToString('yyyy-MM-dd')
+      if ($wk -ge $h) { $hr = [int][Math]::Floor($wk); if ($script:limitWarn["$wkKey-over-$hr"] -ne $true) { $script:limitWarn["$wkKey-over-$hr"] = $true; Tip '⏱️ Weekly limit reached' ("{0:0.#} h of Overwatch this week (your limit: {1} h). Time for something else?" -f $wk, $h) 'Warning' } }
+      elseif ($wk -ge 0.8 * $h -and $script:limitWarn["$wkKey-80"] -ne $true) { $script:limitWarn["$wkKey-80"] = $true; Tip '⏱️ Almost at your weekly limit' ("{0:0.#} of {1} h this week." -f $wk, $h) } } }
+}
+function Load-Play { Start-Bg { Get-Value 'hub.owplay' } @() { param($o, $err) if ($o -and $o.days) { foreach ($p in $o.days.PSObject.Properties) { $v = [double]$p.Value; if (-not $script:play.ContainsKey($p.Name) -or $script:play[$p.Name] -lt $v) { $script:play[$p.Name] = $v } } } } $null }
+
+# ---------- 🌙 evening summary: when you stop, one review of the whole session ----------
+$script:sessMin = 0.0
+function End-Session {
+  $list = @($script:session); $mins = [Math]::Round($script:sessMin); $script:summed = $true; $script:session.Clear(); $script:sessMin = 0.0
+  $w = @($list | Where-Object { $_.result -eq 'win' }).Count; $l = @($list | Where-Object { $_.result -eq 'loss' }).Count
+  $basic = '{0} game{4} · {1}W {2}L{3}' -f $list.Count, $w, $l, $(if ($mins) { " · $mins min" } else { '' }), $(if ($list.Count -eq 1) { '' } else { 's' })
+  if ($list.Count -lt 2 -or -not $script:set.summary) { Tip 'Overwatch session saved to Uquna' $basic; return }
+  $rows = @($list | ForEach-Object { [ordered]@{ map = $_.map; mode = $_.mode; fmt = $_.fmt; result = $_.result; heroes = $_.heroes; k = $_.k; d = $_.d; a = $_.a; dmg = $_.dmg; heal = $_.heal; grade = $(if ($_.review) { $_.review.grade }); improve = $(if ($_.review) { $_.review.improve }); rank = $_.rank } })
+  $se = [ordered]@{ id = 'se' + [Convert]::ToString([long]$list[0].at, 16); start = [long]$list[0].at; end = [long]$list[-1].at; games = $list.Count; w = $w; l = $l; d = @($list | Where-Object { $_.result -eq 'draw' }).Count; mins = $mins; src = 'pc' }
+  Start-Bg { param($se, $rows)
+    $goals = $null; try { $goals = Get-Value 'hub.owgoals' } catch { }
+    $p = 'My Overwatch session tonight, match by match (JSON): ' + ($rows | ConvertTo-Json -Compress -Depth 5) + $(if ($goals) { ' My goals: ' + ($goals | ConvertTo-Json -Compress -Depth 5) } else { '' }) +
+      ' As my coach, look for patterns across the whole session (not single matches). Be honest, kind and concrete. Reply JSON only: {"headline":"max 14 words","good":["max 2, short"],"focus":["max 2 patterns to work on, short"],"tomorrow":"one concrete plan for next session, max 20 words"}'
+    try { $j = Ask-Ai $p @(); foreach ($f in 'headline', 'tomorrow') { if ($j.$f) { $se[$f] = [string]$j.$f } }; $se.good = @($j.good | Select-Object -First 2); $se.focus = @($j.focus | Select-Object -First 2) } catch { $se.err = $_.Exception.Message }
+    Save-Item 'hub.owsessions' $se | Out-Null; $se
+  } @($se, $rows) { param($r, $err, $basic) if ($err) { Log "session: $err" }
+    $t = if ($r -and $r.headline) { [string]$r.headline } else { 'Overwatch session saved to Uquna' }
+    Tip $t ($basic + $(if ($r -and $r.tomorrow) { ' · Next time: ' + $r.tomorrow } else { '' })) } $basic
+}
+
+# ---------- 📰 patch notes: once a day, only what changed for the heroes you play ----------
+$script:patchAt = 0
+function Check-Patch {
+  if (-not $script:set.patch) { return }; $script:patchAt = NowMs
+  Start-Bg { param($heroes)
+    $r = Invoke-WebRequest -Uri 'https://overwatch.blizzard.com/en-us/news/patch-notes/' -UseBasicParsing -TimeoutSec 40 -UserAgent 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+    $txt = [regex]::Replace([regex]::Replace([string]$r.Content, '(?s)<(script|style)[^>]*>.*?</\1>', ' '), '<[^>]+>', ' ')
+    $txt = [System.Net.WebUtility]::HtmlDecode($txt) -replace '\s+', ' '
+    $m = [regex]::Match($txt, '(Overwatch[^.]{0,40}Patch[^.]{0,20}[–-][^.]{0,40}\d{4}|[A-Z][a-z]+ \d{1,2}, \d{4})'); $start = if ($m.Success) { $m.Index } else { 0 }
+    $body = $txt.Substring($start, [Math]::Min(24000, $txt.Length - $start)); if ($body.Length -lt 500) { throw 'patch notes page looked empty' }
+    $sha = [BitConverter]::ToString([Security.Cryptography.SHA1]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($body.Substring(0, [Math]::Min(3000, $body.Length))))) -replace '-', ''
+    $old = Get-Value 'hub.owpatch'; if ($old -and $old.hash -eq $sha) { return $null }
+    $j = Ask-Ai ('These are the latest Overwatch patch notes (the page may list several patches: use ONLY the newest one). I play: ' + ($heroes -join ', ') + '. Reply JSON only: {"date":"YYYY-MM-DD"|null,"title":"short","mine":[{"hero":"Ana","kind":"buff"|"nerf"|"change","change":"max 15 words"}] (only heroes I play),"general":["max 3 big changes for everyone, short"]}. Patch notes: ' + $body) @()
+    $o = @{ hash = $sha; at = (NowMs); date = [string]$j.date; title = [string]$j.title; mine = @($j.mine | Where-Object { $_.hero }); general = @($j.general | Select-Object -First 3); first = -not $old }
+    Save-Value 'hub.owpatch' $o; $o
+  } @(, @(Top-Heroes 10)) { param($o, $err) if ($err) { Log "patch notes: $err"; return }; if (-not $o) { return }
+    Log "patch notes: $($o.title) ($(@($o.mine).Count) for your heroes)"
+    if (-not $o.first) { Tip ('📰 New Overwatch patch' + $(if ($o.title) { ': ' + $o.title } else { '' })) $(if (@($o.mine).Count) { (@($o.mine) | Select-Object -First 3 | ForEach-Object { '{0} {1}: {2}' -f $(if ($_.kind -eq 'buff') { '⬆' } elseif ($_.kind -eq 'nerf') { '⬇' } else { '↔' }), $_.hero, $_.change }) -join ' · ' } else { 'Nothing for your heroes. Details in Uquna.' }) } } $null
+}
+
 $script:busy = $false
 function Watch {   # every 2 seconds
   Poll-Bg
   if ($script:busy) { return }
   $ow = Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue
   $now = NowMs
-  if (-not $ow) {   # not playing: after 15 minutes, a short summary of the session
-    if (-not $script:summed -and $script:lastOw -and $now - $script:lastOw -gt 15 * 60000 -and $script:session.Count) {
-      $w = @($script:session | Where-Object { $_.result -eq 'win' }).Count; $l = @($script:session | Where-Object { $_.result -eq 'loss' }).Count; $t = ($script:session | Measure-Object -Property dur -Sum).Sum
-      Tip 'Overwatch session saved to Uquna' ("{0} games · {1}W {2}L{3}" -f $script:session.Count, $w, $l, $(if ($t) { ' · ' + [Math]::Round($t / 60) + ' min' } else { '' }))
-      $script:summed = $true; $script:session.Clear() }
+  try { Track-Play $now ([bool]$ow) } catch { Log "playtime: $($_.Exception.Message)" }
+  if (-not $ow) {   # not playing: 15 minutes after you stop, the evening summary
+    if (-not $script:summed -and $script:lastOw -and $now - $script:lastOw -gt 15 * 60000 -and $script:session.Count) { try { End-Session } catch { Log "session: $($_.Exception.Message)" } }
     return }
+  if ($now - $script:histAt -gt 3 * 3600000) { Load-History }
   $script:lastOw = $now
   try { Bed-Check } catch { }
   if ($script:clipAt -and $now -ge $script:clipAt) {   # your Play of the Game just finished playing: save the clip
@@ -547,6 +653,10 @@ function Watch {   # every 2 seconds
             if ($null -ne $j.cp) { $h.balance = [int]$j.cp; $h.at = $now }; if ($null -ne $j.legacy) { $h.legacy = [int]$j.legacy }
             Save-Value 'hub.owcp' $h; "points: $($j.cp) legacy $($j.legacy)" } } @((To-Jpeg $bmp), $now) { param($r, $err) Log $(if ($err) { "points failed: $err" } else { "$r" }) } $null
       }
+      elseif ($kind -eq 'map' -and $script:set.maptip -and $now - $script:lastResult -gt 90000) {
+        $mp = Find-Map $txt; $pm = Plain $mp
+        if ($mp -and $now - [long]$(if ($script:mapAt[$pm]) { $script:mapAt[$pm] } else { 0 }) -gt 8 * 60000) { $script:mapAt[$pm] = $now; Log "map: $mp"; try { Map-Tip $mp } catch { Log "map tip: $($_.Exception.Message)" } }
+      }
       elseif ($kind -eq 'history' -and $now - $script:lastHistory -gt 300000) {   # you opened your match history: let Uquna fill in lengths and scores
         $script:lastHistory = $now; Start-Bg { param($b) Send-Shot $b } @(, (To-Jpeg $bmp)) { param($r, $err) Log $(if ($err) { "history failed: $err" } else { 'history sent' }) } $null
       }
@@ -577,6 +687,10 @@ Toggle 'Save my Plays of the Game (Xbox Game Bar)' 'clips'
 Toggle 'Gamer Gains after each match' 'gains'
 Toggle 'Tilt guard (3 losses in a row)' 'tilt'
 Toggle 'School-night reminder' 'bed'
+Toggle 'Evening summary when you stop' 'summary'
+Toggle 'Map tip on the loading screen' 'maptip'
+Toggle 'Patch notes for your heroes' 'patch'
+Toggle 'Weekly playtime limit warnings' 'limit'
 $st = New-Object System.Windows.Forms.ToolStripMenuItem 'Run self-test'; $st.add_Click({ Self-Test $true }); [void]$menu.Items.Add($st)
 $lg = New-Object System.Windows.Forms.ToolStripMenuItem 'Open log'; $lg.add_Click({ if (Test-Path $LogFile) { Start-Process notepad.exe $LogFile } }); [void]$menu.Items.Add($lg)
 $out = New-Object System.Windows.Forms.ToolStripMenuItem 'Log out'; $out.add_Click({ Remove-Item $AuthFile -ErrorAction SilentlyContinue; $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($out)
@@ -608,8 +722,10 @@ $script:lastBeat = 0; $script:lastUpd = 0
 $beat = New-Object System.Windows.Forms.Timer; $beat.Interval = 60000
 $beat.add_Tick({ $n = NowMs
   if ($n - $script:lastBeat -gt 30 * 60000) { $script:lastBeat = $n; Heartbeat }
-  if ($n - $script:lastUpd -gt 6 * 3600000 -and -not (Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue)) { $script:lastUpd = $n; Check-Update } })   # never restarts mid-game
+  if ($n - $script:lastUpd -gt 6 * 3600000 -and -not (Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue)) { $script:lastUpd = $n; Check-Update }
+  if ($n - $script:patchAt -gt 6 * 3600000 -and $n - $script:histAt -gt 60000) { try { Check-Patch } catch { Log "patch notes: $($_.Exception.Message)" } } })   # never restarts mid-game
 $beat.Start(); $script:lastBeat = NowMs; Heartbeat
+Load-History; Load-Play
 # ---------- 🩺 self-test: checks every part and reports to Uquna (Overwatch → Games → 🖥️ From your PC) ----------
 function Self-Test([bool]$withOverlay) {
   $R = New-Object System.Collections.ArrayList

@@ -168,7 +168,7 @@ function APP_KEYS() { return {
   money: /^hub\.(money|budgets|savings|subscriptions|money\.rules|receipts)$/, habits: /^hub\.habits$/, sleep: /^hub\.(sleep|sleepcfg)$/,
   shopping: /^hub\.(shopping|wishlist|shop\.recent)$/, notes: /^hub\.notes$/, countdowns: /^hub\.countdowns$/, music: /^hub\.music$/,
   work: /^hub\.(shifts|workcfg|payslips)$/, chess: /^hub\.chess$/, focus: /^hub\.focus$/, news: /^hub\.(news|newscfg)$/, review: /^hub\.review$/,
-  overwatch: /^hub\.(ow|owgains|owpast|owsnaps|owtypes|owcp|owbed)$/, anime: /^hub\.anime$/, deals: /^hub\.(deals\.saved|deals\.watch|deals\.cfg)$/,
+  overwatch: /^hub\.(ow|owgains|owpast|owsnaps|owtypes|owcp|owbed|owgoals|owlimit|owplay|owpatch)$/, anime: /^hub\.anime$/, deals: /^hub\.(deals\.saved|deals\.watch|deals\.cfg)$/,
   watch: /^hub\.(watch|steps|stepcfg)$/, clothes: /^hub\.(clothes|outfits)$/, monster: /^hub\.(monster|monstercans)$/, wilds: /^hub\.wilds$/, hatchery: /^hub\.wilds$/,
   shaving: /^hub\.(shave|shavecfg)$/, trophies: /^hub\.trophies$/, coach: /^hub\.coach\.chat$/, challenge: /^(hub\.chal\.(friends|metric|name)|wl_chal)$/,
   uquna: /^hub\.uq\.(memory|routines|devices|pcs)$/, water: /^wl_water$/, buses: /^hub\.(buslog|rides?|mornings)$/,
@@ -230,7 +230,7 @@ const READ = {
   read_app({ app, query }) {
     const a = String(app || '').toLowerCase();
     if (/wild|hatch|egg/.test(a)) return { app: 'wilds', data: wildsSummary() || 'no Wilds save yet' };
-    if (/overwatch|^ow$|gamer ?gains|competitive points/.test(a) && window.OW && OW.summary) return { app: 'overwatch', summary_from_logged_matches: OW.summary(), recent_matches: (K.raw('hub.owmatches', []) || []).slice().sort((x, y) => y.at - x.at).slice(0, 25).map(m => ({ when: new Date(m.at).toLocaleString(), map: m.map, mode: OW.modeKey(m), result: m.result, score: m.score, heroes: OW.heroNames(m), elims: m.k, deaths: m.d, assists: m.a, damage: m.dmg, healing: m.heal, rank: m.rank, rank_change: m.change, potg: !!m.potg, review: m.review || null })), profile: K.raw('hub.ow', null) };
+    if (/overwatch|^ow$|gamer ?gains|competitive points/.test(a) && window.OW && OW.summary) return { app: 'overwatch', summary_from_logged_matches: OW.summary(), recent_matches: (K.raw('hub.owmatches', []) || []).slice().sort((x, y) => y.at - x.at).slice(0, 25).map(m => ({ when: new Date(m.at).toLocaleString(), map: m.map, mode: OW.modeKey(m), result: m.result, score: m.score, heroes: OW.heroNames(m), elims: m.k, deaths: m.d, assists: m.a, damage: m.dmg, healing: m.heal, rank: m.rank, rank_change: m.change, potg: !!m.potg, review: m.review || null })), evening_summaries: (K.raw('hub.owsessions', []) || []).slice().sort((x, y) => y.end - x.end).slice(0, 5), goals: K.raw('hub.owgoals', []), weekly_limit_hours: (K.raw('hub.owlimit', null) || {}).hours || null, playtime_minutes_per_day: (K.raw('hub.owplay', null) || {}).days || null, latest_patch_for_my_heroes: K.raw('hub.owpatch', null), profile: K.raw('hub.ow', null) };
     if (/^today|status|overview/.test(a)) return READ.get_status();
     const { name, keys } = appKeys(app), q = String(query || '').toLowerCase().trim();
     if (!keys.length) return { error: 'no saved data for ' + app, apps: Object.keys(APP_KEYS()) };
