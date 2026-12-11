@@ -2019,8 +2019,9 @@ function buildPrompt(ses){
   L.push('WORKOUT: '+(ses.dayName||'Session'));
   L.push('Duration: '+clock((ses.finishedAt||Date.now())-ses.startedAt)+'. Total lifted volume: '+fmt(volume(ses))+' kg.');
   L.push('');
-  L.push('PLANNED vs ACTUALLY DONE:');
-  (ses.ex||[]).forEach(function(e,i){
+  var ord=doneOrder(ses), moved=ord.some(function(x,j){ return x.i!==j; });
+  L.push('PLANNED vs ACTUALLY DONE'+(moved?' (in the order they were actually done, by their times; some were added or done out of the planned order)':'')+':');
+  ord.forEach(function(o,i){ var e=o.e;
     L.push((i+1)+'. '+(e.name||'Exercise')+' — planned: '+target(e));
     if(e.note) L.push('   cue given: '+e.note);
     if(e.kind==='protocol') (e.segs||[]).forEach(function(s){ var n=segNums(e,s);
@@ -2038,12 +2039,8 @@ function buildPrompt(ses){
   var rprs=sessionPRs(ses), rk=Object.keys(rprs);
   if(rk.length){ L.push(''); L.push('PERSONAL RECORDS THIS SESSION (call these out):');
     (ses.ex||[]).forEach(function(e){ if(rprs[e.id]) L.push('- '+e.name+': '+rprs[e.id].text+' ('+rprs[e.id].was+')'); }); }
-  var gaps=[];
-  (ses.ex||[]).forEach(function(e,i){
-    var nx=(ses.ex||[])[i+1];
-    if(nx&&hm(e.t1)!=null&&hm(nx.t0)!=null){ var g=hm(nx.t0)-hm(e.t1); if(g<0) g+=1440; if(g<120) gaps.push(e.name+' -> '+nx.name+': '+g+' min'); }
-  });
-  if(gaps.length) L.push('Transitions between exercises: '+gaps.join('; ')+'.');
+  var gaps=changeovers(ses).map(function(x){ return x.from.name+' -> '+x.to.name+': '+x.min+' min'; });
+  if(gaps.length) L.push('Transitions between exercises (in the order they were done): '+gaps.join('; ')+'.');
   var prev=prevSession(ses.dayId,ses.id);
   if(prev){
     L.push(''); L.push('PREVIOUS TIME THEY DID THIS ('+stampLabel(prev.finishedAt)+'):');
@@ -2092,7 +2089,7 @@ function askReview(sesId){
   var finish=function(text,note){
     S.reviewing=false; S.reviewText=text; S.reviewNote=note||'';
     var s=byId('sessions',sesId);
-    if(s){ var c=JSON.parse(JSON.stringify(s)); c.review={text:text,at:Date.now()}; c.reviewStale=false; try{ c.score=sessionScore(c).score; }catch(e){} put('sessions',c,true); }
+    if(s){ var c=JSON.parse(JSON.stringify(s)); c.review={text:text,at:Date.now(),v:2}; c.reviewStale=false; try{ c.score=sessionScore(c).score; }catch(e){} put('sessions',c,true); }
     else render();
   };
   if(!S.sample){
@@ -2209,7 +2206,8 @@ function rvScroll(){ var el=document.getElementById('rvend'); if(el&&el.scrollIn
 function rvChatHtml(ses){
   var talk=ses.talk||[], h='<div class="card" id="rvchat"><div class="card-b" style="padding-top:14px"><div style="font-size:15px;font-weight:800;margin-bottom:2px">💬 Ask about this workout</div>'
     + '<div class="hint" style="margin:0 0 10px">Ask anything about it, or add what you forgot: "I also did leg press 100x10 100x10", "15 min treadmill at 6 km/h", "my left knee felt sore".</div>';
-  if(ses.reviewStale&&ses.review) h+='<div class="banner" style="margin-bottom:10px;display:flex;align-items:center;gap:10px;justify-content:space-between"><span>You changed this workout since the review.</span><button class="btn p" style="width:auto;padding:8px 12px" data-act="again" data-id="'+esc(ses.id)+'">🔄 Update review</button></div>';
+  var oldOrder=ses.review&&!ses.review.v&&!ses.reviewStale&&orderChanged(ses);
+  if((ses.reviewStale||oldOrder)&&ses.review) h+='<div class="banner" style="margin-bottom:10px;display:flex;align-items:center;gap:10px;justify-content:space-between"><span>'+(oldOrder?'This review mixed up the order of your exercises (fixed now).':'You changed this workout since the review.')+'</span><button class="btn p" style="width:auto;padding:8px 12px" data-act="again" data-id="'+esc(ses.id)+'">🔄 Update review</button></div>';
   if(talk.length||S.rvBusy){
     h+='<div class="msgs">';
     talk.forEach(function(m,i){
@@ -3869,7 +3867,7 @@ function aiErr(e){
 }
 /* ---------- the built-in review: computed, not written ---------- */
 function localReview(ses){
-  var c=counts(ses), L=[], hard=0, strength=(ses.ex||[]).filter(function(e){ return e.kind!=='protocol'; });
+  var c=counts(ses), L=[], hard=0, strength=doneOrder(ses).map(function(o){ return o.e; }).filter(function(e){ return e.kind!=='protocol'; });
   strength.forEach(function(e){ (e.sets||[]).forEach(function(x){
     if(!x.done) return;
     var r=String(x.rir==null?'':x.rir).trim(), top=topRep((e.target&&e.target.reps)||'');
@@ -3908,11 +3906,7 @@ function localReview(ses){
     L.push('## Pacing');
     L.push('- '+tot+' minutes on timed exercises. Longest: **'+timed[0].n+'** at '+timed[0].m+' min'
       +(timed.length>1?'; shortest: '+timed[timed.length-1].n+' at '+timed[timed.length-1].m+' min.':'.'));
-    var slow=[];
-    (ses.ex||[]).forEach(function(e,i){
-      var nx=(ses.ex||[])[i+1];
-      if(nx&&hm(e.t1)!=null&&hm(nx.t0)!=null){ var g=hm(nx.t0)-hm(e.t1); if(g<0) g+=1440; if(g>=6&&g<120) slow.push(g+' min before '+nx.name); }
-    });
+    var slow=changeovers(ses).filter(function(x){ return x.min>=6; }).map(function(x){ return x.min+' min before '+x.to.name; });
     if(slow.length) L.push('- Slow changeovers: '+slow.join(', ')+'.');
   }
 
@@ -5703,6 +5697,24 @@ function gymCard(){
     + esc(st.text)+'</span></div>'+(gymPos()?'':'<div class="card-b" style="padding-top:0"><button class="btn g" data-act="gym-here" style="font-size:12.5px">📍 At the gym now? Remember this place</button><div class="hint" style="margin:4px 0 0">Then Workout offers to start your workout when you open it there.</div></div>')+'</div>';
 }
 /* minutes spent on one exercise, from its start and end stamps */
+/* the exercises in the order you actually did them (by their logged start times), not the order of the list:
+   an exercise added halfway ends up at the bottom of the list but happened in between. One without times stays right after the one before it. */
+function doneOrder(ses){
+  var ex=(ses&&ses.ex)||[], sd=new Date((ses&&ses.startedAt)||Date.now()), sm=sd.getHours()*60+sd.getMinutes(), last=-1;
+  return ex.map(function(e,i){
+    var t=hm(e.t0); if(t==null) t=hm(e.t1);
+    var k; if(t!=null){ k=((t-sm)%1440+1440)%1440; if(k>1380) k-=1440; last=k; } else k=last+0.001*(i+1);   /* a minute before the start counts as the start */
+    return {e:e,i:i,k:k};
+  }).sort(function(a,b){ return a.k-b.k||a.i-b.i; });
+}
+function orderChanged(ses){ return doneOrder(ses).some(function(x,j){ return x.i!==j; }); }
+/* gaps between one exercise ending and the next starting, in the order they were done */
+function changeovers(ses){
+  var o=doneOrder(ses), out=[];
+  for(var j=0;j+1<o.length;j++){ var a=o[j].e, b=o[j+1].e;
+    if(hm(a.t1)!=null&&hm(b.t0)!=null){ var g=hm(b.t0)-hm(a.t1); if(g<0) g+=1440; if(g<120) out.push({from:a,to:b,min:g}); } }
+  return out;
+}
 function exMins(e){
   var a=hm(e&&e.t0), b=hm(e&&e.t1);
   if(a==null||b==null) return null;
