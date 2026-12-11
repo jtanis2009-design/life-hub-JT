@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.6'
+$Version = '2.7'
 $Site = 'https://jtanis2009-design.github.io/life-hub-JT/pchelper/'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
@@ -561,6 +561,7 @@ Toggle 'Save my Plays of the Game (Xbox Game Bar)' 'clips'
 Toggle 'Gamer Gains after each match' 'gains'
 Toggle 'Tilt guard (3 losses in a row)' 'tilt'
 Toggle 'School-night reminder' 'bed'
+$st = New-Object System.Windows.Forms.ToolStripMenuItem 'Run self-test'; $st.add_Click({ Self-Test $true }); [void]$menu.Items.Add($st)
 $lg = New-Object System.Windows.Forms.ToolStripMenuItem 'Open log'; $lg.add_Click({ if (Test-Path $LogFile) { Start-Process notepad.exe $LogFile } }); [void]$menu.Items.Add($lg)
 $out = New-Object System.Windows.Forms.ToolStripMenuItem 'Log out'; $out.add_Click({ Remove-Item $AuthFile -ErrorAction SilentlyContinue; $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($out)
 $quit = New-Object System.Windows.Forms.ToolStripMenuItem 'Quit'; $quit.add_Click({ $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($quit)
@@ -593,6 +594,36 @@ $beat.add_Tick({ $n = NowMs
   if ($n - $script:lastBeat -gt 30 * 60000) { $script:lastBeat = $n; Heartbeat }
   if ($n - $script:lastUpd -gt 6 * 3600000 -and -not (Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue)) { $script:lastUpd = $n; Check-Update } })   # never restarts mid-game
 $beat.Start(); $script:lastBeat = NowMs; Heartbeat
+# ---------- 🩺 self-test: checks every part and reports to Uquna (Overwatch → Games → 🖥️ From your PC) ----------
+function Self-Test([bool]$withOverlay) {
+  $R = New-Object System.Collections.ArrayList
+  $add = { param($name, $ok, $note) [void]$R.Add(@{ name = $name; ok = [bool]$ok; note = [string]$note }) }
+  & $add 'Screen reading (Windows text recognition)' $script:ocr $(if ($script:ocr) { 'language: ' + $script:ocr.RecognizerLanguage.DisplayName } else { 'missing: Windows Settings → Time & language → Language → English → Optical character recognition' })
+  try { $bmp = Grab-Screen; $sg = Sig $bmp; $txt = Read-Text $bmp; $bmp.Dispose()
+    & $add 'Screenshots' (-not $sg.black) $(if ($sg.black) { 'came out black (open the self-test while the desktop or Overwatch is visible)' } elseif ($script:useDup) { 'fullscreen capture' } else { 'normal capture' })
+    & $add 'Reading text on screen' ($txt.Length -gt 0) ('{0} characters read' -f $txt.Length) }
+  catch { & $add 'Screenshots' $false $_.Exception.Message }
+  & $add 'F9 key' $hot.Ok $(if ($hot.Ok) { '' } else { 'taken by another program' })
+  & $add 'Start with Windows' (Test-Path $startup) $(if (Test-Path $startup) { '' } else { 'turn on in the tray menu' })
+  $gb = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' -ErrorAction SilentlyContinue
+  & $add 'Play of the Game clips (Game Bar)' ($gb -and $gb.HistoricalCaptureEnabled -eq 1) $(if ($gb -and $gb.HistoricalCaptureEnabled -eq 1) { '' } else { 'turn on: Windows Settings → Gaming → Captures → Record what happened' })
+  if ($withOverlay) { Show-Overlay @(@{ t = 'Uquna · self-test'; c = 'accent'; big = $true }, @{ t = 'Widowmaker'; strike = $true; c = 'bad' }, @{ t = '   this is how the team check looks'; c = 'muted' }, @{ t = 'You (Ana): good pick ✓'; c = 'good' }) }
+  Start-Bg { param($local, $ver)   # cloud and AI checks in the background, then everything goes to Uquna
+    $out = New-Object System.Collections.ArrayList; foreach ($x in $local) { [void]$out.Add($x) }
+    $t = $null; try { $t = Get-Token } catch { }
+    [void]$out.Add(@{ name = 'Logged in to Uquna'; ok = [bool]$t; note = $(if ($t) { [string]$t.email } else { 'log in again: tray → Log out, then start it again' }) })
+    $tag = Get-Value 'hub.ow'; [void]$out.Add(@{ name = 'BattleTag in Uquna'; ok = [bool]($tag -and $tag.tag); note = $(if ($tag -and $tag.tag) { [string]$tag.tag } else { 'link it in Uquna → Overwatch (needed for your Plays of the Game)' }) })
+    try { $j = Ask-Ai 'Reply JSON only: {"ok":true}' @(); [void]$out.Add(@{ name = 'Uquna''s AI'; ok = [bool]$j.ok; note = '' }) } catch { [void]$out.Add(@{ name = 'Uquna''s AI'; ok = $false; note = $_.Exception.Message }) }
+    $log = @(); if (Test-Path $LogFile) { $log = @(Get-Content $LogFile -Tail 40) }
+    Save-Value 'hub.owpctest' @{ at = (NowMs); v = $ver; results = $out.ToArray(); log = $log }
+    , $out.ToArray()
+  } @($R.ToArray(), $Version) { param($res, $err) if ($err) { Log "self-test: $err"; return }
+    $bad = @($res | Where-Object { -not $_.ok }); Log ('self-test: {0} of {1} OK' -f ($res.Count - $bad.Count), $res.Count)
+    if ($script:stShow) { Tip $(if ($bad.Count) { "Self-test: $($bad.Count) thing(s) to fix" } else { 'Self-test: everything works ✓' }) $(if ($bad.Count) { ($bad | ForEach-Object { $_.name }) -join ', ' } else { 'Details: Uquna → Overwatch → Games → From your PC.' }) } } $null
+  $script:stShow = $withOverlay
+}
+# a quiet self-test 20 seconds after starting, so Uquna always knows how the helper is doing
+$stt = New-Object System.Windows.Forms.Timer; $stt.Interval = 20000; $stt.add_Tick({ $stt.Stop(); try { Self-Test $false } catch { Log "self-test: $($_.Exception.Message)" } }); $stt.Start()
 if (-not (Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue)) { $script:lastUpd = NowMs; Check-Update }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 2000; $timer.add_Tick({ Watch }); $timer.Start()
 Log "started $Version (OCR: $([bool]$script:ocr))"
