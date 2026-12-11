@@ -135,9 +135,9 @@ function gainsHtml() {
   return `<div class="card" style="border-color:#ff8a3d"><div class="k khead">💪 Gamer Gains · forearm debt<button class="act" type="button" data-act="gcfg" aria-label="Gamer Gains settings">⚙️</button></div>
     ${o.fresh ? `<p class="small muted" style="margin:6px 0 0">Counting starts now: every death costs ${c.perDeath} ${esc(c.ex.toLowerCase())}${c.perLoss ? `, every loss ${c.perLoss} extra` : ''}. Play, then check back.</p>`
     : o.reps ? `<div class="big num" style="margin:6px 0 2px">${o.reps} <span style="font-size:16px;font-weight:600;color:var(--muted)">${esc(c.ex)}</span></div>
-      <div class="small muted">${o.deaths} deaths${o.losses ? ` · ${o.losses} losses` : ''}${o.wins && c.perWin ? ` · ${o.wins} wins (−${o.wins * c.perWin})` : ''} in ${K.plural(o.games, 'game')} · ${sets} × ${Math.min(c.set, o.reps)} (each arm)${o.reps >= c.max ? ` · capped at ${c.max}` : ''}</div>
+      <div class="small muted">${o.deaths} deaths${o.losses ? ` · ${o.losses} losses` : ''}${o.wins && c.perWin ? ` · ${o.wins} wins (−${o.wins * c.perWin})` : ''} in ${K.plural(o.games, 'game')} · ${sets} × ${Math.min(c.set, o.reps)} (each arm)${o.reps >= c.max ? ` · capped at ${c.max}` : ''}</div>${o.src === 'pc' ? `<div class="small muted" style="margin-top:2px">🖥️ From your PC helper${o.noStats ? ` · ${K.plural(o.noStats, 'game')} without deaths (open Tab once near the end of a match to count them)` : ''}</div>` : ''}
       <div class="row-btns" style="margin-top:10px"><button class="btn primary" type="button" data-act="gdone">✓ Done, paid off</button></div>`
-    : `<p class="small muted" style="margin:6px 0 0"><b>All paid off 💪</b>${o.games ? ` ${K.plural(o.games, 'game')} since, no deaths yet.` : ''} New deaths show up once Blizzard updates your profile.</p>`}</div>`;
+    : `<p class="small muted" style="margin:6px 0 0"><b>All paid off 💪</b>${o.games ? ` ${K.plural(o.games, 'game')} since, no deaths yet.` : ''} ${o.src === 'pc' ? 'New deaths come in from your PC helper after each match.' : 'New deaths show up once Blizzard updates your profile.'}</p>`}</div>`;
 }
 function gainsCfgForm() {
   const c = OW.gainsCfg();
@@ -395,8 +395,9 @@ async function readShots(files, shotAt) {
   for (const g of j.games || []) {
     const dur = durSec(g.dur), at = shotAt - (+g.agoMin || 0) * 60000, map = String(g.map || '').trim(); if (!map) continue;
     const res = { win: 'win', loss: 'loss', draw: 'draw' }[g.result] || '';
-    const old = have.find(m => same(m.map, map) && (!dur || !m.dur || Math.abs(m.dur - dur) <= 3) && (!m.result || !res || m.result === res) && Math.abs(m.at - at) < 3 * 36e5);
-    if (old) { let ch = false; for (const [k, v] of Object.entries({ dur, score: g.score || '', result: res, label: g.label || '', fmt: g.fmt || '', queue: g.queue || '' })) if (v && !old[k]) { old[k] = v; ch = true; }
+    const old = have.find(m => same(m.map, map) && (!dur || !m.dur || Math.abs(m.dur - dur) <= 3) && (!m.result || !res || m.result === res) && Math.abs(m.at - at) < 3 * 36e5)
+      || have.filter(m => !m.map && m.result === res && Math.abs(m.at - at) < 2 * 36e5).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];   /* saved by the PC without a map */
+    if (old) { let ch = false; for (const [k, v] of Object.entries({ map, dur, score: g.score || '', result: res, label: g.label || '', fmt: g.fmt || '', queue: g.queue || '' })) if (v && !old[k]) { old[k] = v; ch = true; }
       if (ch) MT.upsert(old); dup++; continue; }
     const m = { id: 'sh' + Math.round(at).toString(36) + map.slice(0, 3).toLowerCase(), at: Math.round(at), map, label: g.label || '', mode: { quickplay: 'qp', competitive: 'comp' }[g.mode] || g.mode || '', ranked: !!g.ranked, fmt: g.fmt || '', six: g.fmt === '6v6', queue: g.queue || '', result: res, score: g.score || '', dur, src: 'shot' };
     MT.upsert(m); have.push(m); add++;
@@ -448,14 +449,14 @@ async function pcShots() {
 function pcSheet() {
   const lastPc = MT.all().filter(m => m.src === 'pc').sort((a, b) => b.at - a.at)[0], email = ((K.sync && K.sync.state && K.sync.state()) || {}).email || '';
   K.form({ title: '🖥️ Log games from your PC', saveLabel: 'Close', save() {}, fields: [{ type: 'html', k: 'h', html: `
-    <div class="sec" style="margin-top:0">⭐ F9 screenshot helper (easiest)</div>
-    <p class="small" style="margin:0 0 8px">A tiny Windows tool, nothing else to install. In Overwatch press <b>F9</b> on your <b>match history</b> (adds every game on screen) or on the <b>scoreboard (Tab)</b> / end-of-match screen (adds your hero, eliminations, assists, deaths, damage, healing and mitigation to that match). Uquna reads them here when you open Overwatch.</p>
+    <div class="sec" style="margin-top:0">⭐ PC helper: records by itself</div>
+    <p class="small" style="margin:0 0 8px">A tiny Windows tool. While you play it watches the screen (like screenshots; it never touches the game): when <b>VICTORY / DEFEAT / DRAW</b> shows it saves the match to Uquna, with mode and result. Open the <b>scoreboard (Tab)</b> once near the end of a match and your hero(es), eliminations, assists, deaths, damage and healing come along. Gamer Gains counts those deaths.</p>
     <ol class="steps small">
-      <li>On your PC, download <a href="../pchelper/uquna-ow-helper.zip" download style="color:var(--ct);font-weight:700">uquna-ow-helper.zip</a> and unzip it.</li>
+      <li>On your PC, download <a href="../pchelper/uquna-ow-helper.zip" download style="color:var(--ct);font-weight:700">uquna-ow-helper.zip</a> and unzip it (e.g. in Documents).</li>
       <li>Double-click <b>Start Uquna for Overwatch.bat</b> (if Windows warns: More info → Run anyway).</li>
-      <li>Log in with your Uquna email${email ? ` (<b>${esc(email)}</b>)` : ''} and password. It sits in the tray; right-click it for “Start with Windows”.</li>
+      <li>Log in with your Uquna email${email ? ` (<b>${esc(email)}</b>)` : ''} and password. That’s it: it starts with Windows from now on and sits in the tray.</li>
     </ol>
-    <p class="small muted">Screenshots come out black? Overwatch → Options → Video → Display mode → Borderless Windowed. Reading needs the AI key and cloud sync on this phone.</p>
+    <p class="small muted">Overwatch must be in <b>Borderless Windowed</b> (Options → Video → Display mode), otherwise screenshots are black. F9 sends the screen by hand (e.g. your match history, which fills in match lengths). It uses your AI key from Uquna.</p>
     <div class="sec">Overwolf app (automatic, needs Overwolf)</div>
     ${lastPc ? `<p class="small" style="color:var(--good);margin:0 0 8px">✓ Working: last match ${esc(lastPc.map)} ${ago(lastPc.at)}.</p>` : ''}
     <p class="small" style="margin:0 0 6px">Sends each match by itself when it ends. Needs Overwolf with developer access (console.overwolf.com). Download <a href="../overwolf/uquna-overwatch.zip" download style="color:var(--ct);font-weight:700">uquna-overwatch.zip</a>, unzip, then Overwolf → Settings → About → Development options → Load unpacked extension.</p>` }] });

@@ -1,14 +1,21 @@
-Uquna for Overwatch - screenshot helper (Windows, no Overwolf needed)
+Uquna for Overwatch - PC helper (Windows, no Overwolf needed)
 
-1. Unzip this folder somewhere (e.g. Documents).
+Setup (once):
+1. Unzip this folder somewhere it can stay (e.g. Documents\Uquna for Overwatch).
 2. Double-click "Start Uquna for Overwatch.bat".
-   (If Windows SmartScreen warns: More info -> Run anyway. It only takes screenshots when you press F9.)
+   (If Windows SmartScreen warns: More info -> Run anyway.)
 3. Log in with your Uquna email and password (same as Uquna / Workout).
-4. In Overwatch, press F9 on:
-   - your match history (Career Profile -> History): adds all games on screen (map, mode, win/loss, score, length)
-   - the scoreboard (hold Tab) near the end of a match, or the end-of-match screen: adds your hero and stats
-     (eliminations, assists, deaths, damage, healing, mitigation) to that match
-5. Open Overwatch -> Games in Uquna on your phone: it reads the screenshots and adds everything.
+   From then on it starts with Windows by itself and sits in the tray (bottom right).
 
-Tray icon (bottom right): Start with Windows, Log out, Quit.
-If screenshots come out black: Overwatch -> Options -> Video -> Display mode -> Borderless Windowed.
+Then just play:
+- When VICTORY / DEFEAT / DRAW shows, the match is saved to Uquna (mode, result, map if it can tell).
+- Open the scoreboard (Tab) once near the end of a match: your hero(es), eliminations, assists, deaths,
+  damage, healing and mitigation are saved with it. Gamer Gains in Uquna counts those deaths.
+- Opening your match history (Career Profile -> History) also sends it, so Uquna fills in match lengths.
+- F9 = send what's on screen by hand.
+- When you stop playing, a short summary of the session pops up.
+
+Needs: Overwatch in Borderless Windowed (Options -> Video -> Display mode), otherwise screenshots are black.
+Uses the AI key you added in Uquna (Settings -> AI assistant).
+Tray menu (right-click the icon): Start with Windows, Open log, Log out, Quit.
+It only looks at the screen like a screenshot; it never reads or changes the game.

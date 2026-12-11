@@ -1,48 +1,124 @@
-﻿# Uquna Overwatch screenshot helper (Windows). No Overwolf needed.
-# Press F9 in Overwatch on your match history or the scoreboard (Tab) / end-of-match screen:
-# it takes a screenshot and sends it to your Uquna account. Uquna (Overwatch page on your phone)
-# reads it with its AI and adds the games and your stats.
+﻿# Uquna for Overwatch - PC helper (Windows, no Overwolf needed).
+# Runs in the tray. While you play Overwatch it watches the screen (like a screenshot, it never touches the game):
+#  - when you open the scoreboard (Tab) it keeps a picture of it (your hero and stats),
+#  - when VICTORY / DEFEAT / DRAW shows, it reads the match with Uquna's AI and saves it straight to your Uquna account.
+# F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
+$Version = '2.0'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
 $Dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'UqunaOW' } else { Join-Path $HOME '.uquna-ow' }
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $AuthFile = Join-Path $Dir 'auth.json'
+$LogFile = Join-Path $Dir 'log.txt'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+function Log([string]$t) { try { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss} {1}" -f (Get-Date), $t) -Encoding UTF8
+  if ((Get-Item $LogFile).Length -gt 300KB) { $l = Get-Content $LogFile -Tail 800; Set-Content $LogFile $l -Encoding UTF8 } } catch { } }
+function NowMs { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+
+# ---------- login (same email and password as Uquna / Workout) ----------
 function Save-Auth($a) { $a | ConvertTo-Json | Set-Content -Path $AuthFile -Encoding UTF8 }
 function Load-Auth { if (Test-Path $AuthFile) { try { return Get-Content $AuthFile -Raw | ConvertFrom-Json } catch { } } return $null }
-
 function Login([string]$email, [string]$password) {
   $body = @{ email = $email; password = $password; returnSecureToken = $true } | ConvertTo-Json
   try { $d = Invoke-RestMethod -Method Post -Uri "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$FBKey" -ContentType 'application/json' -Body $body }
   catch { throw 'Wrong email or password (use the same as in Uquna / Workout).' }
-  Save-Auth @{ uid = $d.localId; email = $d.email; rt = $d.refreshToken; it = $d.idToken; exp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + [int]$d.expiresIn * 1000 }
+  Save-Auth @{ uid = $d.localId; email = $d.email; rt = $d.refreshToken; it = $d.idToken; exp = (NowMs) + [int]$d.expiresIn * 1000 }
   return $d.email
 }
 function Get-Token {
   $a = Load-Auth; if (-not $a -or -not $a.rt) { return $null }
-  $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  if ($a.it -and $now -lt ($a.exp - 60000)) { return $a }
+  if ($a.it -and (NowMs) -lt ($a.exp - 60000)) { return $a }
   try { $d = Invoke-RestMethod -Method Post -Uri "https://securetoken.googleapis.com/v1/token?key=$FBKey" -ContentType 'application/x-www-form-urlencoded' -Body ("grant_type=refresh_token&refresh_token=" + [Uri]::EscapeDataString($a.rt)) }
   catch { throw 'Could not reach Uquna (internet?) or your login expired: log in again.' }
-  $n = @{ uid = $a.uid; email = $a.email; rt = $(if ($d.refresh_token) { $d.refresh_token } else { $a.rt }); it = $d.id_token; exp = $now + [int]$d.expires_in * 1000 }
+  $n = @{ uid = $a.uid; email = $a.email; rt = $(if ($d.refresh_token) { $d.refresh_token } else { $a.rt }); it = $d.id_token; exp = (NowMs) + [int]$d.expires_in * 1000 }
   Save-Auth $n; return [pscustomobject]$n
 }
+function FsUrl($t, [string]$doc) { "https://firestore.googleapis.com/v1/$Docs/users/$($t.uid)/hub/$doc" }
+function DocId([string]$k) { [regex]::Replace($k, '[^A-Za-z0-9_-]', { param($m) '~' + ([int][char]$m.Value).ToString('x') }) }
 
-# a screenshot of the screen Overwatch is on, as JPEG (max 1920 px wide, under ~600 KB so it fits in one cloud document)
-function Get-ShotJpeg {
-  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+# ---------- cloud: screenshots for the phone to read, matches straight into Uquna ----------
+function Send-Shot([byte[]]$bytes) {
+  $t = Get-Token; if (-not $t) { throw 'Not logged in.' }
+  $now = NowMs; $id = 'owshot-' + $now
+  $doc = @{ fields = @{ owshot = @{ booleanValue = $true }; at = @{ integerValue = "$now" }; mime = @{ stringValue = 'image/jpeg' }; img = @{ stringValue = [Convert]::ToBase64String($bytes) } } } | ConvertTo-Json -Depth 5 -Compress
+  if ($DryRun) { return "DRYRUN PATCH $(FsUrl $t $id) ($($doc.Length) bytes)" }
+  Invoke-RestMethod -Method Patch -Uri (FsUrl $t $id) -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($doc)) | Out-Null
+  return 'sent'
+}
+function Save-Match($m) {   # the same way Uquna's cloud sync stores a list item: hub.owmatches|<id>
+  $t = Get-Token; if (-not $t) { throw 'Not logged in.' }
+  $now = NowMs; $k = 'hub.owmatches|' + $m.id; $m.updated = $now
+  $w = @{ writes = @(@{ update = @{ name = "$Docs/users/$($t.uid)/hub/$(DocId $k)"; fields = @{ k = @{ stringValue = $k }; j = @{ stringValue = ($m | ConvertTo-Json -Compress -Depth 5) }; t = @{ integerValue = "$now" }; d = @{ booleanValue = $false } } }
+    updateTransforms = @(@{ fieldPath = 's'; setToServerValue = 'REQUEST_TIME' }) }) } | ConvertTo-Json -Depth 10 -Compress
+  if ($DryRun) { return "DRYRUN COMMIT $w" }
+  Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/${Docs}:commit" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($w)) | Out-Null
+  return 'saved'
+}
+
+# ---------- Uquna's AI (Google Gemini, the key you added in Uquna; it's in your cloud as hub.aikey) ----------
+$script:aiKey = $null; $script:models = $null
+function Get-AiKey {
+  if ($script:aiKey) { return $script:aiKey }
+  $t = Get-Token; if (-not $t) { throw 'Not logged in.' }
+  try { $d = Invoke-RestMethod -Uri (FsUrl $t 'hub~2eaikey') -Headers @{ Authorization = "Bearer $($t.it)" } } catch { throw 'No AI key in Uquna yet: add it in Uquna (Settings - AI assistant).' }
+  $k = $d.fields.j.stringValue | ConvertFrom-Json; if (-not $k) { throw 'No AI key in Uquna yet: add it in Uquna (Settings - AI assistant).' }
+  $script:aiKey = $k; return $k
+}
+function Get-Models {
+  if ($script:models) { return $script:models }
+  $key = Get-AiKey; $names = @()
+  try { $names = (Invoke-RestMethod -Uri "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$key").models | Where-Object { $_.supportedGenerationMethods -contains 'generateContent' } | ForEach-Object { $_.name -replace '^models/', '' } } catch { }
+  $flash = $names | Where-Object { $_ -match '^gemini-(\d+(\.\d+)?)-flash$' } | Sort-Object { [double]([regex]::Match($_, '\d+(\.\d+)?').Value) } -Descending
+  $more = $names | Where-Object { $_ -match 'flash' -and $_ -notmatch 'image|tts|audio|live|lite|thinking|exp' -and $flash -notcontains $_ }
+  $script:models = @($flash) + @($more) + @('gemini-flash-latest', 'gemini-2.5-flash') | Select-Object -Unique
+  return $script:models
+}
+function Ask-Ai([string]$prompt, $images) {
+  $key = Get-AiKey
+  $parts = New-Object System.Collections.ArrayList; [void]$parts.Add(@{ text = $prompt })
+  foreach ($img in $images) { [void]$parts.Add(@{ inline_data = @{ mime_type = 'image/jpeg'; data = [Convert]::ToBase64String([byte[]]$img) } }) }
+  $body = @{ contents = @(@{ role = 'user'; parts = $parts.ToArray() }); generationConfig = @{ temperature = 0.1; responseMimeType = 'application/json' } } | ConvertTo-Json -Depth 8 -Compress
+  $last = $null
+  foreach ($model in (Get-Models)) {
+    try { $r = Invoke-RestMethod -Method Post -Uri "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=$key" -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 90
+      $txt = ($r.candidates[0].content.parts | ForEach-Object { $_.text }) -join ''
+      return ($txt -replace '^\s*```json|```\s*$', '') | ConvertFrom-Json }
+    catch { $last = $_.Exception.Message; Log "AI $model failed: $last" }
+  }
+  throw "Uquna's AI didn't answer ($last)"
+}
+
+if ($TestImage) { $bytes = [IO.File]::ReadAllBytes($TestImage); Send-Shot $bytes; return }
+
+# ---------- screen ----------
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using System.Windows.Forms;
+public class UqHot : Form {
+  [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
+  [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static uint ForegroundPid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
+  public event EventHandler Pressed;
+  public bool Ok;
+  public UqHot(uint vk) { ShowInTaskbar = false; WindowState = FormWindowState.Minimized; FormBorderStyle = FormBorderStyle.FixedToolWindow; Ok = RegisterHotKey(Handle, 1, 0x4000, vk); }
+  protected override void SetVisibleCore(bool v) { base.SetVisibleCore(false); }
+  protected override void WndProc(ref Message m) { if (m.Msg == 0x0312 && Pressed != null) Pressed(this, EventArgs.Empty); base.WndProc(ref m); }
+  protected override void OnFormClosed(FormClosedEventArgs e) { UnregisterHotKey(Handle, 1); base.OnFormClosed(e); }
+}
+'@
+function Grab-Screen {
   $h = [UqHot]::GetForegroundWindow()
   $scr = if ($h -ne [IntPtr]::Zero) { [System.Windows.Forms.Screen]::FromHandle($h) } else { [System.Windows.Forms.Screen]::PrimaryScreen }
-  $b = $scr.Bounds
-  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $g.Dispose()
-  return (Convert-Jpeg $bmp)
+  $b = $scr.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $g.Dispose(); return $bmp
 }
-function Convert-Jpeg($bmp) {
-  $w = [Math]::Min(1920, $bmp.Width); $hh = [int]($bmp.Height * $w / $bmp.Width)
+function To-Jpeg($bmp, [int]$maxW = 1920) {   # under ~600 KB so it fits in one cloud document
+  $w = [Math]::Min($maxW, $bmp.Width); $hh = [int]($bmp.Height * $w / $bmp.Width)
   $small = New-Object System.Drawing.Bitmap $bmp, $w, $hh
   $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
   foreach ($q in 80, 65, 50, 40) {
@@ -51,42 +127,68 @@ function Convert-Jpeg($bmp) {
     $ms = New-Object System.IO.MemoryStream; $small.Save($ms, $enc, $p); $bytes = $ms.ToArray(); $ms.Dispose()
     if ($bytes.Length -lt 600KB) { break }
   }
-  $small.Dispose(); $bmp.Dispose(); return $bytes
+  $small.Dispose(); return $bytes
 }
 
-# put it in the cloud next to Uquna's data; Uquna picks it up, reads it and deletes it
-function Send-Shot([byte[]]$bytes) {
-  $t = Get-Token; if (-not $t) { throw 'Not logged in.' }
-  $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $id = 'owshot-' + $now
-  $doc = @{ fields = @{ owshot = @{ booleanValue = $true }; at = @{ integerValue = "$now" }; mime = @{ stringValue = 'image/jpeg' }; img = @{ stringValue = [Convert]::ToBase64String($bytes) } } } | ConvertTo-Json -Depth 5 -Compress
-  $url = "https://firestore.googleapis.com/v1/$Docs/users/$($t.uid)/hub/$id"
-  if ($DryRun) { return "DRYRUN PATCH $url ($($doc.Length) bytes)" }
-  Invoke-RestMethod -Method Patch -Uri $url -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body $doc | Out-Null
-  return 'sent'
+# ---------- Windows' own text reader (OCR) to notice the scoreboard and the result screen ----------
+$script:ocr = $null
+try {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+  $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
+  $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics, ContentType = WindowsRuntime]
+  $script:asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+  $script:ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+  if (-not $script:ocr) { $script:ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language 'en-US')) }
+} catch { Log "OCR not available: $($_.Exception.Message)" }
+function Await($op, [Type]$type) { $task = $script:asTask.MakeGenericMethod($type).Invoke($null, @($op)); [void]$task.Wait(15000); return $task.Result }
+function Read-Text($bmp) {
+  if (-not $script:ocr) { return '' }
+  $w = 1280; $hh = [int]($bmp.Height * $w / $bmp.Width); $small = New-Object System.Drawing.Bitmap $bmp, $w, $hh
+  $ms = New-Object System.IO.MemoryStream; $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Bmp); $small.Dispose(); $ms.Position = 0
+  try { $ras = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($ms)
+    $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($ras)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $sb = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    $res = Await ($script:ocr.RecognizeAsync($sb)) ([Windows.Media.Ocr.OcrResult])
+    return ([string]$res.Text).ToUpperInvariant() }
+  finally { $ms.Dispose() }
+}
+# what's on screen: 'history' (match list), 'result' (VICTORY / DEFEAT / DRAW), 'tab' (scoreboard) or ''
+function Screen-Kind([string]$t) {
+  if (-not $t) { return '' }
+  $res = ([regex]::Matches($t, '\b(VICTORY|DEFEAT|DRAW)\b')).Count
+  if ($t -match 'RESETS EVERY PATCH' -or $res -ge 3) { return 'history' }
+  $cols = ([regex]::Matches($t, '\b(DMG|MIT|ELIMS?|ELIMINATIONS|ASSISTS|DEATHS|DAMAGE|HEALING|MITIGATED)\b')).Count
+  if ($cols -ge 3) { return 'tab' }
+  if ($res -ge 1 -and $t.Length -lt 400) { return 'result' }   # the big banner: little other text on screen
+  return ''
 }
 
-if ($TestImage) {   # for testing: send a picture file instead of the screen
-  $bytes = [IO.File]::ReadAllBytes($TestImage); Send-Shot $bytes; return
+# ---------- one match at a time ----------
+$script:tabs = New-Object System.Collections.ArrayList   # @{ at; jpg } scoreboard pictures this match (newest last)
+$script:lastResult = 0; $script:lastHistory = 0; $script:session = New-Object System.Collections.ArrayList; $script:lastOw = 0; $script:summed = $true
+$Prompt = 'Overwatch screenshots of ONE match: the result screen (VICTORY / DEFEAT / DRAW) and, if there are more, scoreboards (Tab) from that match, oldest first. On a scoreboard "me" is the highlighted row. Reply JSON only: {"map":string|null,"mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other"|null,"ranked":true|false,"fmt":"6v6"|"5v5"|"2v2v2"|null,"queue":"open"|"role"|null,"label":string|null (mode as shown),"result":"win"|"loss"|"draw"|null,"score":"2-1"|null,"time":"12:34"|null (match time on the newest scoreboard),"heroes":["Moira","Ana"] (my hero on each scoreboard, in order, no repeats),"e":number|null,"a":number|null,"d":number|null,"dmg":number|null,"heal":number|null,"mit":number|null (my stats on the newest scoreboard)}. Use null when not shown.'
+function Record-Match([byte[]]$resultJpg, [string]$ocrResult) {
+  $now = NowMs; $imgs = New-Object 'System.Collections.Generic.List[byte[]]'; $imgs.Add($resultJpg)
+  $from = [Math]::Max(0, $script:tabs.Count - 3); for ($i = $from; $i -lt $script:tabs.Count; $i++) { $imgs.Add([byte[]]$script:tabs[$i].jpg) }
+  $lastTab = $script:tabs | Select-Object -Last 1
+  $j = $null; try { $j = Ask-Ai $Prompt $imgs } catch { Log "read failed: $($_.Exception.Message)" }
+  $res = if ($j -and $j.result) { $j.result } elseif ($ocrResult -match 'VICTORY') { 'win' } elseif ($ocrResult -match 'DEFEAT') { 'loss' } elseif ($ocrResult -match 'DRAW') { 'draw' } else { '' }
+  $dur = 0; if ($j -and $j.time -match '(\d+):(\d\d)' -and $lastTab) { $dur = [int]$matches[1] * 60 + [int]$matches[2] + [int](($now - $lastTab.at) / 1000) }
+  $mode = if ($j -and $j.mode) { @{ quickplay = 'qp'; competitive = 'comp' }[[string]$j.mode] } else { '' }; if (-not $mode -and $j -and $j.mode) { $mode = [string]$j.mode }
+  $m = [ordered]@{ id = 'pa' + [Convert]::ToString($now, 16); at = $now; map = $(if ($j -and $j.map) { [string]$j.map } else { '' }); label = $(if ($j) { [string]$j.label } else { '' })
+    mode = $mode; ranked = [bool]($j -and $j.ranked); fmt = $(if ($j -and $j.fmt) { [string]$j.fmt } else { '' }); six = [bool]($j -and $j.fmt -eq '6v6'); queue = $(if ($j -and $j.queue) { [string]$j.queue } else { '' })
+    result = $res; score = $(if ($j -and $j.score) { [string]$j.score } else { '' }); dur = $dur; src = 'pc'; auto = $true; created = $now }
+  if ($j -and $j.heroes) { $m.heroes = @($j.heroes | Where-Object { $_ }); $m.hero = $m.heroes[-1] }
+  foreach ($f in 'e', 'a', 'd', 'dmg', 'heal', 'mit') { if ($j -and $null -ne $j.$f) { $m[$(if ($f -eq 'e') { 'k' } else { $f })] = [double]$j.$f } }
+  Save-Match $m | Out-Null; Log ("match saved: {0} {1} {2} tabs={3}" -f $m.map, $m.mode, $m.result, $script:tabs.Count)
+  [void]$script:session.Add($m); $script:summed = $false; $script:tabs.Clear()
+  return $m
 }
 
-# ---------- the app: tray icon, F9 hotkey, login window ----------
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
-using System; using System.Runtime.InteropServices; using System.Windows.Forms;
-public class UqHot : Form {
-  [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
-  [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  public event EventHandler Pressed;
-  public bool Ok;
-  public UqHot(uint vk) { ShowInTaskbar = false; WindowState = FormWindowState.Minimized; FormBorderStyle = FormBorderStyle.FixedToolWindow; Opacity = 0; Ok = RegisterHotKey(Handle, 1, 0x4000, vk); }
-  protected override void SetVisibleCore(bool v) { base.SetVisibleCore(false); }
-  protected override void WndProc(ref Message m) { if (m.Msg == 0x0312 && Pressed != null) Pressed(this, EventArgs.Empty); base.WndProc(ref m); }
-  protected override void OnFormClosed(FormClosedEventArgs e) { UnregisterHotKey(Handle, 1); base.OnFormClosed(e); }
-}
-'@
+if ($DryRun) { return }   # (testing: everything above is defined, no window)
 
+# ---------- the tray app ----------
 function Show-Login {
   $f = New-Object System.Windows.Forms.Form; $f.Text = 'Uquna for Overwatch'; $f.Size = New-Object System.Drawing.Size 360, 260; $f.StartPosition = 'CenterScreen'; $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.TopMost = $true
   $l = New-Object System.Windows.Forms.Label; $l.Text = "Log in with your Uquna email and password`n(the same as in Uquna / Workout)."; $l.SetBounds(16, 12, 320, 36); $f.Controls.Add($l)
@@ -94,43 +196,85 @@ function Show-Login {
   $p = New-Object System.Windows.Forms.TextBox; $p.SetBounds(16, 92, 312, 24); $p.UseSystemPasswordChar = $true; $f.Controls.Add($p)
   $msg = New-Object System.Windows.Forms.Label; $msg.SetBounds(16, 124, 320, 34); $msg.ForeColor = 'Firebrick'; $f.Controls.Add($msg)
   $b = New-Object System.Windows.Forms.Button; $b.Text = 'Log in'; $b.SetBounds(228, 166, 100, 30); $f.Controls.Add($b); $f.AcceptButton = $b
-  $e.Text = ''; $script:loginOk = $false
+  $script:loginOk = $false
   $b.Add_Click({ try { Login $e.Text.Trim() $p.Text | Out-Null; $script:loginOk = $true; $f.Close() } catch { $msg.Text = $_.Exception.Message } })
   [void]$f.ShowDialog(); return $script:loginOk
 }
+$startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Uquna for Overwatch.lnk'
+function Set-Startup([bool]$on) {
+  if (-not $on) { Remove-Item $startup -ErrorAction SilentlyContinue; return }
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut($startup); $s.TargetPath = 'powershell.exe'
+  $s.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""; $s.WorkingDirectory = $PSScriptRoot; $s.Save()
+}
+# only one copy at a time
+$mutex = New-Object System.Threading.Mutex($false, 'UqunaOverwatchHelper'); if (-not $mutex.WaitOne(0)) { return }
 
-if (-not (Load-Auth)) { if (-not (Show-Login)) { return } }
+if (-not (Load-Auth)) { if (-not (Show-Login)) { return }; try { Set-Startup $true } catch { } }   # first time: start with Windows from now on
 
 $icon = New-Object System.Windows.Forms.NotifyIcon
 $icon.Icon = [System.Drawing.SystemIcons]::Application
 $ico = Join-Path $PSScriptRoot 'uquna.ico'; if (Test-Path $ico) { $icon.Icon = New-Object System.Drawing.Icon $ico }
-$icon.Text = 'Uquna for Overwatch: F9 = send screenshot'; $icon.Visible = $true
-function Tip([string]$title, [string]$text, $kind = 'Info') { $icon.ShowBalloonTip(3000, $title, $text, [System.Windows.Forms.ToolTipIcon]::$kind) }
+$icon.Text = 'Uquna for Overwatch: recording your matches'; $icon.Visible = $true
+function Tip([string]$title, [string]$text, $kind = 'Info') { $icon.ShowBalloonTip(4000, $title, $text, [System.Windows.Forms.ToolTipIcon]::$kind) }
+function ResText($m) { switch ($m.result) { 'win' { 'Victory' } 'loss' { 'Defeat' } 'draw' { 'Draw' } default { 'Match' } } }
 
-$hot = New-Object UqHot 0x78   # F9
-$busy = $false
+$script:busy = $false
+function Watch {   # every 2 seconds
+  if ($script:busy) { return }
+  $ow = Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue
+  $now = NowMs
+  if (-not $ow) {   # not playing: after 15 minutes, a short summary of the session
+    if (-not $script:summed -and $script:lastOw -and $now - $script:lastOw -gt 15 * 60000 -and $script:session.Count) {
+      $w = @($script:session | Where-Object { $_.result -eq 'win' }).Count; $l = @($script:session | Where-Object { $_.result -eq 'loss' }).Count; $t = ($script:session | Measure-Object -Property dur -Sum).Sum
+      Tip 'Overwatch session saved to Uquna' ("{0} games · {1}W {2}L{3}" -f $script:session.Count, $w, $l, $(if ($t) { ' · ' + [Math]::Round($t / 60) + ' min' } else { '' }))
+      $script:summed = $true; $script:session.Clear() }
+    return }
+  $script:lastOw = $now
+  if (-not ($ow | Where-Object { $_.Id -eq [UqHot]::ForegroundPid() })) { return }   # only while Overwatch is on screen
+  $script:busy = $true
+  try {
+    $bmp = Grab-Screen
+    try { $txt = Read-Text $bmp; $kind = Screen-Kind $txt
+      if ($kind -eq 'tab') {
+        $last = $script:tabs | Select-Object -Last 1
+        if ($last -and $now - $last.at -lt 20000) { $last.jpg = To-Jpeg $bmp; $last.at = $now }   # still the same look at the scoreboard: keep the newest
+        else { [void]$script:tabs.Add(@{ at = $now; jpg = (To-Jpeg $bmp) }); if ($script:tabs.Count -gt 8) { $script:tabs.RemoveAt(0) } }
+      }
+      elseif ($kind -eq 'result' -and $now - $script:lastResult -gt 120000) {
+        $script:lastResult = $now; $jpg = To-Jpeg $bmp
+        try { $m = Record-Match $jpg $txt; Tip ("{0} saved to Uquna ✓" -f (ResText $m)) ("{0}{1}{2}" -f $(if ($m.map) { $m.map } else { 'Match' }), $(if ($m.hero) { ' · ' + $m.hero } else { '' }), $(if ($null -ne $m.d) { " · {0}/{1}/{2}" -f $m.k, $m.a, $m.d } else { '' })) }
+        catch { Log "save failed: $($_.Exception.Message)"; Tip 'Uquna: match not saved' $_.Exception.Message 'Warning' }
+      }
+      elseif ($kind -eq 'history' -and $now - $script:lastHistory -gt 300000) {   # you opened your match history: let Uquna fill in lengths and scores
+        $script:lastHistory = $now; try { Send-Shot (To-Jpeg $bmp) | Out-Null; Log 'history sent' } catch { Log "history failed: $($_.Exception.Message)" }
+      }
+    } finally { $bmp.Dispose() }
+  } catch { Log "watch: $($_.Exception.Message)" }
+  $script:busy = $false
+}
+
+$hot = New-Object UqHot 0x78   # F9: send what's on screen by hand
 $hot.add_Pressed({
   if ($script:busy) { return }; $script:busy = $true
-  try { $bytes = Get-ShotJpeg; [System.Media.SystemSounds]::Asterisk.Play(); Send-Shot $bytes | Out-Null; Tip 'Sent to Uquna ✓' 'Open Overwatch in Uquna on your phone to add the games.' }
+  try { $bmp = Grab-Screen; $kind = Screen-Kind (Read-Text $bmp); $jpg = To-Jpeg $bmp; $bmp.Dispose(); [System.Media.SystemSounds]::Asterisk.Play()
+    if ($kind -eq 'tab') { [void]$script:tabs.Add(@{ at = (NowMs); jpg = $jpg }); Tip 'Scoreboard kept ✓' 'Your stats go to Uquna with the match when it ends.' }
+    else { Send-Shot $jpg | Out-Null; Tip 'Sent to Uquna ✓' 'Uquna reads it the next time you open Overwatch there.' } }
   catch { Tip 'Uquna: not sent' $_.Exception.Message 'Warning'; [System.Media.SystemSounds]::Hand.Play() }
   $script:busy = $false
 })
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$who = (Load-Auth).email
-$hdr = $menu.Items.Add("Logged in as $who"); $hdr.Enabled = $false
-$startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Uquna for Overwatch.lnk'
+$hdr = $menu.Items.Add("Uquna for Overwatch $Version · $((Load-Auth).email)"); $hdr.Enabled = $false
 $auto = New-Object System.Windows.Forms.ToolStripMenuItem 'Start with Windows'; $auto.Checked = Test-Path $startup
-$auto.add_Click({
-  if (Test-Path $startup) { Remove-Item $startup; $auto.Checked = $false }
-  else { $s = (New-Object -ComObject WScript.Shell).CreateShortcut($startup); $s.TargetPath = 'powershell.exe'
-    $s.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""; $s.WorkingDirectory = $PSScriptRoot; $s.Save(); $auto.Checked = $true }
-})
-[void]$menu.Items.Add($auto)
+$auto.add_Click({ Set-Startup (-not (Test-Path $startup)); $auto.Checked = Test-Path $startup }); [void]$menu.Items.Add($auto)
+$lg = New-Object System.Windows.Forms.ToolStripMenuItem 'Open log'; $lg.add_Click({ if (Test-Path $LogFile) { Start-Process notepad.exe $LogFile } }); [void]$menu.Items.Add($lg)
 $out = New-Object System.Windows.Forms.ToolStripMenuItem 'Log out'; $out.add_Click({ Remove-Item $AuthFile -ErrorAction SilentlyContinue; $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($out)
 $quit = New-Object System.Windows.Forms.ToolStripMenuItem 'Quit'; $quit.add_Click({ $icon.Visible = $false; $hot.Close(); [System.Windows.Forms.Application]::Exit() }); [void]$menu.Items.Add($quit)
 $icon.ContextMenuStrip = $menu
 
-if ($hot.Ok) { Tip 'Uquna for Overwatch is on' 'Press F9 on your match history or the scoreboard (Tab) to send it to Uquna.' }
-else { Tip 'Uquna: F9 is taken' 'Another program uses F9. Close it and start Uquna for Overwatch again.' 'Warning' }
+$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 2000; $timer.add_Tick({ Watch }); $timer.Start()
+Log "started $Version (OCR: $([bool]$script:ocr))"
+if (-not $script:ocr) { Tip 'Uquna: can''t read the screen' 'Windows text recognition is missing. Matches won''t be saved by themselves; F9 still works.' 'Warning' }
+elseif (-not $hot.Ok) { Tip 'Uquna for Overwatch is on' 'Recording your matches. (F9 is taken by another program, so F9 won''t work.)' }
+else { Tip 'Uquna for Overwatch is on' 'Just play: every match is saved to Uquna. Open the scoreboard (Tab) once near the end for your stats.' }
 [System.Windows.Forms.Application]::Run($hot)
