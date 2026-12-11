@@ -483,11 +483,11 @@ async function pcShots() {
 }
 /* 🖥️ PC: the F9 screenshot helper (no Overwolf) or the Overwolf app */
 /* what the PC helper last told Uquna (it checks in every 30 minutes while it runs) */
-const HELPER_V = '2.5';
+const HELPER_V = '2.6';
 function pcStatus() {
   const x = K.get('owpc', null); if (!x || !x.at) return '';
   const min = (Date.now() - x.at) / 6e4, on = min < 45, old = x.v && x.v.split('.').map(Number).reduce((a, n) => a * 100 + n, 0) < HELPER_V.split('.').map(Number).reduce((a, n) => a * 100 + n, 0);
-  return `<p class="small" style="margin:0 0 8px;color:${on && x.ocr !== false ? 'var(--good)' : 'var(--warn,#f5a524)'}">${on ? '✓ PC helper ' + esc(x.v || '') + ' is running' : '🖥️ PC helper ' + esc(x.v || '') + ' last seen ' + ago(x.at)}${x.pc ? ' on ' + esc(x.pc) : ''}${x.ocr === false ? ' · ⚠️ it can’t read the screen (Windows text recognition missing), so only F9 works' : ''}${x.f9 === false ? ' · F9 is taken by another program' : ''}${old ? ' · it updates itself to ' + HELPER_V + ' next time it starts' : ''}</p>`;
+  return `<p class="small" style="margin:0 0 8px;color:${on && x.ocr !== false ? 'var(--good)' : 'var(--warn,#f5a524)'}">${on ? '✓ PC helper ' + esc(x.v || '') + ' is running' : '🖥️ PC helper ' + esc(x.v || '') + ' last seen ' + ago(x.at)}${x.pc ? ' on ' + esc(x.pc) : ''}${x.ocr === false ? ' · ⚠️ it can’t read the screen (Windows text recognition missing), so only F9 works' : ''}${x.cap === 'fullscreen' ? ' · 🖥️ fullscreen capture on' : ''}${x.f9 === false ? ' · F9 is taken by another program' : ''}${old ? ' · it updates itself to ' + HELPER_V + ' next time it starts' : ''}</p>`;
 }
 function pcSheet() {
   const lastPc = MT.all().filter(m => m.src === 'pc').sort((a, b) => b.at - a.at)[0], email = ((K.sync && K.sync.state && K.sync.state()) || {}).email || '';
@@ -501,7 +501,7 @@ function pcSheet() {
       <li>Double-click <b>Start Uquna for Overwatch.bat</b> (if Windows warns: More info → Run anyway).</li>
       <li>Log in with your Uquna email${email ? ` (<b>${esc(email)}</b>)` : ''} and password. That’s it: it starts with Windows from now on and sits in the tray.</li>
     </ol>
-    <p class="small muted">It keeps itself up to date. Overwatch must be in <b>Borderless Windowed</b> (Options → Video → Display mode), otherwise screenshots are black. F9 sends the screen by hand (e.g. your match history, which fills in match lengths). It uses your AI key from Uquna.</p>
+    <p class="small muted">It keeps itself up to date and works in <b>Fullscreen</b> and Borderless Windowed. In Fullscreen, Windows may hold back its notifications until you leave the game, and the team check panel shows most reliably in Borderless Windowed. F9 sends the screen by hand (e.g. your match history, which fills in match lengths). It uses your AI key from Uquna.</p>
     <div class="sec">Overwolf app (automatic, needs Overwolf)</div>
     ${lastPc ? `<p class="small" style="color:var(--good);margin:0 0 8px">✓ Working: last match ${esc(lastPc.map)} ${ago(lastPc.at)}.</p>` : ''}
     <p class="small" style="margin:0 0 6px">Sends each match by itself when it ends. Needs Overwolf with developer access (console.overwolf.com). Download <a href="../overwolf/uquna-overwatch.zip" download style="color:var(--ct);font-weight:700">uquna-overwatch.zip</a>, unzip, then Overwolf → Settings → About → Development options → Load unpacked extension.</p>` }] });

@@ -24,7 +24,8 @@ Then just play:
 - School nights: it reminds you when to play your last game and when to go to bed (from tomorrow's first lesson).
 - Competitive Points: whenever your points balance is on screen (e.g. Hero Gallery), Uquna's count is updated.
 
-Needs: Overwatch in Borderless Windowed (Options -> Video -> Display mode), otherwise screenshots are black.
+Works in Fullscreen and Borderless Windowed (in Fullscreen it switches to a fullscreen-proof capture by itself).
+In Fullscreen, Windows may hold notifications until you leave the game; the team check panel shows most reliably in Borderless Windowed.
 Uses the AI key you added in Uquna (Settings -> AI assistant).
 Tray menu (right-click the icon): turn each feature on/off, Start with Windows, Open log, Log out, Quit.
 It only looks at the screen like a screenshot; it never reads or changes the game.

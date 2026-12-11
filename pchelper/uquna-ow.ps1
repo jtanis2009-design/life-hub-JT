@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.5'
+$Version = '2.6'
 $Site = 'https://jtanis2009-design.github.io/life-hub-JT/pchelper/'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
@@ -140,11 +140,118 @@ public class UqHot : Form {
   protected override void OnFormClosed(FormClosedEventArgs e) { UnregisterHotKey(Handle, 1); base.OnFormClosed(e); }
 }
 '@
+# ---------- fullscreen: the classic screenshot is black for fullscreen games, so then it uses DXGI Desktop Duplication (like OBS) ----------
+$script:dupOk = $false; $script:useDup = $false
+try { Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using System.Drawing; using System.Drawing.Imaging;
+// Fullscreen-proof screenshots: DXGI Desktop Duplication (what OBS display capture uses). Plain COM calls through the vtables.
+public static class UqDup {
+  [DllImport("d3d11.dll")] static extern int D3D11CreateDevice(IntPtr adapter, int driverType, IntPtr software, uint flags, IntPtr levels, uint numLevels, uint sdk, out IntPtr device, out int level, out IntPtr context);
+  [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid iid, out IntPtr factory);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int QIFn(IntPtr self, ref Guid iid, out IntPtr obj);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint ReleaseFn(IntPtr self);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int EnumFn(IntPtr self, uint index, out IntPtr item);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int GetDescFn(IntPtr self, IntPtr desc);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int DuplicateFn(IntPtr self, IntPtr device, out IntPtr dup);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int AcquireFn(IntPtr self, uint timeout, IntPtr info, out IntPtr resource);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int ReleaseFrameFn(IntPtr self);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int CreateTexFn(IntPtr self, IntPtr desc, IntPtr init, out IntPtr tex);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void CopyFn(IntPtr self, IntPtr dst, IntPtr src);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int MapFn(IntPtr self, IntPtr res, uint sub, int type, uint flags, IntPtr mapped);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void UnmapFn(IntPtr self, IntPtr res, uint sub);
+  static Guid IID_Factory1 = new Guid("770aae78-f26f-4dba-a829-253c83d1b387");
+  static Guid IID_Output1 = new Guid("00cddea8-939b-4b83-a340-a685226666cc");
+  static Guid IID_Tex2D = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
+  static Delegate Fn(IntPtr obj, int slot, Type t) { IntPtr vt = Marshal.ReadIntPtr(obj); return Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(vt, slot * IntPtr.Size), t); }
+  static void Rel(ref IntPtr p) { if (p != IntPtr.Zero) { ((ReleaseFn)Fn(p, 2, typeof(ReleaseFn)))(p); p = IntPtr.Zero; } }
+  static IntPtr dev, ctx, dup, staging; static int w, h; static string key = ""; static Bitmap last;
+  public static string LastError = "";
+  public static void Reset() { Rel(ref staging); Rel(ref dup); Rel(ref ctx); Rel(ref dev); key = ""; }
+  static bool Init(int left, int top, int right, int bottom) {
+    Reset(); IntPtr factory; Guid gf = IID_Factory1;
+    int hr = CreateDXGIFactory1(ref gf, out factory); if (hr < 0) { LastError = "CreateDXGIFactory1 " + hr.ToString("X"); return false; }
+    IntPtr desc = Marshal.AllocHGlobal(256);
+    try {
+      for (uint a = 0; dup == IntPtr.Zero; a++) {
+        IntPtr adapter; if (((EnumFn)Fn(factory, 7, typeof(EnumFn)))(factory, a, out adapter) < 0) break;   // IDXGIFactory::EnumAdapters
+        for (uint o = 0; dup == IntPtr.Zero; o++) {
+          IntPtr output; if (((EnumFn)Fn(adapter, 7, typeof(EnumFn)))(adapter, o, out output) < 0) break;   // IDXGIAdapter::EnumOutputs
+          ((GetDescFn)Fn(output, 7, typeof(GetDescFn)))(output, desc);                                     // IDXGIOutput::GetDesc
+          int l = Marshal.ReadInt32(desc, 64), t = Marshal.ReadInt32(desc, 68), r = Marshal.ReadInt32(desc, 72), b = Marshal.ReadInt32(desc, 76);
+          if (l == left && t == top && r == right && b == bottom) {
+            int lvl; hr = D3D11CreateDevice(adapter, 0, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out lvl, out ctx);
+            if (hr < 0) { LastError = "D3D11CreateDevice " + hr.ToString("X"); }
+            else { IntPtr o1; Guid g1 = IID_Output1; hr = ((QIFn)Fn(output, 0, typeof(QIFn)))(output, ref g1, out o1);
+              if (hr < 0) LastError = "IDXGIOutput1 " + hr.ToString("X");
+              else { hr = ((DuplicateFn)Fn(o1, 22, typeof(DuplicateFn)))(o1, dev, out dup); Rel(ref o1);   // IDXGIOutput1::DuplicateOutput
+                if (hr < 0) { LastError = "DuplicateOutput " + hr.ToString("X"); dup = IntPtr.Zero; } else { w = r - l; h = b - t; } } }
+          }
+          Rel(ref output);
+        }
+        Rel(ref adapter);
+      }
+    } finally { Marshal.FreeHGlobal(desc); Rel(ref factory); }
+    if (dup == IntPtr.Zero) { if (LastError == "") LastError = "screen not found"; Reset(); return false; }
+    int[] td = new int[] { w, h, 1, 1, 87, 1, 0, 3, 0, 0x20000, 0 };   // D3D11_TEXTURE2D_DESC: BGRA8, staging, CPU read
+    IntPtr p = Marshal.AllocHGlobal(44); Marshal.Copy(td, 0, p, 11);
+    hr = ((CreateTexFn)Fn(dev, 5, typeof(CreateTexFn)))(dev, p, IntPtr.Zero, out staging); Marshal.FreeHGlobal(p);   // ID3D11Device::CreateTexture2D
+    if (hr < 0) { LastError = "CreateTexture2D " + hr.ToString("X"); Reset(); return false; }
+    key = left + "," + top + "," + right + "," + bottom; LastError = ""; return true;
+  }
+  // a copy of that screen right now, or null (LastError says why)
+  public static Bitmap Grab(int left, int top, int right, int bottom) {
+    string k = left + "," + top + "," + right + "," + bottom;
+    if (key != k && !Init(left, top, right, bottom)) return null;
+    IntPtr info = Marshal.AllocHGlobal(128), res = IntPtr.Zero;
+    try {
+      int hr = ((AcquireFn)Fn(dup, 8, typeof(AcquireFn)))(dup, 250, info, out res);   // IDXGIOutputDuplication::AcquireNextFrame
+      if (hr == unchecked((int)0x887A0027)) { res = IntPtr.Zero; return last != null ? (Bitmap)last.Clone() : null; }   // nothing changed on screen
+      if (hr < 0) { res = IntPtr.Zero; LastError = "AcquireNextFrame " + hr.ToString("X"); Reset(); return null; }
+      IntPtr tex; Guid gt = IID_Tex2D;
+      if (((QIFn)Fn(res, 0, typeof(QIFn)))(res, ref gt, out tex) < 0) { LastError = "no texture"; return null; }
+      ((CopyFn)Fn(ctx, 47, typeof(CopyFn)))(ctx, staging, tex); Rel(ref tex);   // ID3D11DeviceContext::CopyResource
+      IntPtr mapped = Marshal.AllocHGlobal(32);
+      try {
+        hr = ((MapFn)Fn(ctx, 14, typeof(MapFn)))(ctx, staging, 0, 1, 0, mapped);   // Map (read)
+        if (hr < 0) { LastError = "Map " + hr.ToString("X"); return null; }
+        IntPtr data = Marshal.ReadIntPtr(mapped); int pitch = Marshal.ReadInt32(mapped, IntPtr.Size);
+        Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+        BitmapData bd = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+        byte[] row = new byte[w * 4];
+        for (int y = 0; y < h; y++) { Marshal.Copy(new IntPtr(data.ToInt64() + (long)y * pitch), row, 0, w * 4); Marshal.Copy(row, 0, new IntPtr(bd.Scan0.ToInt64() + (long)y * bd.Stride), w * 4); }
+        bmp.UnlockBits(bd);
+        ((UnmapFn)Fn(ctx, 15, typeof(UnmapFn)))(ctx, staging, 0);
+        if (last != null) last.Dispose(); last = (Bitmap)bmp.Clone();
+        return bmp;
+      } finally { Marshal.FreeHGlobal(mapped); }
+    } finally { if (res != IntPtr.Zero) { Rel(ref res); ((ReleaseFrameFn)Fn(dup, 14, typeof(ReleaseFrameFn)))(dup); } Marshal.FreeHGlobal(info); }
+  }
+}
+'@; $script:dupOk = $true } catch { Log "fullscreen capture not available: $($_.Exception.Message)" }
+function Sig($bmp) {   # 64 spots across the picture: a quick fingerprint, and whether it's all (almost) black
+  $sb = New-Object System.Text.StringBuilder; $black = $true
+  for ($i = 1; $i -le 8; $i++) { for ($j = 1; $j -le 8; $j++) { $c = $bmp.GetPixel([int]($bmp.Width * $i / 9), [int]($bmp.Height * $j / 9)); [void]$sb.Append($c.ToArgb()).Append(','); if (($c.R + $c.G + $c.B) -gt 36) { $black = $false } } }
+  return @{ s = $sb.ToString(); black = $black }
+}
+function Is-Black($bmp) { (Sig $bmp).black }
+$script:lastSig = ''; $script:same = 0
+function Grab-Dup($b) { try { $d = [UqDup]::Grab($b.Left, $b.Top, $b.Right, $b.Bottom); if (-not $d -and [UqDup]::LastError) { Log "fullscreen capture: $([UqDup]::LastError)" }; return $d } catch { Log "fullscreen capture failed: $($_.Exception.Message)"; $script:dupOk = $false; return $null } }
 function Grab-Screen {
   $h = [UqHot]::GetForegroundWindow()
   $scr = if ($h -ne [IntPtr]::Zero) { [System.Windows.Forms.Screen]::FromHandle($h) } else { [System.Windows.Forms.Screen]::PrimaryScreen }
-  $b = $scr.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $g.Dispose(); return $bmp
+  $b = $scr.Bounds
+  if ($script:useDup -and $script:dupOk) { $d = Grab-Dup $b; if ($d) { return $d } }
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $g.Dispose()
+  if ($script:dupOk -and -not $script:useDup) {
+    $sg = Sig $bmp; if ($sg.s -eq $script:lastSig) { $script:same++ } else { $script:same = 0 }; $script:lastSig = $sg.s
+    if ($sg.black -or $script:same -ge 5) {   # black, or the very same picture for 10 seconds: Overwatch is probably in fullscreen
+      $script:same = 0; $d = Grab-Dup $b
+      if ($d) { $ds = Sig $d
+        if (-not $ds.black -and $ds.s -ne $sg.s) { $script:useDup = $true; Log 'fullscreen detected: switched to DXGI capture'; $bmp.Dispose(); return $d }
+        $d.Dispose() } }
+  }
+  return $bmp
 }
 function To-Jpeg($bmp, [int]$maxW = 1920) {   # under ~600 KB so it fits in one cloud document
   $w = [Math]::Min($maxW, $bmp.Width); $hh = [int]($bmp.Height * $w / $bmp.Width)
@@ -479,7 +586,7 @@ function Check-Update {
       $hot.Close(); [System.Windows.Forms.Application]::Exit() }
     catch { Log "update failed: $($_.Exception.Message)" } } $null
 }
-function Heartbeat { Start-Bg { param($v, $ocr, $f9) Save-Value 'hub.owpc' @{ v = $v; at = (NowMs); ocr = $ocr; f9 = $f9; pc = $env:COMPUTERNAME } } @($Version, [bool]$script:ocr, [bool]$hot.Ok) { param($r, $err) if ($err) { Log "heartbeat: $err" } } $null }
+function Heartbeat { Start-Bg { param($v, $ocr, $f9, $cap) Save-Value 'hub.owpc' @{ v = $v; at = (NowMs); ocr = $ocr; f9 = $f9; pc = $env:COMPUTERNAME; cap = $cap } } @($Version, [bool]$script:ocr, [bool]$hot.Ok, $(if ($script:useDup) { 'fullscreen' } elseif ($script:dupOk) { 'normal' } else { 'normal-only' })) { param($r, $err) if ($err) { Log "heartbeat: $err" } } $null }
 $script:lastBeat = 0; $script:lastUpd = 0
 $beat = New-Object System.Windows.Forms.Timer; $beat.Interval = 60000
 $beat.add_Tick({ $n = NowMs
