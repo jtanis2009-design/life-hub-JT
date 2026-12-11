@@ -630,10 +630,10 @@ async function pcShots() {
 }
 /* 🖥️ PC: the F9 screenshot helper (no Overwolf) or the Overwolf app */
 /* what the PC helper last told Uquna (it checks in every 30 minutes while it runs) */
-const HELPER_V = '3.0';
+const HELPER_V = '3.0.1';
 function pcStatus() {
   const x = K.get('owpc', null); if (!x || !x.at) return '';
-  const min = (Date.now() - x.at) / 6e4, on = min < 45, old = x.v && x.v.split('.').map(Number).reduce((a, n) => a * 100 + n, 0) < HELPER_V.split('.').map(Number).reduce((a, n) => a * 100 + n, 0);
+  const min = (Date.now() - x.at) / 6e4, on = min < 45, vn = v => String(v || '0').split('.').concat(['0', '0', '0']).slice(0, 3).map(Number).reduce((a, n) => a * 100 + (n || 0), 0), old = x.v && vn(x.v) < vn(HELPER_V);
   return `<p class="small" style="margin:0 0 8px;color:${on && x.ocr !== false ? 'var(--good)' : 'var(--warn,#f5a524)'}">${on ? '✓ PC helper ' + esc(x.v || '') + ' is running' : '🖥️ PC helper ' + esc(x.v || '') + ' last seen ' + ago(x.at)}${x.pc ? ' on ' + esc(x.pc) : ''}${x.ocr === false ? ' · ⚠️ it can’t read the screen (Windows text recognition missing), so only F9 works' : ''}${x.cap === 'fullscreen' ? ' · 🖥️ fullscreen capture on' : ''}${x.f9 === false ? ' · F9 is taken by another program' : ''}${old ? ' · it updates itself to ' + HELPER_V + ' next time it starts' : ''}</p>`;
 }
 /* 🩺 the helper's last self-test (it runs one by itself after starting; tray → Run self-test for a new one) */
@@ -645,11 +645,18 @@ function pcTest() {
     ${Array.isArray(x.log) && x.log.length ? `<details style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Recent log (send a screenshot of this to Claude if something’s off)</summary><pre class="small" style="white-space:pre-wrap;word-break:break-word;background:var(--surface-2);padding:8px;border-radius:10px;max-height:260px;overflow:auto">${esc(x.log.slice(-40).join('\n'))}</pre></details>` : ''}
     <p class="small muted" style="margin:6px 0 0">New test: right-click the helper’s tray icon → Run self-test.</p></details>`;
 }
+/* the helper's own log, sent every 5 minutes while Overwatch runs and after each match */
+function pcLog() {
+  const x = K.get('owpclog', null); if (!x || !Array.isArray(x.lines) || !x.lines.length) return '';
+  return `<details style="margin:0 0 10px"${Date.now() - x.at < 3 * 36e5 ? ' open' : ''}><summary class="small" style="cursor:pointer;font-weight:700">📜 What the helper saw (log from ${ago(x.at)})</summary>
+    <pre class="small" style="white-space:pre-wrap;word-break:break-word;background:var(--surface-2);padding:8px;border-radius:10px;max-height:320px;overflow:auto;margin-top:6px">${esc(x.lines.slice(-60).reverse().join('\n'))}</pre>
+    <p class="small muted" style="margin:4px 0 0">Newest at the top. Send a screenshot of this to Claude if matches don’t show up.</p></details>`;
+}
 function pcSheet() {
   const lastPc = MT.all().filter(m => m.src === 'pc').sort((a, b) => b.at - a.at)[0], email = ((K.sync && K.sync.state && K.sync.state()) || {}).email || '';
   K.form({ title: '🖥️ Log games from your PC', saveLabel: 'Close', save() {}, fields: [{ type: 'html', k: 'h', html: `
     <div class="sec" style="margin-top:0">⭐ PC helper: records by itself</div>
-    ${pcStatus()}${pcTest()}
+    ${pcStatus()}${pcLog()}${pcTest()}
     <p class="small" style="margin:0 0 8px">A tiny Windows tool. While you play it watches the screen (like screenshots; it never touches the game): when <b>VICTORY / DEFEAT / DRAW</b> shows it saves the match to Uquna, with mode and result. Open the <b>scoreboard (Tab)</b> once near the end of a match and your hero(es), eliminations, assists, deaths, damage and healing come along. Gamer Gains counts those deaths.</p>
     <p class="small" style="margin:0 0 8px">Also: a <b>team check</b> panel when you open Tab a minute in (weak picks crossed out, swap tips), your <b>Play of the Game</b> clips, <b>rank progress</b> after Competitive, <b>Competitive Points</b>, a <b>tilt guard</b> after 3 losses in a row, <b>Gamer Gains</b> after each match and a <b>school-night reminder</b>. Turn any of them off by right-clicking the tray icon.</p>
     <ol class="steps small">

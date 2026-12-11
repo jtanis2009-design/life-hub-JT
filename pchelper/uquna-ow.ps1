@@ -5,7 +5,7 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '3.0'
+$Version = '3.0.1'
 $Site = 'https://jtanis2009-design.github.io/life-hub-JT/pchelper/'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
@@ -322,7 +322,7 @@ function Screen-Kind([string]$t) {
   $cols = ([regex]::Matches($t, '\b(DMG|MIT|ELIMS?|ELIMINATIONS|ASSISTS|DEATHS|DAMAGE|HEALING|MITIGATED)\b')).Count
   if ($cols -ge 3 -or ($t -match '\bDMG\b' -and $t -match '\bMIT\b')) { return 'tab' }
   if ($t -match '\bRANK\b' -and $t -match '\b(BRONZE|SILVER|GOLD|PLATINUM|EMERALD|DIAMOND|MASTER|GRANDMASTER|CHAMPION)\b' -and $t -match '%') { return 'rank' }
-  if ($res -ge 1 -and $t.Length -lt 300 -and $t -notmatch 'POSE|EMOTE|SPRAY|HIGHLIGHT|GALLERY|SHOP|STORE|BATTLE PASS|CHALLENGE|ENEMIES|REWARD|EVENT') { return 'result' }   # the big banner: little other text on screen
+  if ($res -ge 1 -and $res -le 2 -and $t.Length -lt 1500 -and $t -notmatch 'POSE|EMOTE|SPRAY|HIGHLIGHT|GALLERY|SHOP|STORE|BATTLE PASS|CHALLENGE|ENEMIES|EVENT|CAREER PROFILE') { return 'result' }   # the big banner (a menu with those words doesn't count)
   if ($t -match 'COMPETITIVE POINTS') { return 'points' }
   if ($t.Length -lt 600 -and (Find-Map $t)) { return 'map' }   # a loading screen shows the map's name big
   return ''
@@ -389,7 +389,7 @@ function Finish-Match($m, $j, $tabAt, $err) {
       good = @($j.review.good | Where-Object { $_ } | Select-Object -First 2); improve = @($j.review.improve | Where-Object { $_ } | Select-Object -First 2) } }
   }
   $script:doneIds[$m.id] = $true; Save-Bg $m; $script:hist = @($script:hist) + @([pscustomobject]$m)
-  Log ("match: {0} {1} {2}" -f $m.map, $m.mode, $m.result); After-Match $m
+  Log ("match: {0} {1} {2}" -f $m.map, $m.mode, $m.result); After-Match $m; try { Push-Log } catch { }
 }
 
 if ($DryRun) { return }   # (testing: everything above is defined, no window)
@@ -593,18 +593,26 @@ function Check-Patch {
     if (-not $o.first) { Tip ('📰 New Overwatch patch' + $(if ($o.title) { ': ' + $o.title } else { '' })) $(if (@($o.mine).Count) { (@($o.mine) | Select-Object -First 3 | ForEach-Object { '{0} {1}: {2}' -f $(if ($_.kind -eq 'buff') { '⬆' } elseif ($_.kind -eq 'nerf') { '⬇' } else { '↔' }), $_.hero, $_.change }) -join ' · ' } else { 'Nothing for your heroes. Details in Uquna.' }) } } $null
 }
 
-$script:busy = $false
+$script:busy = $false; $script:seenLog = 0; $script:sampleLog = 0; $script:owState = ''; $script:logPush = 0
+function Push-Log {   # the latest log lines to Uquna, so you can see what the helper does from your phone
+  $script:logPush = NowMs; if (-not (Test-Path $LogFile)) { return }
+  $lines = @(Get-Content $LogFile -Tail 60); Start-Bg { param($l, $v) Save-Value 'hub.owpclog' @{ at = (NowMs); v = $v; lines = $l } } @($lines, $Version) { param($r, $err) } $null
+}
 function Watch {   # every 2 seconds
   Poll-Bg
   if ($script:busy) { return }
   $ow = Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue
   $now = NowMs
   try { Track-Play $now ([bool]$ow) } catch { Log "playtime: $($_.Exception.Message)" }
+  if (-not $ow -and $script:owState) { $script:owState = ''; Log 'Overwatch closed'; try { Push-Log } catch { } }
   if (-not $ow) {   # not playing: 15 minutes after you stop, the evening summary
     if (-not $script:summed -and $script:lastOw -and $now - $script:lastOw -gt 15 * 60000 -and $script:session.Count) { try { End-Session } catch { Log "session: $($_.Exception.Message)" } }
     return }
   if ($now - $script:histAt -gt 3 * 3600000) { Load-History }
   $script:lastOw = $now
+  $front = [bool]($ow | Where-Object { $_.Id -eq [UqHot]::ForegroundPid() })
+  $state = $(if ($front) { 'on screen' } else { 'running in the background' }); if ($state -ne $script:owState) { $script:owState = $state; Log "Overwatch $state (capture: $(if ($script:useDup) { 'fullscreen' } else { 'normal' }), screen reading: $([bool]$script:ocr))" }
+  if ($now - $script:logPush -gt 300000) { try { Push-Log } catch { } }
   try { Bed-Check } catch { }
   if ($script:clipAt -and $now -ge $script:clipAt) {   # your Play of the Game just finished playing: save the clip
     $script:clipAt = 0; try { [UqHot]::RecordThat(); Log 'potg clip: Win+Alt+G' } catch { Log "clip failed: $($_.Exception.Message)" } }
@@ -613,6 +621,9 @@ function Watch {   # every 2 seconds
   try {
     $bmp = Grab-Screen
     try { $txt = Read-Text $bmp; $kind = Screen-Kind $txt
+      $snip = ($txt -replace '\s+', ' '); if ($snip.Length -gt 90) { $snip = $snip.Substring(0, 90) }
+      if (($kind -or $txt -match 'VICTORY|DEFEAT|DRAW|PLAY OF THE GAME|\bDMG\b') -and $now - $script:seenLog -gt 4000) { $script:seenLog = $now; Log ("seen: {0} ({1} chars) {2}" -f $(if ($kind) { $kind } else { 'nothing' }), $txt.Length, $snip) }
+      elseif ($now - $script:sampleLog -gt 60000) { $script:sampleLog = $now; Log ("screen: {0} chars read{1}" -f $txt.Length, $(if ($snip) { ': ' + $snip } else { ' (nothing readable)' })) }
       if ($kind -eq 'tab') {
         $last = $script:tabs | Select-Object -Last 1
         if ($last -and $now - $last.at -gt 25 * 60000) { $script:tabs.Clear(); $last = $null }   # a match you left before the end: start fresh
@@ -758,7 +769,7 @@ function Self-Test([bool]$withOverlay) {
 $stt = New-Object System.Windows.Forms.Timer; $stt.Interval = 20000; $stt.add_Tick({ $stt.Stop(); try { Self-Test $false } catch { Log "self-test: $($_.Exception.Message)" } }); $stt.Start()
 if (-not (Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue)) { $script:lastUpd = NowMs; Check-Update }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 2000; $timer.add_Tick({ Watch }); $timer.Start()
-Log "started $Version (OCR: $([bool]$script:ocr))"
+Log ("started {0} · screen reading: {1} · fullscreen capture available: {2} · F9: {3} · screen {4}" -f $Version, $(if ($script:ocr) { $script:ocr.RecognizerLanguage.DisplayName } else { 'MISSING' }), $script:dupOk, $hot.Ok, [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size)
 if (-not $script:ocr) { Tip 'Uquna: can''t read the screen' 'Windows text recognition is missing. Matches won''t be saved by themselves; F9 still works.' 'Warning' }
 elseif (-not $hot.Ok) { Tip 'Uquna for Overwatch is on' 'Recording your matches. (F9 is taken by another program, so F9 won''t work.)' }
 else { Tip 'Uquna for Overwatch is on' 'Just play: every match is saved to Uquna. Open the scoreboard (Tab) once near the end for your stats.' }
