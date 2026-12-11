@@ -3,9 +3,9 @@
 #  - when you open the scoreboard (Tab) it keeps a picture of it (your hero and stats),
 #  - when VICTORY / DEFEAT / DRAW shows, it reads the match with Uquna's AI and saves it straight to your Uquna account.
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
-param([switch]$DryRun, [string]$TestImage)
+param([switch]$DryRun, [string]$TestImage, [switch]$Check)
 $ErrorActionPreference = 'Stop'
-$Version = '3.0.1'
+$Version = '3.0.2'
 $Site = 'https://jtanis2009-design.github.io/life-hub-JT/pchelper/'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
@@ -18,6 +18,11 @@ $LogFile = Join-Path $Dir 'log.txt'
 function Log([string]$t) { try { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss} {1}" -f (Get-Date), $t) -Encoding UTF8
   if ((Get-Item $LogFile).Length -gt 300KB) { $l = Get-Content $LogFile -Tail 800; Set-Content $LogFile $l -Encoding UTF8 } } catch { } }
 function NowMs { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+# a problem nothing else caught: write it down and say it, instead of quietly stopping
+trap { $msg = $_.Exception.Message; Log "STOPPED: $msg (line $($_.InvocationInfo.ScriptLineNumber))"
+  if ($Check) { Write-Host ''; Write-Host "  Problem: $msg" -ForegroundColor Red; Write-Host "  (line $($_.InvocationInfo.ScriptLineNumber))" }
+  else { try { Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show("Uquna for Overwatch stopped:`n`n$msg", 'Uquna for Overwatch') } catch { } }
+  exit 1 }
 
 # ---------- login (same email and password as Uquna / Workout) ----------
 function Save-Auth($a) { $a | ConvertTo-Json | Set-Content -Path $AuthFile -Encoding UTF8 }
@@ -417,9 +422,21 @@ function Set-Startup([bool]$on) {
   $s.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""; $s.WorkingDirectory = $PSScriptRoot; $s.Save()
 }
 # only one copy at a time
-$mutex = New-Object System.Threading.Mutex($false, 'UqunaOverwatchHelper'); if (-not $mutex.WaitOne(0)) { return }
+$mutex = New-Object System.Threading.Mutex($false, 'UqunaOverwatchHelper')
+if (-not $mutex.WaitOne(0)) { if ($Check) { Write-Host ''; Write-Host '  Uquna for Overwatch is already running (its icon is in the tray, next to the clock).' -ForegroundColor Green; Start-Sleep 4 }; return }
 
-if (-not (Load-Auth)) { if (-not (Show-Login)) { return }; try { Set-Startup $true } catch { } }   # first time: start with Windows from now on
+if (-not (Load-Auth)) { if (-not (Show-Login)) { if ($Check) { Write-Host '  Not logged in, so it did not start.' -ForegroundColor Yellow; exit 1 }; return }; try { Set-Startup $true } catch { } }   # first time: start with Windows from now on
+if ($Check) {   # started from the batch file: everything loaded fine, now run it in the background and make sure it keeps running
+  Write-Host '  Loaded ✓  Checking your login...'
+  try { $tk = Get-Token; if (-not $tk) { throw 'not logged in' }; Write-Host "  Logged in as $($tk.email) ✓" } catch { Write-Host "  Login problem: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
+  Write-Host "  Screen reading: $(if ($script:ocr) { $script:ocr.RecognizerLanguage.DisplayName + ' ✓' } else { 'MISSING (matches can only be sent with F9)' })"
+  $mutex.ReleaseMutex(); $mutex.Dispose()
+  $pr = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" -WindowStyle Hidden -PassThru
+  Write-Host '  Starting in the background...'; Start-Sleep -Seconds 10
+  if ($pr.HasExited) { Write-Host ''; Write-Host '  It stopped right after starting. Last lines of its log:' -ForegroundColor Red; if (Test-Path $LogFile) { Get-Content $LogFile -Tail 12 | ForEach-Object { Write-Host "   $_" } }; exit 1 }
+  Write-Host ''; Write-Host '  Running ✓  Its icon is in the tray next to the clock (maybe under the ^ arrow).' -ForegroundColor Green
+  Write-Host '  This window closes by itself. It also starts with Windows from now on.'; Start-Sleep -Seconds 6; exit 0
+}
 
 $icon = New-Object System.Windows.Forms.NotifyIcon
 $icon.Icon = [System.Drawing.SystemIcons]::Application

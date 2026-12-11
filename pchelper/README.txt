@@ -1,8 +1,10 @@
 Uquna for Overwatch - PC helper (Windows, no Overwolf needed)
 
 Setup (once):
-1. Unzip this folder somewhere it can stay (e.g. Documents\Uquna for Overwatch).
-2. Double-click "Start Uquna for Overwatch.bat".
+1. Right-click the zip -> Extract All... into a folder that can stay (e.g. Documents\Uquna for Overwatch).
+   (Don't start it from inside the zip: the other files must be next to it.)
+2. Double-click "Start Uquna for Overwatch.bat". A window checks everything for ~15 seconds,
+   says "Running" and closes. If something is wrong it stays open and says what.
    (If Windows SmartScreen warns: More info -> Run anyway.)
 3. Log in with your Uquna email and password (same as Uquna / Workout).
    From then on it starts with Windows by itself and sits in the tray (bottom right).

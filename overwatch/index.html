@@ -630,7 +630,7 @@ async function pcShots() {
 }
 /* 🖥️ PC: the F9 screenshot helper (no Overwolf) or the Overwolf app */
 /* what the PC helper last told Uquna (it checks in every 30 minutes while it runs) */
-const HELPER_V = '3.0.1';
+const HELPER_V = '3.0.2';
 function pcStatus() {
   const x = K.get('owpc', null); if (!x || !x.at) return '';
   const min = (Date.now() - x.at) / 6e4, on = min < 45, vn = v => String(v || '0').split('.').concat(['0', '0', '0']).slice(0, 3).map(Number).reduce((a, n) => a * 100 + (n || 0), 0), old = x.v && vn(x.v) < vn(HELPER_V);
@@ -660,8 +660,8 @@ function pcSheet() {
     <p class="small" style="margin:0 0 8px">A tiny Windows tool. While you play it watches the screen (like screenshots; it never touches the game): when <b>VICTORY / DEFEAT / DRAW</b> shows it saves the match to Uquna, with mode and result. Open the <b>scoreboard (Tab)</b> once near the end of a match and your hero(es), eliminations, assists, deaths, damage and healing come along. Gamer Gains counts those deaths.</p>
     <p class="small" style="margin:0 0 8px">Also: a <b>team check</b> panel when you open Tab a minute in (weak picks crossed out, swap tips), your <b>Play of the Game</b> clips, <b>rank progress</b> after Competitive, <b>Competitive Points</b>, a <b>tilt guard</b> after 3 losses in a row, <b>Gamer Gains</b> after each match and a <b>school-night reminder</b>. Turn any of them off by right-clicking the tray icon.</p>
     <ol class="steps small">
-      <li>On your PC, download <a href="../pchelper/uquna-ow-helper.zip" download style="color:var(--ct);font-weight:700">uquna-ow-helper.zip</a> and unzip it (e.g. in Documents).</li>
-      <li>Double-click <b>Start Uquna for Overwatch.bat</b> (if Windows warns: More info → Run anyway).</li>
+      <li>On your PC, download <a href="../pchelper/uquna-ow-helper.zip" download style="color:var(--ct);font-weight:700">uquna-ow-helper.zip</a>, right-click it → <b>Extract All…</b> (e.g. into Documents). Don’t start it from inside the zip.</li>
+      <li>Double-click <b>Start Uquna for Overwatch.bat</b> (if Windows warns: More info → Run anyway). A window checks everything for about 15 seconds and says “Running ✓”, or stays open and says what’s wrong.</li>
       <li>Log in with your Uquna email${email ? ` (<b>${esc(email)}</b>)` : ''} and password. That’s it: it starts with Windows from now on and sits in the tray.</li>
     </ol>
     <p class="small muted">It keeps itself up to date and works in <b>Fullscreen</b> and Borderless Windowed. In Fullscreen, Windows may hold back its notifications until you leave the game, and the team check panel shows most reliably in Borderless Windowed. F9 sends the screen by hand (e.g. your match history, which fills in match lengths). It uses your AI key from Uquna.</p>
