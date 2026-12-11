@@ -89,7 +89,34 @@ public class MainActivity extends Activity {
         if (r == HrBle.PERM) HrBle.permResult(this);
         if (r == 11 && camReq != null) { if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) camReq.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE}); else camReq.deny(); camReq = null; } }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
+    /** 🎧 pick music files: they're copied into the app (plays without data, even if the original is deleted) */
+    void pickMusic() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try { startActivityForResult(i, 21); } catch (Exception e) { web.evaluateJavascript("window.onMusicImported&&onMusicImported(-1)", null); }
+    }
+    private void copyMusic(final java.util.List<Uri> uris) {
+        new Thread(() -> {
+            int ok = 0;
+            for (Uri u : uris) {
+                String name = "song.mp3";
+                try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) name = c.getString(0); } catch (Exception ignored) {}
+                name = Bridge.safe(name); if (name.isEmpty()) name = "song-" + System.currentTimeMillis() + ".mp3";
+                java.io.File f = new java.io.File(Player.dir(this), name);
+                try (java.io.InputStream in = getContentResolver().openInputStream(u); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                    byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); ok++; Player.forget(name);
+                } catch (Exception e) { f.delete(); }
+            }
+            final int done = ok;
+            runOnUiThread(() -> web.evaluateJavascript("window.onMusicImported&&onMusicImported(" + done + ")", null));
+        }).start();
+    }
     @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req == 21) {
+            java.util.ArrayList<Uri> L = new java.util.ArrayList<>();
+            if (res == RESULT_OK && data != null) { if (data.getClipData() != null) { android.content.ClipData c = data.getClipData(); for (int k = 0; k < c.getItemCount(); k++) L.add(c.getItemAt(k).getUri()); } else if (data.getData() != null) L.add(data.getData()); }
+            if (L.isEmpty()) web.evaluateJavascript("window.onMusicImported&&onMusicImported(0)", null); else copyMusic(L);
+            return;
+        }
         if (req == 7 && fileCb != null) {   /* one photo comes back as getData(), several as ClipData */
             Uri[] out = null;
             if (res == RESULT_OK && data != null && data.getClipData() != null) { android.content.ClipData c = data.getClipData(); out = new Uri[c.getItemCount()]; for (int k = 0; k < out.length; k++) out[k] = c.getItemAt(k).getUri(); }

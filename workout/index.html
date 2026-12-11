@@ -2937,11 +2937,13 @@ function offItem(p){
   if(!k||!nm) return null;
   var pr=num(n.proteins_100g), c=num(n.carbohydrates_100g), f=num(n.fat_100g);
   var sq=num(p.serving_quantity), g=sq>0&&sq<1500?sq:100;
-  var brand=String(p.brands||'').split(',')[0].trim();
+  /* the newer database search gives brand tags like "xx:albert-heijn" (xx = any language): make that "Albert Heijn" */
+  var brand=String(p.brands||'').split(',')[0].trim().replace(/^[a-z]{2}:/i,'');
+  if(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(brand)) brand=brand.split('-').map(function(w){ return w==='ah'?'AH':w.length<3?w:w.charAt(0).toUpperCase()+w.slice(1); }).join(' ');
   return {
     name:nm+(brand&&nm.toLowerCase().indexOf(brand.toLowerCase())<0?' ('+brand+')':''),
     grams:g, k100:Math.round(k), p100:Math.round(pr*10)/10,
-    serving:sq>0?String(p.serving_size||sq+' g'):'',
+    serving:sq>0?String(p.serving_size||sq+' g').replace(/(\d)\.0 ?g\b/,'$1 g'):'',
     kcal:Math.round(k*g/100), protein:Math.round(pr*g/10)/10, carbs:Math.round(c*g/10)/10, fat:Math.round(f*g/10)/10,
     per:{kcal:k/100,protein:pr/100,carbs:c/100,fat:f/100}
   };
@@ -2967,7 +2969,7 @@ function useFoodItem(it,source){
   pd.name=it.name; pd.items=[{name:it.name,grams:it.grams,kcal:it.kcal,protein:it.protein,carbs:it.carbs,fat:it.fat,per:it.per}];
   pd.source=source; pd.confidence=''; pd.assumptions=it.serving?'One serving on the label is '+it.serving+'. Change the grams to what you ate.'
     :'No serving size on the label, so this starts at 100 g. Change the grams to what you ate.';
-  recalc(pd);
+  recalc(pd); pd.base=null; pd.portion=1;
   S.food.pending=pd; S.food.search=null; S.food.err=''; S.view='food'; render();
 }
 
@@ -3218,8 +3220,29 @@ function strongMatch(q,results){
   var w=normFood(foodAmount(q).text).split(' ').filter(function(x){ return x.length>1; }); if(!w.length) return null;
   return (results||[]).filter(function(r){ var n=normFood(r.name); return w.every(function(x){ return n.indexOf(x)>=0; }); })[0]||null;
 }
+/* 🍽️ "I ate half of it": scales what's filled in (items by their grams, otherwise the totals) */
+var PORTIONS=[[0.25,'¼'],[0.5,'½'],[0.75,'¾'],[1,'All'],[1.5,'1½'],[2,'2×']];
+var PON=' style="background:var(--acc);color:#111;border-color:var(--acc)"';
+function portionHTML(pd){
+  return '<div id="portion" style="margin:8px 0 4px"><div style="font-size:12px;color:var(--mut2);font-weight:700;margin-bottom:5px">How much did you eat?</div><div class="chips" style="margin:0">'
+    + PORTIONS.map(function(x){ return '<button data-act="portion" data-f="'+x[0]+'"'+((pd.portion||1)===x[0]?PON:'')+'>'+x[1]+'</button>'; }).join('')+'</div></div>';
+}
+function setPortion(pd,f){
+  if(!pd) return;
+  if(!pd.base) pd.base={kcal:num(pd.kcal),protein:num(pd.protein),carbs:num(pd.carbs),fat:num(pd.fat),items:(pd.items||[]).map(function(i){ return {grams:num(i.grams),kcal:num(i.kcal),protein:num(i.protein),carbs:num(i.carbs),fat:num(i.fat)}; })};
+  var b=pd.base;
+  if(pd.items&&pd.items.length&&b.items.length===pd.items.length){
+    pd.items.forEach(function(it,i){ var o=b.items[i];
+      if(it.per&&o.grams){ var g=Math.round(o.grams*f); it.grams=g; it.kcal=Math.round(it.per.kcal*g); it.protein=Math.round(it.per.protein*g*10)/10; it.carbs=Math.round(it.per.carbs*g*10)/10; it.fat=Math.round(it.per.fat*g*10)/10; }
+      else { it.kcal=Math.round(o.kcal*f); it.protein=Math.round(o.protein*f*10)/10; it.carbs=Math.round(o.carbs*f*10)/10; it.fat=Math.round(o.fat*f*10)/10; } });
+    recalc(pd);
+  } else { pd.kcal=Math.round(b.kcal*f); pd.protein=Math.round(b.protein*f); pd.carbs=Math.round(b.carbs*f); pd.fat=Math.round(b.fat*f); }
+  pd.portion=f;
+}
 function fillNums(pd,r,why){
   if(!pd||pd.manualNums) return;
+  pd.base=null; pd.portion=1;
+  var pc=document.querySelectorAll('[data-act="portion"]'); for(var pi=0;pi<pc.length;pi++) pc[pi].removeAttribute('style'); if(pc[3]) pc[3].setAttribute('style',PON.slice(8,-1));
   pd.kcal=r.kcal; pd.protein=Math.round(r.protein); pd.carbs=Math.round(r.carbs); pd.fat=Math.round(r.fat);
   pd.autoQ=String(pd.name||''); pd.assumptions=why;
   [['p-kcal','kcal'],['p-protein','protein'],['p-carbs','carbs'],['p-fat','fat']].forEach(function(x){ var el=document.querySelector('[data-in="'+x[0]+'"]'); if(el) el.value=pd[x[1]]; });
@@ -3563,6 +3586,7 @@ function mealEditor(pd){
   h+='<div class="fld" style="margin-bottom:4px"><label>Meal</label>'
     + '<input data-fkey="pn" data-in="p-name" value="'+esc(pd.name||'')+'" placeholder="e.g. Chicken and rice"></div>';
   if(!isEdit) h+='<div id="autofill" class="fs-hint" style="color:var(--acc)"'+(pd.autoQ&&pd.assumptions?'':' hidden')+'>'+(pd.autoQ&&pd.assumptions?'✨ '+esc(T_(pd.assumptions)):'')+'</div>';
+  h+=portionHTML(pd);
   if(pd.source==='manual'&&!isEdit&&!hasItems) h+='<div id="fsres" class="fsres">'+searchHTML()+'</div>';
 
   if(hasItems){
@@ -10512,6 +10536,8 @@ document.addEventListener('click',function(ev){
     if(sr) useFoodItem(sr,'search'); return;
   }
   if(act==='ai-food'){ aiFood(); return; }
+  if(act==='portion'){ var pp=S.food.pending; if(!pp) return; if(!num(pp.kcal)&&!(pp.items&&pp.items.length)){ toast('Fill in the food first'); return; }
+    setPortion(pp,parseFloat(t.dataset.f)); render(); return; }
   if(act==='manual'){
     S.food.search=null;
     S.food.pending={name:'',kcal:'',protein:'',carbs:'',fat:'',thumb:'',source:'manual'};
@@ -10839,13 +10865,13 @@ function inputMain(ev){
     var f={'p-name':'name','p-kcal':'kcal','p-protein':'protein','p-carbs':'carbs',
            'p-fat':'fat','p-hint':'hint'}[kind];
     if(f) S.food.pending[f]=v;
-    if(/^p-(kcal|protein|carbs|fat)$/.test(kind)){ S.food.pending.manualNums=true; S.food.pending.items=[]; clearTimeout(aiFillT); aiFillSeq++; var af=document.getElementById('autofill'); if(af) af.hidden=true; S.food.pending.assumptions=''; }
+    if(/^p-(kcal|protein|carbs|fat)$/.test(kind)){ S.food.pending.base=null; S.food.pending.portion=1; S.food.pending.manualNums=true; S.food.pending.items=[]; clearTimeout(aiFillT); aiFillSeq++; var af=document.getElementById('autofill'); if(af) af.hidden=true; S.food.pending.assumptions=''; }
     if(kind==='p-name'&&(S.food.pending.source==='manual'||S.food.pending.autoQ)&&!S.food.pending.editId
        &&!(S.food.pending.items&&S.food.pending.items.length&&!S.food.pending.autoQ)){ S.food.pending.source='manual'; autoFill(v); foodSearchSoon(v); }
     return;                       /* no re-render: keeps the keyboard and caret steady */
   }
   if(kind==='i-grams'){
-    var pdd=S.food.pending; if(!pdd||!pdd.items) return;
+    var pdd=S.food.pending; if(!pdd||!pdd.items) return; pdd.base=null; pdd.portion=1;
     var it=pdd.items[parseInt(el.dataset.i,10)]; if(!it||!it.per) return;
     var g=num(v);
     it.grams=v;

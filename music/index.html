@@ -235,6 +235,63 @@ document.addEventListener('click', e => {
   else if (a === 'setupSp') setup('spotify');
   else if (a === 'disconnect') { if (confirm('Disconnect your music account? Your counted songs stay.')) { K.put('music', {}); K.put('music.sp', {}); b.closest('.sheet-bg').remove(); now = null; render(); } }
 });
+
+/* =============== 🎧 my own music, offline (Android app 17+: files live in the app, a real player keeps going) =============== */
+const NAT = window.LifeHubNative, APK = 'https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk';
+const canPlay = () => !!(NAT && NAT.musicList);
+let songs = null, ps = {}, importing = false;
+const mmss = ms => { const s = Math.max(0, Math.round((ms || 0) / 1000)); return Math.floor(s / 60) + ':' + K.pad(s % 60); };
+function loadSongs() { try { songs = JSON.parse(NAT.musicList() || '[]'); } catch { songs = []; } }
+function readState() { try { ps = JSON.parse(NAT.musicState() || '{}'); } catch { ps = {}; } }
+function mineHtml() {
+  if (!canPlay()) return `<div class="card"><div class="k">🎧 Your own music, offline</div><p class="small muted" style="margin:6px 0 8px">Import MP3s once and play them in Uquna without using data, also with the screen off.${NAT ? ' This needs the newest Uquna Android app.' : ' This works in the Uquna Android app.'}</p>${NAT ? `<a class="btn primary" href="${APK}">⬇ Install the new Uquna app</a>` : ''}</div>`;
+  if (!songs) loadSongs(); readState();
+  const mb = songs.reduce((t, x) => t + (x.size || 0), 0) / 1048576;
+  let h = `<div class="card"><div style="display:flex;align-items:center;gap:8px"><div class="k" style="flex:1">🎧 My music · offline</div><button class="btn" type="button" data-mm="import"${importing ? ' disabled' : ''}>${importing ? 'Importing…' : '+ Import'}</button></div>`;
+  if (ps.name) {
+    const pct = ps.ms ? Math.min(100, ps.pos / ps.ms * 100) : 0;
+    h += `<div class="now" style="margin-top:10px"><div class="art">🎵</div><div style="min-width:0;flex:1"><div class="t">${esc(ps.title || ps.name)}</div><div class="a">${esc(ps.artist || '')}</div>
+      <div class="progress" id="mmbar" style="margin-top:8px;height:7px;cursor:pointer"><i id="mmfill" style="width:${pct}%"></i></div>
+      <div class="small muted" style="display:flex;justify-content:space-between;margin-top:3px"><span id="mmpos">${mmss(ps.pos)}</span><span>${mmss(ps.ms)}</span></div></div></div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+        <button class="btn" type="button" data-mm="shuffle" aria-pressed="${!!ps.shuffle}" style="${ps.shuffle ? 'border-color:var(--c);color:var(--c)' : ''}" aria-label="Shuffle">🔀</button>
+        <button class="btn" type="button" data-mm="prev" aria-label="Previous">⏮</button>
+        <button class="btn primary" type="button" data-mm="toggle" aria-label="${ps.playing ? 'Pause' : 'Play'}" style="min-width:64px">${ps.playing ? '⏸' : '▶'}</button>
+        <button class="btn" type="button" data-mm="next" aria-label="Next">⏭</button>
+        <button class="btn" type="button" data-mm="repeat" aria-label="Repeat: ${ps.repeat}" style="${ps.repeat !== 'off' ? 'border-color:var(--c);color:var(--c)' : ''}">${ps.repeat === 'one' ? '🔂' : '🔁'}</button></div>`;
+  }
+  if (!songs.length) h += `<p class="small muted" style="margin:8px 0 0">Tap <b>+ Import</b> and pick MP3s on your phone (Downloads, Music…). They're copied into Uquna, so they play without data, with the screen off and from the lock screen.</p>`;
+  else h += `<div class="list" style="margin-top:10px">${songs.map(x => `<div class="item" style="gap:8px"><button type="button" data-mm="play" data-n="${esc(x.name)}" style="all:unset;flex:1;min-width:0;cursor:pointer"><span class="body"><span class="title"${x.name === ps.name ? ' style="color:var(--c)"' : ''}>${x.name === ps.name && ps.playing ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(x.title)}</span><span class="meta"><span>${esc(x.artist || '')}${x.artist && x.ms ? ' · ' : ''}${x.ms ? mmss(x.ms) : ''}</span></span></span></button><button class="iconbtn" type="button" data-mm="del" data-n="${esc(x.name)}" aria-label="Delete ${esc(x.title)}">✕</button></div>`).join('')}</div>
+    <p class="hint">${K.plural(songs.length, 'song')} · ${mb.toFixed(mb < 10 ? 1 : 0)} MB on this phone. Controls are also in the notification, on the lock screen and on headphones. Ask Uquna “pause” or “next song” too.</p>`;
+  return h + `</div>`;
+}
+function mountMine() {
+  const app = K.$('#app'); if (!app) return;
+  let box = K.$('#mine'); if (!box || box.parentNode !== app) { box = document.createElement('div'); box.id = 'mine'; const hd = app.querySelector('header'); hd ? hd.after(box) : app.prepend(box); }
+  box.innerHTML = mineHtml();
+}
+new MutationObserver(() => { if (!K.$('#mine')) mountMine(); }).observe(K.$('#app'), { childList: true });
+let lastKey = '';
+setInterval(() => {
+  if (!canPlay() || document.visibilityState !== 'visible') return;
+  readState(); const key = ps.name + '|' + ps.playing + '|' + ps.shuffle + '|' + ps.repeat;
+  if (key !== lastKey) { lastKey = key; mountMine(); return; }
+  const f = K.$('#mmfill'), p = K.$('#mmpos'); if (f && ps.ms) f.style.width = Math.min(100, ps.pos / ps.ms * 100) + '%'; if (p) p.textContent = mmss(ps.pos);
+}, 1000);
+window.onMusicImported = n => { importing = false; loadSongs(); mountMine(); K.toast(n > 0 ? `Imported ${K.plural(n, 'song')} 🎧` : n < 0 ? 'Couldn’t open the file picker.' : 'No songs picked.'); };
+document.addEventListener('click', e => {
+  const bar = e.target.closest('#mmbar'); if (bar && ps.ms) { const r = bar.getBoundingClientRect(); NAT.musicCmd('seek', String(Math.round((e.clientX - r.left) / r.width * ps.ms))); setTimeout(mountMine, 150); return; }
+  const b = e.target.closest('[data-mm]'); if (!b) return; const a = b.dataset.mm;
+  if (a === 'import') { importing = true; mountMine(); NAT.musicImport(); return; }
+  if (a === 'play') NAT.musicCmd('play', b.dataset.n);
+  else if (a === 'shuffle') NAT.musicCmd('shuffle', ps.shuffle ? '0' : '1');
+  else if (a === 'repeat') NAT.musicCmd('repeat', { all: 'one', one: 'off', off: 'all' }[ps.repeat || 'all']);
+  else if (a === 'del') { const x = songs.find(s => s.name === b.dataset.n); if (!confirm(`Delete “${x ? x.title : b.dataset.n}” from Uquna? (The original on your phone stays.)`)) return; NAT.musicDelete(b.dataset.n); loadSongs(); }
+  else NAT.musicCmd(a, '');
+  setTimeout(mountMine, 200);
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && canPlay()) { loadSongs(); mountMine(); } });
+
 (async () => {
   if (location.hash === '#reconnect') { history.replaceState(null, '', HERE); if (cfg().clientId) return spConnect(); }
   await spFinishLogin(); render(); refresh();
