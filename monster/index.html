@@ -187,7 +187,7 @@ function stats(cnt, cans) {
   html += `<div class="card"><div class="k">Collection per line</div>${LINES.filter(l => cans.some(c => c.line === l)).map(l => { const all = cans.filter(c => c.line === l), had = all.filter(c => cnt[c.id]).length; return `<div style="margin-top:10px"><div style="display:flex;font-size:13.5px;font-weight:700"><span style="flex:1">${esc(l)}</span><span class="num muted">${had}/${all.length}</span></div><div class="linebar"><i style="width:${had / all.length * 100}%"></i></div></div>`; }).join('')}</div>`;
   const first = log.map(e => e.date).sort()[0], span = Math.max(1, 1 - K.daysUntil(first));
   html += `<p class="hint">${span >= 14 ? `About ${(log.length / span * 7).toFixed(1)} cans a week since ${K.fmtDay(first, true)}. ` : ''}That’s roughly ${Math.round(log.length * 160)} mg of caffeine in total (160 mg per 500 ml can).</p>`;
-  html += `<div class="sec">History</div><div class="list">${log.slice().sort((a, b) => (b.date + (b.created || 0)) < (a.date + (a.created || 0)) ? -1 : 1).slice(0, 50).map(e => { const c = canById(e.can) || { name: 'Deleted can', color: '#888' }; return `<button class="item" type="button" data-entry="${e.id}" style="width:100%"><span class="tag" style="--dot:${esc(c.color)}"><i></i></span><span class="body"><span class="title">${esc(c.name)}</span><span class="meta"><span>${esc(K.fmtDay(e.date, true))}</span></span></span></button>`; }).join('')}</div>`;
+  html += `<div class="sec">History</div><div class="list">${log.slice().sort((a, b) => (b.date + (b.created || 0)) < (a.date + (a.created || 0)) ? -1 : 1).slice(0, 50).map(e => { const c = canById(e.can) || { name: 'Deleted can', color: '#888' }; return `<button class="item" type="button" data-entry="${e.id}" style="width:100%"><span class="tag" style="--dot:${esc(c.color)}"><i></i></span><span class="body"><span class="title">${esc(c.name)}</span><span class="meta"><span>${esc(K.fmtDay(e.date, true))}${e.caf || e.created ? ' · ' + K.hm(new Date(e.caf || e.created)) : ''}</span></span></span></button>`; }).join('')}</div>`;
   return html;
 }
 
@@ -200,7 +200,7 @@ function plusOne(id) {
   }
   const e = Monster.drink(id);
   render();
-  K.toast((first ? `New flavour: ${c.name} 🎉` : `+1 ${c.name} (${counts()[id]}×)`) + (e.caf ? ` · +${Monster.MG} mg caffeine` : ''), () => { Monster.undrink(e.id); render(); });
+  K.toast((first ? `New flavour: ${c.name} 🎉` : `+1 ${c.name} (${counts()[id]}×)`) + (e.caf ? ` · +${Monster.MG} mg caffeine` : '') + (e.meal ? ` · +${Monster.kcalOf(c).kcal} kcal` : '') + '. Drank it earlier? Tap it under History to set the time.', () => { Monster.undrink(e.id); render(); });
 }
 function openCan(id) {
   const c = canById(id), m = meta(id), mine = LOG.all().filter(e => e.can === id).sort((a, b) => a.date < b.date ? 1 : -1);
@@ -263,7 +263,11 @@ function addCan() {
 }
 function editEntry(e) {
   const c = canById(e.can) || { name: 'Deleted can' };
-  K.form({ title: c.name, fields: [{ k: 'date', label: 'When', type: 'date', value: e.date }], save(v) { e.date = v.date || e.date; LOG.upsert(e); render(); }, del: () => { Monster.undrink(e.id); render(); } });
+  const t0 = new Date(e.caf || e.created || Date.now()), hm = String(t0.getHours()).padStart(2, '0') + ':' + String(t0.getMinutes()).padStart(2, '0');
+  K.form({ title: c.name, fields: [{ k: 'date', label: 'Day', type: 'date', value: e.date }, { k: 'time', label: 'Time you drank it (moves its caffeine and calories too)', type: 'time', value: hm }],
+    save(v) { const d = v.date || e.date, [h, m] = String(v.time || hm).split(':').map(Number), at = new Date(d + 'T00:00'); at.setHours(h || 0, m || 0, 0, 0);
+      Monster.retime(e.id, at.getTime()); render(); K.toast('Moved to ' + (v.time || hm)); },
+    del: () => { Monster.undrink(e.id); render(); } });
 }
 function settings() {
   K.form({
