@@ -223,6 +223,10 @@ function dayInfo(d) {
   const a = K.alarms.all().filter(a => a.on).map(a => K.alarmTime(a, d)).filter(Boolean); if (a.length) out.alarms = a;
   return out;
 }
+/* the installed Uquna Android app (not the music app!) is older than this feature needs */
+let needApk = false;
+const APK_URL = 'https://github.com/jtanis2009-design/life-hub-JT/releases/download/android/LifeHub.apk';
+const OLD_APP = 'NOT the music app: the Uquna Android app itself is too old for this (installed version ' + ((window.LifeHubNative && LifeHubNative.version && LifeHubNative.version()) || '?') + ', needs 16). Tell them to install the new Uquna app with the button below this message (their data stays), then ask again. Spotify or other music apps need no update.';
 const READ = {
   list_alarms() {
     const d0 = K.ymd();
@@ -248,7 +252,7 @@ const READ = {
   },
   now_playing() {
     const N = window.LifeHubNative;
-    if (N && !N.nowPlaying) return { error: 'The Uquna Android app needs an update for this (Today shows the download button).' };
+    if (N && !N.nowPlaying) { needApk = true; return { error: OLD_APP }; }
     if (!N) return { error: 'Only the Uquna Android app can see what plays on the phone.' + (U.pcs().length ? ' For the PC, use pc_command.' : '') };
     let j = {}; try { j = JSON.parse(N.nowPlaying() || '{}'); } catch {}
     if (j.access === false) { try { N.openMediaAccess(); } catch {} return { error: 'Uquna needs “Notification access” to see what’s playing. The settings screen is opening now: switch on Uquna, then ask again.' }; }
@@ -257,7 +261,8 @@ const READ = {
   },
   media_control({ action }) {
     const N = window.LifeHubNative, a = String(action || '').toLowerCase().replace(/^(resume|start)$/, 'play').replace(/^(stop)$/, 'pause').replace(/^(skip|forward)$/, 'next').replace(/^(back|prev)$/, 'previous');
-    if (!N || !N.mediaControl) return { error: N ? 'The Uquna Android app needs an update for this.' : 'Only the Uquna Android app can control music on the phone.' };
+    if (N && !N.mediaControl) { needApk = true; return { error: OLD_APP }; }
+    if (!N) return { error: 'Only the Uquna Android app can control music on the phone.' };
     if (!['play', 'pause', 'next', 'previous'].includes(a)) return { error: 'action must be play, pause, next or previous' };
     const r = N.mediaControl(a); if (r === 'access') { try { N.openMediaAccess(); } catch {} return { error: 'Uquna needs “Notification access” for that: the settings screen is opening, switch on Uquna and ask again.' }; }
     return r === 'ok' ? { done: a } : { error: 'Nothing is playing on the phone.' };
@@ -492,6 +497,7 @@ function render() {
     <div class="sugg">${['What do I have tomorrow?', 'Move my school alarm an hour later tomorrow', 'Remind me to bring my gym bag tomorrow at 7', 'How much did I spend on food this week?', 'What tests do I have coming up?', 'Add milk and eggs to the shopping list', 'How are my habits going?'].map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
   for (const m of chat) {
     if (m.role === 'user') html += `<div class="msg me">${(m.thumbs || []).map(t => `<img class="att" src="${t}" alt="Photo you sent">`).join('')}${esc(m.content)}</div>`;
+    else if (m.kind === 'apk') html += `<div class="preview"><div class="k">Update the Uquna app</div><p class="small muted" style="margin:4px 0 8px">This needs the newest Uquna Android app (your Spotify is fine). Download it, open it and tap Install: your data stays.</p><a class="btn primary" href="${APK_URL}">⬇ Install the new Uquna app</a></div>`;
     else if (m.kind === 'done') html += `<div class="preview done"><div class="k">${m.undone ? 'Undone' : 'Done'}</div><ul>${m.items.map(i => `<li>${m.undone ? '<s>' + i + '</s>' : i}</li>`).join('')}</ul>${!m.undone && m.log && U.lastUndoable() && U.lastUndoable().id === m.log ? `<button class="btn" type="button" data-act="undo">↩️ Undo</button>` : ''}</div>`;
     else html += `<div class="msg ai ${m.err ? 'err' : ''}">${K.md(m.content)}${m.err && m === chat[chat.length - 1] && !busy && chat[chat.length - 2] && chat[chat.length - 2].role === 'user' ? `<div class="row-btns" style="margin-top:8px"><button class="btn" type="button" data-act="retry">↻ Try again</button></div>` : ''}</div>` + (m.chips && m === chat[chat.length - 1] && !pending && !busy ? `<div class="sugg chips">${m.chips.map(c => `<button type="button" data-s="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : '');
   }
@@ -563,6 +569,7 @@ async function send(q) {
       const cp = chipsOf(res.text || 'Okay.'); chat.push(Object.assign({ role: 'assistant', content: cp.text || 'Okay.' }, cp.chips.length ? { chips: cp.chips } : {})); spoke = cp.text || 'Okay.'; break;
     }
   } catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message, err: true }); spoke = 'Sorry, something went wrong.'; }
+  if (needApk) { needApk = false; chat.push({ role: 'assistant', kind: 'apk', content: '' }); }
   busy = false; K.put('ai.waiting', null); save(); render();
   if (document.hidden && spoke && K.native) K.showNotification('Uquna', spoke.slice(0, 180), K.root + 'assistant/');
   U.say(spoke, lastVoice); lastVoice = false;
