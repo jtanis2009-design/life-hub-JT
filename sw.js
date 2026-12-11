@@ -1,7 +1,7 @@
 /* Uquna offline cache for every module (travel/, workout/, ...).
    Network first so a new version shows up right away; the saved copy is used when offline or on a weak signal.
    Live data (bus times, weather, AI, cloud sync) is never cached here: other sites go straight to the network. */
-var CACHE = 'life-hub-v161';
+var CACHE = 'life-hub-v162';
 var SHELL = ['./', 'index.html', 'hub.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'lib/kit.css', 'lib/kit.js', 'lib/agenda.js', 'lib/files.js', 'lib/bankimport.js', 'lib/ai.js', 'lib/uquna.js', 'lib/dealjob.js', 'lib/pricewatch.js', 'lib/watch.js', 'lib/sync.js', 'lib/ics.js', 'lib/ow.js', 'lib/monster.js', 'lib/wilds.js', 'wilds/data.js', 'wilds/battle.js',
   'travel/', 'travel/map.js', 'travel/icons/icon.svg', 'workout/', 'workout/icon-192.png',
@@ -34,9 +34,9 @@ self.addEventListener('fetch', function (e) {
         return caches.match(new URL('./', url).href);   /* folder page, e.g. workout/ */
       });
     }
-    var slow = setTimeout(function () {             /* weak signal (gym, bus): don't hang on the network */
+    var slow = setTimeout(function () {             /* weak signal (metro, gym, bus): use the saved copy after half a second, the fresh one is still saved for next time */
       fromCache().then(function (hit) { if (hit && !done) { done = true; resolve(hit); } });
-    }, 3000);
+    }, 500);
     fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' }).then(function (res) {
       clearTimeout(slow);
       if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }

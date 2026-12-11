@@ -541,6 +541,7 @@ async function send(q) {
   const sent = pics; pics = []; drawPics();
   chat.push(Object.assign({ role: 'user', content: q }, sent.length ? { thumbs: sent.map(p => p.thumb) } : {})); save();
   if (sent.length && !K.aiReady()) { chat.push({ role: 'assistant', content: 'I need the AI key to look at photos (Settings → AI assistant).', err: true }); save(); render(); return; }
+  if (!sent.length && quick(q)) return;
   if (!K.aiReady()) { offline(q); return; }
   busy = true; render(); let spoke = '';
   try {
@@ -560,6 +561,12 @@ async function send(q) {
           return { functionResponse: { name: c.name, response: { result: r } } }; }));
         msgs = msgs.concat([{ role: 'model', parts: res.parts }, { role: 'user', parts: resp }]);
         continue;
+      }
+      if (reads.length && reads.length === res.calls.length && reads.every(c => c.name === 'media_control' || c.name === 'now_playing')) {
+        /* answer music calls ourselves: asking the AI again only to say “Paused.” took 20-30 s */
+        const said = reads.map(c => { if (c.name === 'now_playing') { const j = READ.now_playing(); return j.error || j.info || songLine(j); }
+          const r = READ.media_control(c.args || {}); return r.error || MEDIA_SAID[r.done] || 'Done.'; });
+        spoke = said.join(' '); chat.push({ role: 'assistant', content: spoke }); break;
       }
       if (reads.length) {
         const out = await Promise.all(reads.map(async c => { let r; try { r = c.name === 'pc_command' ? await U.pcSend(c.args.command, c.args.pc) : await READ[c.name](c.args || {}); } catch (e) { r = { error: e.message }; } return { functionResponse: { name: c.name, response: { result: r } } }; }));
@@ -594,6 +601,23 @@ async function doPending(inline) {
   if (pending.calls.some(c => (c.name === 'add_task' && c.args.time) || c.name === 'set_alarm' || (c.name === 'add_event' && c.args.remind_minutes != null)) && !K.notifyOn()) K.askNotify();
   pending = null; save(); if (inline) return results; render();
 }
+/* ⚡ music on the phone right away, without asking the AI: "pause", "next song", "what song is this?" */
+const songLine = j => `Now playing “${j.title}”${j.artist ? ' by ' + j.artist : ''}${j.app ? ' (' + j.app + (j.playing === false ? ', paused' : '') + ')' : ''}.`;
+const MEDIA_SAID = { play: 'Playing.', pause: 'Paused.', next: 'Skipped to the next song.', previous: 'Back to the previous song.' };
+function quick(q) {
+  const N = window.LifeHubNative; if (!N || !N.mediaControl) return false;
+  const t = q.toLowerCase().replace(/^(hey |ok )?uquna[,!]?\s*/, '').replace(/[.!?]+$/, '').replace(/\b(please|pls|the|music|song|track|spotify)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const act = /^(pause|stop|pauze|stop maar)$/.test(t) ? 'pause' : /^(play|resume|continue|start|speel|verder)$/.test(t) ? 'play'
+    : /^(next|skip|next one|skip this|skip it|volgende)$/.test(t) ? 'next' : /^(previous|prev|back|go back|last one|vorige)$/.test(t) ? 'previous' : '';
+  const ask = !act && /^(what('?s| is)( this| playing| playing now| playing right now| playing currently| currently playing| on)?|what am i listening to( now| right now| currently)?|what am i currently listening to|wat speelt er|welk nummer is dit|which one is this|which is this|name this|now playing)$/.test(t);
+  if (!act && !ask) return false;
+  let say;
+  if (act) { const r = DO_MEDIA(act); say = r.error || MEDIA_SAID[act]; }
+  else { const j = READ.now_playing(); say = j.error || j.info || songLine(j); }
+  chat.push({ role: 'assistant', content: say }); save(); render(); U.say(say, lastVoice); lastVoice = false;
+  return true;
+}
+const DO_MEDIA = a => READ.media_control({ action: a });
 /* without an AI key: "remind me …" / "add …" still make a to-do */
 function offline(q) {
   if (/^(undo( that)?|ongedaan( maken)?|maak (dat )?ongedaan)[.!]?$/i.test(q.trim())) { pending = { calls: [{ name: 'undo_last', args: {} }] }; save(); render(); return; }
