@@ -5,7 +5,8 @@
 # F9 = send what's on screen by hand (match history, scoreboard, ...).
 param([switch]$DryRun, [string]$TestImage)
 $ErrorActionPreference = 'Stop'
-$Version = '2.3'
+$Version = '2.5'
+$Site = 'https://jtanis2009-design.github.io/life-hub-JT/pchelper/'
 $FBKey = 'AIzaSyDYVE8Uk3s277R3fYXH3adm6w_HMnS3EPE'
 $Docs = 'projects/workout-log-jasontanis/databases/(default)/documents'
 $Dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'UqunaOW' } else { Join-Path $HOME '.uquna-ow' }
@@ -20,10 +21,10 @@ function NowMs { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
 
 # ---------- login (same email and password as Uquna / Workout) ----------
 function Save-Auth($a) { $a | ConvertTo-Json | Set-Content -Path $AuthFile -Encoding UTF8 }
-function Load-Auth { if (Test-Path $AuthFile) { try { return Get-Content $AuthFile -Raw | ConvertFrom-Json } catch { } } return $null }
+function Load-Auth { for ($i = 0; $i -lt 3; $i++) { if (-not (Test-Path $AuthFile)) { return $null }; try { return Get-Content $AuthFile -Raw | ConvertFrom-Json } catch { Start-Sleep -Milliseconds 150 } }; return $null }
 function Login([string]$email, [string]$password) {
   $body = @{ email = $email; password = $password; returnSecureToken = $true } | ConvertTo-Json
-  try { $d = Invoke-RestMethod -Method Post -Uri "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$FBKey" -ContentType 'application/json' -Body $body }
+  try { $d = Invoke-RestMethod -Method Post -Uri "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$FBKey" -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 20 }
   catch { throw 'Wrong email or password (use the same as in Uquna / Workout).' }
   Save-Auth @{ uid = $d.localId; email = $d.email; rt = $d.refreshToken; it = $d.idToken; exp = (NowMs) + [int]$d.expiresIn * 1000 }
   return $d.email
@@ -31,7 +32,7 @@ function Login([string]$email, [string]$password) {
 function Get-Token {
   $a = Load-Auth; if (-not $a -or -not $a.rt) { return $null }
   if ($a.it -and (NowMs) -lt ($a.exp - 60000)) { return $a }
-  try { $d = Invoke-RestMethod -Method Post -Uri "https://securetoken.googleapis.com/v1/token?key=$FBKey" -ContentType 'application/x-www-form-urlencoded' -Body ("grant_type=refresh_token&refresh_token=" + [Uri]::EscapeDataString($a.rt)) }
+  try { $d = Invoke-RestMethod -Method Post -Uri "https://securetoken.googleapis.com/v1/token?key=$FBKey" -ContentType 'application/x-www-form-urlencoded' -Body ("grant_type=refresh_token&refresh_token=" + [Uri]::EscapeDataString($a.rt)) -TimeoutSec 20 }
   catch { throw 'Could not reach Uquna (internet?) or your login expired: log in again.' }
   $n = @{ uid = $a.uid; email = $a.email; rt = $(if ($d.refresh_token) { $d.refresh_token } else { $a.rt }); it = $d.id_token; exp = (NowMs) + [int]$d.expires_in * 1000 }
   Save-Auth $n; return [pscustomobject]$n
@@ -45,7 +46,7 @@ function Send-Shot([byte[]]$bytes) {
   $now = NowMs; $id = 'owshot-' + $now
   $doc = @{ fields = @{ owshot = @{ booleanValue = $true }; at = @{ integerValue = "$now" }; mime = @{ stringValue = 'image/jpeg' }; img = @{ stringValue = [Convert]::ToBase64String($bytes) } } } | ConvertTo-Json -Depth 5 -Compress
   if ($DryRun) { return "DRYRUN PATCH $(FsUrl $t $id) ($($doc.Length) bytes)" }
-  Invoke-RestMethod -Method Patch -Uri (FsUrl $t $id) -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($doc)) | Out-Null
+  Invoke-RestMethod -Method Patch -Uri (FsUrl $t $id) -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($doc)) -TimeoutSec 60 | Out-Null
   return 'sent'
 }
 function Save-Match($m) {   # the same way Uquna's cloud sync stores a list item: hub.owmatches|<id>
@@ -54,7 +55,7 @@ function Save-Match($m) {   # the same way Uquna's cloud sync stores a list item
   $w = @{ writes = @(@{ update = @{ name = "$Docs/users/$($t.uid)/hub/$(DocId $k)"; fields = @{ k = @{ stringValue = $k }; j = @{ stringValue = ($m | ConvertTo-Json -Compress -Depth 5) }; t = @{ integerValue = "$now" }; d = @{ booleanValue = $false } } }
     updateTransforms = @(@{ fieldPath = 's'; setToServerValue = 'REQUEST_TIME' }) }) } | ConvertTo-Json -Depth 10 -Compress
   if ($DryRun) { return "DRYRUN COMMIT $w" }
-  Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/${Docs}:commit" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($w)) | Out-Null
+  Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/${Docs}:commit" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($w)) -TimeoutSec 20 | Out-Null
   return 'saved'
 }
 
@@ -64,16 +65,16 @@ function Save-Value([string]$key, $value) {   # a whole Uquna value, e.g. hub.ow
   $w = @{ writes = @(@{ update = @{ name = "$Docs/users/$($t.uid)/hub/$(DocId $key)"; fields = @{ k = @{ stringValue = $key }; j = @{ stringValue = ($value | ConvertTo-Json -Compress -Depth 5) }; t = @{ integerValue = "$now" }; d = @{ booleanValue = $false } } }
     updateTransforms = @(@{ fieldPath = 's'; setToServerValue = 'REQUEST_TIME' }) }) } | ConvertTo-Json -Depth 10 -Compress
   if ($DryRun) { return "DRYRUN COMMIT $w" }
-  Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/${Docs}:commit" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($w)) | Out-Null
+  Invoke-RestMethod -Method Post -Uri "https://firestore.googleapis.com/v1/${Docs}:commit" -Headers @{ Authorization = "Bearer $($t.it)" } -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($w)) -TimeoutSec 20 | Out-Null
 }
 function Get-Value([string]$key) {
   $t = Get-Token; if (-not $t) { return $null }
-  try { $d = Invoke-RestMethod -Uri (FsUrl $t (DocId $key)) -Headers @{ Authorization = "Bearer $($t.it)" }; return $d.fields.j.stringValue | ConvertFrom-Json } catch { return $null }
+  try { $d = Invoke-RestMethod -Uri (FsUrl $t (DocId $key)) -Headers @{ Authorization = "Bearer $($t.it)" } -TimeoutSec 15; return $d.fields.j.stringValue | ConvertFrom-Json } catch { return $null }
 }
-$script:tagName = $null
+$script:tagName = ''; $script:tagAt = 0
 function My-Name {   # your BattleTag name (from Uquna → Overwatch), to know which Play of the Game is yours
-  if ($null -ne $script:tagName) { return $script:tagName }
-  $o = Get-Value 'hub.ow'; $script:tagName = if ($o -and $o.tag) { ([string]$o.tag).Split('#')[0].ToUpperInvariant() } else { '' }
+  if ($script:tagName -or (NowMs) - $script:tagAt -lt 600000) { return $script:tagName }
+  $script:tagAt = NowMs; $o = Get-Value 'hub.ow'; if ($o -and $o.tag) { $script:tagName = ([string]$o.tag).Split('#')[0].ToUpperInvariant() }
   return $script:tagName
 }
 
@@ -82,14 +83,14 @@ $script:aiKey = $null; $script:models = $null
 function Get-AiKey {
   if ($script:aiKey) { return $script:aiKey }
   $t = Get-Token; if (-not $t) { throw 'Not logged in.' }
-  try { $d = Invoke-RestMethod -Uri (FsUrl $t 'hub~2eaikey') -Headers @{ Authorization = "Bearer $($t.it)" } } catch { throw 'No AI key in Uquna yet: add it in Uquna (Settings - AI assistant).' }
+  try { $d = Invoke-RestMethod -Uri (FsUrl $t 'hub~2eaikey') -Headers @{ Authorization = "Bearer $($t.it)" } -TimeoutSec 15 } catch { throw 'No AI key in Uquna yet: add it in Uquna (Settings - AI assistant).' }
   $k = $d.fields.j.stringValue | ConvertFrom-Json; if (-not $k) { throw 'No AI key in Uquna yet: add it in Uquna (Settings - AI assistant).' }
   $script:aiKey = $k; return $k
 }
 function Get-Models {
   if ($script:models) { return $script:models }
   $key = Get-AiKey; $names = @()
-  try { $names = (Invoke-RestMethod -Uri "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$key").models | Where-Object { $_.supportedGenerationMethods -contains 'generateContent' } | ForEach-Object { $_.name -replace '^models/', '' } } catch { }
+  try { $names = (Invoke-RestMethod -Uri "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$key" -TimeoutSec 20).models | Where-Object { $_.supportedGenerationMethods -contains 'generateContent' } | ForEach-Object { $_.name -replace '^models/', '' } } catch { }
   $flash = $names | Where-Object { $_ -match '^gemini-(\d+(\.\d+)?)-flash$' } | Sort-Object { [double]([regex]::Match($_, '\d+(\.\d+)?').Value) } -Descending
   $more = $names | Where-Object { $_ -match 'flash' -and $_ -notmatch 'image|tts|audio|live|lite|thinking|exp' -and $flash -notcontains $_ }
   $script:models = @($flash) + @($more) + @('gemini-flash-latest', 'gemini-2.5-flash') | Select-Object -Unique
@@ -101,11 +102,11 @@ function Ask-Ai([string]$prompt, $images) {
   foreach ($img in $images) { [void]$parts.Add(@{ inline_data = @{ mime_type = 'image/jpeg'; data = [Convert]::ToBase64String([byte[]]$img) } }) }
   $body = @{ contents = @(@{ role = 'user'; parts = $parts.ToArray() }); generationConfig = @{ temperature = 0.1; responseMimeType = 'application/json' } } | ConvertTo-Json -Depth 8 -Compress
   $last = $null
-  foreach ($model in (Get-Models)) {
+  foreach ($model in (Get-Models | Select-Object -First 5)) {
     try { $r = Invoke-RestMethod -Method Post -Uri "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=$key" -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 90
       $txt = ($r.candidates[0].content.parts | ForEach-Object { $_.text }) -join ''
       return ($txt -replace '^\s*```json|```\s*$', '') | ConvertFrom-Json }
-    catch { $last = $_.Exception.Message; Log "AI $model failed: $last" }
+    catch { $last = $_.Exception.Message; Log "AI $model failed: $last"; if ($last -match 'API key|API_KEY|PERMISSION_DENIED|\(403\)') { break } }
   }
   throw "Uquna's AI didn't answer ($last)"
 }
@@ -190,7 +191,7 @@ function Screen-Kind([string]$t) {
   $cols = ([regex]::Matches($t, '\b(DMG|MIT|ELIMS?|ELIMINATIONS|ASSISTS|DEATHS|DAMAGE|HEALING|MITIGATED)\b')).Count
   if ($cols -ge 3 -or ($t -match '\bDMG\b' -and $t -match '\bMIT\b')) { return 'tab' }
   if ($t -match '\bRANK\b' -and $t -match '\b(BRONZE|SILVER|GOLD|PLATINUM|EMERALD|DIAMOND|MASTER|GRANDMASTER|CHAMPION)\b' -and $t -match '%') { return 'rank' }
-  if ($res -ge 1 -and $t.Length -lt 400) { return 'result' }   # the big banner: little other text on screen
+  if ($res -ge 1 -and $t.Length -lt 300 -and $t -notmatch 'POSE|EMOTE|SPRAY|HIGHLIGHT|GALLERY|SHOP|STORE|BATTLE PASS|CHALLENGE|ENEMIES|REWARD|EVENT') { return 'result' }   # the big banner: little other text on screen
   if ($t -match 'COMPETITIVE POINTS') { return 'points' }
   return ''
 }
@@ -229,8 +230,9 @@ function Save-Bg($m) { Start-Bg { param($m) Save-Match $m } @(, $m) { param($r, 
 $script:doneIds = @{}
 function Begin-Match([byte[]]$resultJpg, [string]$ocrResult) {   # right away: a match with the result Windows read; the AI fills in the rest in the background
   $now = NowMs; $imgs = New-Object 'System.Collections.Generic.List[byte[]]'; $imgs.Add($resultJpg)
-  $from = [Math]::Max(0, $script:tabs.Count - 3); for ($i = $from; $i -lt $script:tabs.Count; $i++) { $imgs.Add([byte[]]$script:tabs[$i].jpg) }
-  $lastTab = $script:tabs | Select-Object -Last 1
+  $recent = @($script:tabs | Where-Object { $now - $_.at -lt 25 * 60000 })   # only this match's scoreboards
+  $from = [Math]::Max(0, $recent.Count - 3); for ($i = $from; $i -lt $recent.Count; $i++) { $imgs.Add([byte[]]$recent[$i].jpg) }
+  $lastTab = $recent | Select-Object -Last 1
   $res = if ($ocrResult -match 'VICTORY') { 'win' } elseif ($ocrResult -match 'DEFEAT') { 'loss' } elseif ($ocrResult -match 'DRAW') { 'draw' } else { '' }
   $m = [ordered]@{ id = 'pa' + [Convert]::ToString($now, 16); at = $now; map = ''; label = ''; mode = ''; ranked = $false; fmt = ''; six = $false; queue = ''
     result = $res; score = ''; dur = 0; src = 'pc'; auto = $true; created = $now }
@@ -238,8 +240,10 @@ function Begin-Match([byte[]]$resultJpg, [string]$ocrResult) {   # right away: a
   Start-Bg { param($p, $imgs) Ask-Ai $p $imgs } @($Prompt, $imgs) { param($j, $err, $ctx) Finish-Match $ctx.m $j $ctx.tabAt $err } @{ m = $m; tabAt = $(if ($lastTab) { $lastTab.at } else { 0 }) }
   return $m
 }
+$script:keyWarned = $false
 function Finish-Match($m, $j, $tabAt, $err) {
-  if ($err) { Log "read failed: $err" }
+  if ($err) { Log "read failed: $err"
+    if ($err -match 'No AI key' -and -not $script:keyWarned) { $script:keyWarned = $true; Tip 'Uquna: add your AI key' 'Matches are saved with just the result until Uquna has an AI key (Uquna → Settings → AI assistant).' 'Warning' } }
   if ($j) {
     if ($j.result) { $m.result = [string]$j.result }
     if ($j.time -match '(\d+):(\d\d)' -and $tabAt) { $m.dur = [int]$matches[1] * 60 + [int]$matches[2] + [int](($m.at - $tabAt) / 1000) }
@@ -351,10 +355,11 @@ function After-Match($m) {
 function Bed-Check {
   if (-not $script:set.bed) { return }
   $b = Cached 'hub.owbed' 30; if (-not $b -or $b.none -or $b.on -eq $false -or -not $b.last) { return }
-  $today = (Get-Date).ToString('yyyy-MM-dd'); if ($b.d -ne $today) { return }
-  $now = (Get-Date).ToString('HH:mm')
-  foreach ($k in 'last', 'bed') { $t = [string]$b.$k; $key = "$today-$k"
-    if ($t -and $now -ge $t -and $now -lt '23:59' -and -not $script:bedDone[$key]) { $script:bedDone[$key] = $true
+  $now = Get-Date; $day = [datetime]::ParseExact([string]$b.d, 'yyyy-MM-dd', $null)
+  foreach ($k in 'last', 'bed') { $t = [string]$b.$k; if ($t -notmatch '^(\d\d):(\d\d)$') { continue }
+    $at = $day.AddHours([int]$matches[1]).AddMinutes([int]$matches[2]); if ([int]$matches[1] -lt 12) { $at = $at.AddDays(1) }   # 00:30 = after midnight, the night before school
+    $key = "$($b.d)-$k"
+    if ($now -ge $at -and $now -lt $at.AddHours(3) -and -not $script:bedDone[$key]) { $script:bedDone[$key] = $true
       if ($k -eq 'last') { Tip '🌙 School tomorrow' ("School starts at {0}. Time for your last game, bed around {1}." -f $b.school, $b.bed) }
       else { Tip '🌙 Bedtime' ("It's {0}: time to stop and sleep (school at {1})." -f $b.bed, $b.school) } } }
 }
@@ -382,6 +387,7 @@ function Watch {   # every 2 seconds
     try { $txt = Read-Text $bmp; $kind = Screen-Kind $txt
       if ($kind -eq 'tab') {
         $last = $script:tabs | Select-Object -Last 1
+        if ($last -and $now - $last.at -gt 25 * 60000) { $script:tabs.Clear(); $last = $null }   # a match you left before the end: start fresh
         if ($last -and $now - $last.at -lt 20000) { $last.jpg = To-Jpeg $bmp; $last.at = $now }   # still the same look at the scoreboard: keep the newest
         else { [void]$script:tabs.Add(@{ at = $now; jpg = (To-Jpeg $bmp) }); if ($script:tabs.Count -gt 8) { $script:tabs.RemoveAt(0) } }
         if ($script:set.advice -and $now - $script:lastResult -gt 60000 -and ($script:adviceAt -lt $script:lastResult -or $now - $script:adviceAt -gt 150000)) {
@@ -454,6 +460,33 @@ $quit = New-Object System.Windows.Forms.ToolStripMenuItem 'Quit'; $quit.add_Clic
 $icon.ContextMenuStrip = $menu
 
 Open-Pool
+# ---------- 🔄 keep itself up to date (from Uquna's site) and tell Uquna it's running ----------
+function Check-Update {
+  Start-Bg { param($site, $ver, $dir)
+    $r = Invoke-WebRequest -Uri ($site + 'version.txt?t=' + (NowMs)) -UseBasicParsing -TimeoutSec 20; $new = ([string]$r.Content).Trim()
+    if (-not ($new -match '^\d+(\.\d+)+$') -or [version]$new -le [version]$ver) { return $null }
+    $tmp = Join-Path $dir 'uquna-ow.new.ps1'
+    Invoke-WebRequest -Uri ($site + 'uquna-ow.ps1?t=' + (NowMs)) -UseBasicParsing -TimeoutSec 60 -OutFile $tmp
+    $tk = $null; $er = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($tmp, [ref]$tk, [ref]$er)
+    if ($er.Count -or (Get-Item $tmp).Length -lt 10KB) { Remove-Item $tmp -ErrorAction SilentlyContinue; throw "update $new didn't check out" }
+    return @{ ver = $new; file = $tmp }
+  } @($Site, $Version, $Dir) { param($u, $err)
+    if ($err) { Log "update check: $err"; return }; if (-not $u) { return }
+    try { Copy-Item $u.file $PSCommandPath -Force; Remove-Item $u.file -ErrorAction SilentlyContinue; Log "updated to $($u.ver)"
+      Tip "Uquna for Overwatch updated to $($u.ver) ✓" 'Restarting with the new version.'
+      $icon.Visible = $false; $mutex.ReleaseMutex()
+      Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" -WindowStyle Hidden
+      $hot.Close(); [System.Windows.Forms.Application]::Exit() }
+    catch { Log "update failed: $($_.Exception.Message)" } } $null
+}
+function Heartbeat { Start-Bg { param($v, $ocr, $f9) Save-Value 'hub.owpc' @{ v = $v; at = (NowMs); ocr = $ocr; f9 = $f9; pc = $env:COMPUTERNAME } } @($Version, [bool]$script:ocr, [bool]$hot.Ok) { param($r, $err) if ($err) { Log "heartbeat: $err" } } $null }
+$script:lastBeat = 0; $script:lastUpd = 0
+$beat = New-Object System.Windows.Forms.Timer; $beat.Interval = 60000
+$beat.add_Tick({ $n = NowMs
+  if ($n - $script:lastBeat -gt 30 * 60000) { $script:lastBeat = $n; Heartbeat }
+  if ($n - $script:lastUpd -gt 6 * 3600000 -and -not (Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue)) { $script:lastUpd = $n; Check-Update } })   # never restarts mid-game
+$beat.Start(); $script:lastBeat = NowMs; Heartbeat
+if (-not (Get-Process -Name 'Overwatch*' -ErrorAction SilentlyContinue)) { $script:lastUpd = NowMs; Check-Update }
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 2000; $timer.add_Tick({ Watch }); $timer.Start()
 Log "started $Version (OCR: $([bool]$script:ocr))"
 if (-not $script:ocr) { Tip 'Uquna: can''t read the screen' 'Windows text recognition is missing. Matches won''t be saved by themselves; F9 still works.' 'Warning' }

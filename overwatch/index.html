@@ -135,7 +135,7 @@ function gainsHtml() {
   return `<div class="card" style="border-color:#ff8a3d"><div class="k khead">💪 Gamer Gains · forearm debt<button class="act" type="button" data-act="gcfg" aria-label="Gamer Gains settings">⚙️</button></div>
     ${o.fresh ? `<p class="small muted" style="margin:6px 0 0">Counting starts now: every death costs ${c.perDeath} ${esc(c.ex.toLowerCase())}${c.perLoss ? `, every loss ${c.perLoss} extra` : ''}. Play, then check back.</p>`
     : o.reps ? `<div class="big num" style="margin:6px 0 2px">${o.reps} <span style="font-size:16px;font-weight:600;color:var(--muted)">${esc(c.ex)}</span></div>
-      <div class="small muted">${o.deaths} deaths${o.losses ? ` · ${o.losses} losses` : ''}${o.wins && c.perWin ? ` · ${o.wins} wins (−${o.wins * c.perWin})` : ''} in ${K.plural(o.games, 'game')} · ${sets} × ${Math.min(c.set, o.reps)} (each arm)${o.reps >= c.max ? ` · capped at ${c.max}` : ''}</div>${o.src === 'pc' ? `<div class="small muted" style="margin-top:2px">🖥️ From your PC helper${o.noStats ? ` · ${K.plural(o.noStats, 'game')} without deaths (open Tab once near the end of a match to count them)` : ''}</div>` : ''}
+      <div class="small muted">${K.plural(o.deaths, 'death')}${o.losses ? ` · ${K.plural(o.losses, 'loss', 'losses')}` : ''}${o.wins && c.perWin ? ` · ${K.plural(o.wins, 'win')} (−${o.wins * c.perWin})` : ''} in ${K.plural(o.games, 'game')} · ${sets} × ${Math.min(c.set, o.reps)} (each arm)${o.reps >= c.max ? ` · capped at ${c.max}` : ''}</div>${o.src === 'pc' ? `<div class="small muted" style="margin-top:2px">🖥️ From your PC helper${o.noStats ? ` · ${K.plural(o.noStats, 'game')} without deaths (open Tab once near the end of a match to count them)` : ''}</div>` : ''}
       <div class="row-btns" style="margin-top:10px"><button class="btn primary" type="button" data-act="gdone">✓ Done, paid off</button></div>`
     : `<p class="small muted" style="margin:6px 0 0"><b>All paid off 💪</b>${o.games ? ` ${K.plural(o.games, 'game')} since, no deaths yet.` : ''} ${o.src === 'pc' ? 'New deaths come in from your PC helper after each match.' : 'New deaths show up once Blizzard updates your profile.'}</p>`}</div>`;
 }
@@ -335,8 +335,9 @@ const mFmt = m => m.fmt && m.fmt !== '5v5' ? ' ' + m.fmt : m.six ? ' 6v6' : '';
 const mName = m => (m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : m.mode === 'arcade' ? 'Arcade' : m.mode === 'stadium' ? 'Stadium' + (m.ranked ? ' Ranked' : '') : m.label || 'Match') + mFmt(m) + (m.queue ? ` · ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
 const mKey = m => m.mode === 'comp' || m.mode === 'qp' ? (m.mode === 'comp' ? 'Competitive' : 'Quick Play') + mFmt(m) + (m.mode === 'comp' && m.queue ? ` ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '') : mName(m);
 /* heroes in a match: [names] from screenshots, or [{hero, sec}] from the PC app (time on each) */
-const heroList = m => (m.heroes && m.heroes.length ? m.heroes.map(h => typeof h === 'string' ? h : h.hero) : m.hero ? [m.hero] : []).filter(Boolean);
-const heroText = m => { const l = m.heroes && m.heroes.length ? m.heroes : m.hero ? [m.hero] : [];
+const heroArr = m => (m.heroes && m.heroes.length ? m.heroes : m.hero ? [m.hero] : []).filter(h => h && (typeof h === 'string' || h.hero));
+const heroList = m => heroArr(m).map(h => typeof h === 'string' ? h : h.hero);
+const heroText = m => { const l = heroArr(m);
   return l.map(h => typeof h === 'string' ? OW.cap(h.toLowerCase()) : OW.cap(String(h.hero).toLowerCase()) + (h.sec ? ` ${Math.round(h.sec / 60)}m` : '')).join(' → '); };
 const hm2 = sec => sec >= 3600 ? `${Math.floor(sec / 3600)}h ${K.pad(Math.floor(sec % 3600 / 60))}m` : `${Math.round(sec / 60)}m`;
 const mDur = s => s ? `${Math.floor(s / 60)}:${K.pad(s % 60)}` : '';
@@ -380,7 +381,7 @@ function insightsHtml() {
 }
 function matchesHtml() {
   const all = MT.all();
-  let h = `<div class="row-btns" style="margin:0 0 12px"><button class="btn sm primary" type="button" data-act="shot">📷 Add from screenshot</button><button class="btn sm" type="button" data-act="pcapp">🖥️ From your PC</button></div>`;
+  let h = `<div class="row-btns" style="margin:0 0 12px"><button class="btn sm primary" type="button" data-act="shot">📷 Add from screenshot</button><button class="btn sm" type="button" data-act="pcapp">🖥️ From your PC${(K.get('owpc', null) || {}).at > Date.now() - 45 * 6e4 ? ' ✓' : ''}</button></div>`;
   if (pcq.n) h += `<p class="small" style="margin:-4px 2px 12px">⏳ Reading ${K.plural(pcq.n, 'screenshot')} from your PC…</p>`;
   if (pcq.err) h += `<p class="small" style="margin:-4px 2px 12px;color:var(--bad)">🖥️ ${esc(pcq.err)}</p>`;
   if (all.length) h += `<div class="seg" style="margin-bottom:12px">${[['list', '📋 Matches'], ['stats', '📊 Insights']].map(([k, l]) => `<button type="button" data-gview="${k}" aria-pressed="${gview === k}">${l}</button>`).join('')}</div>`;
@@ -396,7 +397,7 @@ function matchesHtml() {
   if (rows.length) h += `<div class="sec">Per mode · last 7 days</div><div class="list">${rows.map(([k, l]) => { const x = wlSum(l), t = tsum(l);
     return `<div class="item" style="min-height:0;padding:9px 12px"><span class="body"><span class="title">${esc(k)}</span><span class="meta"><span>${K.plural(x.n, 'game')}</span><span class="wl"><span class="w">${x.w}W</span> <span class="l">${x.l}L</span>${x.d ? ` ${x.d}D` : ''}</span>${x.w + x.l ? `<span>${Math.round(x.w / (x.w + x.l) * 100)}% wins</span>` : ''}</span></span><span class="right" style="font-weight:800">${t ? (miss(l) ? '≥' : '') + hm2(t) : '–'}</span></div>`; }).join('')}</div>`;
   /* heroes you played (from scoreboards / the PC app) */
-  const hero = {}; for (const m of wkL) { const l = m.heroes && m.heroes.length ? m.heroes : m.hero ? [m.hero] : [];
+  const hero = {}; for (const m of wkL) { const l = heroArr(m);
     for (const x of l) { const n = OW.cap(String(typeof x === 'string' ? x : x.hero).toLowerCase()), o = hero[n] = hero[n] || { n: 0, sec: 0 }; o.n++; o.sec += typeof x === 'object' && x.sec ? x.sec : l.length === 1 ? (m.dur || 0) : 0; } }
   const hr = Object.entries(hero).sort((a, b) => b[1].sec - a[1].sec || b[1].n - a[1].n).slice(0, 8);
   if (hr.length) h += `<div class="sec">Heroes · last 7 days</div><div class="list">${hr.map(([n, o]) => `<div class="item" style="min-height:0;padding:9px 12px"><span class="body"><span class="title">${esc(n)}</span><span class="meta"><span>in ${K.plural(o.n, 'match', 'matches')}</span></span></span><span class="right" style="font-weight:800">${o.sec ? '≈' + hm2(o.sec) : ''}</span></div>`).join('')}</div>`;
@@ -412,7 +413,7 @@ function matchSheet(id) {
     { k: 'map', label: 'Map', value: m.map || '', half: true }, { k: 'hero', label: 'Heroes (comma between)', value: heroList(m).join(', '), half: true },
     { type: 'html', k: 'h', html: `${m.dmg != null || m.heal != null || m.k != null ? `<p class="small" style="margin:0 0 6px">${[m.k != null ? `<b>${m.k}</b> elims` : '', m.a != null ? `<b>${m.a}</b> assists` : '', m.d != null ? `<b>${m.d}</b> deaths` : '', m.dmg != null ? `<b>${Math.round(m.dmg).toLocaleString()}</b> damage` : '', m.heal != null ? `<b>${Math.round(m.heal).toLocaleString()}</b> healing` : '', m.mit != null ? `<b>${Math.round(m.mit).toLocaleString()}</b> mitigated` : ''].filter(Boolean).join(' · ')}</p>` : ''}<p class="small muted">${esc(mName(m))} · ${new Date(m.at).toLocaleString()}${m.dur ? ' · ' + mDur(m.dur) : ''} · from ${m.src === 'pc' ? 'the PC app' : 'a screenshot'}</p>` }],
     save(v) { const hs = v.hero.split(',').map(x => x.trim()).filter(Boolean), old = m.heroes || [];
-      m.heroes = hs.map(h => old.find(o => typeof o === 'object' && String(o.hero).toLowerCase() === h.toLowerCase()) || h);
+      m.heroes = hs.map(h => old.find(o => o && typeof o === 'object' && String(o.hero).toLowerCase() === h.toLowerCase()) || h);
       Object.assign(m, { result: v.result, map: v.map.trim(), hero: hs[hs.length - 1] || '' }); MT.upsert(m); render(); },
     del: () => { if (!confirm('Delete this match?')) return false; MT.remove(m.id); render(); } });
 }
@@ -445,10 +446,10 @@ async function readShots(files, shotAt) {
     Object.assign(m, { heroes: hs, hero: b.hero || m.hero || '', k: hi(b.e, m.k), a: hi(b.a, m.a), d: hi(b.d, m.d), dmg: hi(b.dmg, m.dmg), heal: hi(b.heal, m.heal), mit: hi(b.mit, m.mit) });
     if (res && !m.result) m.result = res; MT.upsert(m); stats++;
   }
-  if (j.cp != null || j.legacyCp != null) { const c = cpCfg(); if (j.cp != null) { c.balance = Math.round(+j.cp); c.at = shotAt; } if (j.legacyCp != null) c.legacy = Math.round(+j.legacyCp); K.put('owcp', c); stats++; }
-  return { add, dup, stats };
+  let cp = null; if ((j.cp != null && isFinite(+j.cp)) || (j.legacyCp != null && isFinite(+j.legacyCp))) { const c = cpCfg(); if (j.cp != null && isFinite(+j.cp)) { c.balance = cp = Math.round(+j.cp); c.at = shotAt; } if (j.legacyCp != null && isFinite(+j.legacyCp)) c.legacy = Math.round(+j.legacyCp); K.put('owcp', c); }
+  return { add, dup, stats, cp };
 }
-const shotMsg = r => r.add || r.stats ? `Added ${K.plural(r.add, 'match', 'matches')}${r.stats ? ` · stats for ${K.plural(r.stats, 'match', 'matches')}` : ''}${r.dup ? ` (${r.dup} already there)` : ''} ✓` : r.dup ? 'Those matches are already in your log.' : 'Couldn’t find matches in that screenshot.';
+const shotMsg = r => !r.add && !r.stats && !r.dup && r.cp != null ? `🏅 Competitive Points updated: ${r.cp.toLocaleString()} ✓` : r.add || r.stats ? `Added ${K.plural(r.add, 'match', 'matches')}${r.stats ? ` · stats for ${K.plural(r.stats, 'match', 'matches')}` : ''}${r.dup ? ` (${r.dup} already there)` : ''} ✓` : r.dup ? 'Those matches are already in your log.' : 'Couldn’t find matches in that screenshot.';
 function shotImport() {
   if (!K.aiReady || !K.aiReady()) return K.toast('Reading screenshots needs the AI key (Settings → AI assistant).');
   const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
@@ -470,10 +471,10 @@ async function pcShots() {
     pcq.n = docs.length; if (!docs.length) { pcq.busy = false; return; }
     if (!K.aiReady || !K.aiReady()) { pcq.err = 'Add the AI key (Settings → AI assistant) so Uquna can read them.'; pcq.busy = false; render(); return; }
     render();
-    const tot = { add: 0, dup: 0, stats: 0 };
+    const tot = { add: 0, dup: 0, stats: 0, cp: null };
     for (const d of docs.sort((a, b) => +a.fields.at.integerValue - +b.fields.at.integerValue)) {
       const f = d.fields, bin = atob(f.img.stringValue), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      try { const x = await readShots([new Blob([u8], { type: (f.mime && f.mime.stringValue) || 'image/jpeg' })], +f.at.integerValue); tot.add += x.add; tot.dup += x.dup; tot.stats += x.stats; } catch (e) { pcq.err = 'Couldn’t read a screenshot from your PC.'; }
+      try { const x = await readShots([new Blob([u8], { type: (f.mime && f.mime.stringValue) || 'image/jpeg' })], +f.at.integerValue); tot.add += x.add; tot.dup += x.dup; tot.stats += x.stats; if (x.cp != null) tot.cp = x.cp; } catch (e) { pcq.err = 'Couldn’t read a screenshot from your PC.'; }
       await fetch(FS + d.name, { method: 'DELETE', headers: H }).catch(() => {});
     }
     pcq.n = 0; render(); K.toast('🖥️ From your PC: ' + shotMsg(tot));
@@ -481,10 +482,18 @@ async function pcShots() {
   pcq.busy = false;
 }
 /* 🖥️ PC: the F9 screenshot helper (no Overwolf) or the Overwolf app */
+/* what the PC helper last told Uquna (it checks in every 30 minutes while it runs) */
+const HELPER_V = '2.5';
+function pcStatus() {
+  const x = K.get('owpc', null); if (!x || !x.at) return '';
+  const min = (Date.now() - x.at) / 6e4, on = min < 45, old = x.v && x.v.split('.').map(Number).reduce((a, n) => a * 100 + n, 0) < HELPER_V.split('.').map(Number).reduce((a, n) => a * 100 + n, 0);
+  return `<p class="small" style="margin:0 0 8px;color:${on && x.ocr !== false ? 'var(--good)' : 'var(--warn,#f5a524)'}">${on ? '✓ PC helper ' + esc(x.v || '') + ' is running' : '🖥️ PC helper ' + esc(x.v || '') + ' last seen ' + ago(x.at)}${x.pc ? ' on ' + esc(x.pc) : ''}${x.ocr === false ? ' · ⚠️ it can’t read the screen (Windows text recognition missing), so only F9 works' : ''}${x.f9 === false ? ' · F9 is taken by another program' : ''}${old ? ' · it updates itself to ' + HELPER_V + ' next time it starts' : ''}</p>`;
+}
 function pcSheet() {
   const lastPc = MT.all().filter(m => m.src === 'pc').sort((a, b) => b.at - a.at)[0], email = ((K.sync && K.sync.state && K.sync.state()) || {}).email || '';
   K.form({ title: '🖥️ Log games from your PC', saveLabel: 'Close', save() {}, fields: [{ type: 'html', k: 'h', html: `
     <div class="sec" style="margin-top:0">⭐ PC helper: records by itself</div>
+    ${pcStatus()}
     <p class="small" style="margin:0 0 8px">A tiny Windows tool. While you play it watches the screen (like screenshots; it never touches the game): when <b>VICTORY / DEFEAT / DRAW</b> shows it saves the match to Uquna, with mode and result. Open the <b>scoreboard (Tab)</b> once near the end of a match and your hero(es), eliminations, assists, deaths, damage and healing come along. Gamer Gains counts those deaths.</p>
     <p class="small" style="margin:0 0 8px">Also: a <b>team check</b> panel when you open Tab a minute in (weak picks crossed out, swap tips), your <b>Play of the Game</b> clips, <b>rank progress</b> after Competitive, <b>Competitive Points</b>, a <b>tilt guard</b> after 3 losses in a row, <b>Gamer Gains</b> after each match and a <b>school-night reminder</b>. Turn any of them off by right-clicking the tray icon.</p>
     <ol class="steps small">
@@ -492,7 +501,7 @@ function pcSheet() {
       <li>Double-click <b>Start Uquna for Overwatch.bat</b> (if Windows warns: More info → Run anyway).</li>
       <li>Log in with your Uquna email${email ? ` (<b>${esc(email)}</b>)` : ''} and password. That’s it: it starts with Windows from now on and sits in the tray.</li>
     </ol>
-    <p class="small muted">Overwatch must be in <b>Borderless Windowed</b> (Options → Video → Display mode), otherwise screenshots are black. F9 sends the screen by hand (e.g. your match history, which fills in match lengths). It uses your AI key from Uquna.</p>
+    <p class="small muted">It keeps itself up to date. Overwatch must be in <b>Borderless Windowed</b> (Options → Video → Display mode), otherwise screenshots are black. F9 sends the screen by hand (e.g. your match history, which fills in match lengths). It uses your AI key from Uquna.</p>
     <div class="sec">Overwolf app (automatic, needs Overwolf)</div>
     ${lastPc ? `<p class="small" style="color:var(--good);margin:0 0 8px">✓ Working: last match ${esc(lastPc.map)} ${ago(lastPc.at)}.</p>` : ''}
     <p class="small" style="margin:0 0 6px">Sends each match by itself when it ends. Needs Overwolf with developer access (console.overwolf.com). Download <a href="../overwolf/uquna-overwatch.zip" download style="color:var(--ct);font-weight:700">uquna-overwatch.zip</a>, unzip, then Overwolf → Settings → About → Development options → Load unpacked extension.</p>` }] });
@@ -574,7 +583,7 @@ function cpNow() {
   let earned = 0, wins = 0;
   for (const m of MT.all()) { if (m.at <= since) continue; const ranked = m.mode === 'comp' || (m.mode === 'stadium' && m.ranked); if (!ranked) continue;
     if (m.result === 'win') { earned += m.mode === 'stadium' ? +c.perStadium || 0 : +c.perWin || 0; wins++; } else if (m.result === 'draw') earned += +c.perDraw || 0; }
-  return { c, earned, wins, total: c.balance != null ? +c.balance + earned : null };
+  return { c, earned, wins, total: c.balance != null && c.balance !== '' && isFinite(+c.balance) ? +c.balance + earned : null };
 }
 function cpHtml() {
   const x = cpNow(), c = x.c, have = x.total != null ? x.total : x.earned, left = Math.max(0, (+c.goal || 0) - have), per = +c.perWin || 10;

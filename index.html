@@ -802,7 +802,7 @@ function drawGains() {
   if (!o || !o.reps) { el.dataset.off = '1'; el.hidden = true; return; }
   const c = o.cfg, sets = Math.ceil(o.reps / (c.set || 15));
   $('#gg-main').innerHTML = `${o.reps} <span style="font-weight:600;font-size:16px;color:var(--muted)">${esc(c.ex)}</span>`;
-  $('#gg-sub').textContent = `From ${o.deaths} deaths${o.losses ? ' and ' + o.losses + ' losses' : ''} in ${o.games} games · about ${sets} set${sets > 1 ? 's' : ''} of ${c.set || 15}`;
+  $('#gg-sub').textContent = `From ${K.plural(o.deaths, 'death')}${o.losses ? ' and ' + K.plural(o.losses, 'loss', 'losses') : ''} in ${K.plural(o.games, 'game')} · about ${sets} set${sets > 1 ? 's' : ''} of ${c.set || 15}`;
   $('#gg-done').onclick = () => { OW.gainsDone(); K.toast('💪 Forearms paid off!'); drawGains(); };
   delete el.dataset.off; if (!layout().hidden.includes('gains')) el.hidden = false;
 }

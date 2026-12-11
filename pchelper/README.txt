@@ -28,3 +28,4 @@ Needs: Overwatch in Borderless Windowed (Options -> Video -> Display mode), othe
 Uses the AI key you added in Uquna (Settings -> AI assistant).
 Tray menu (right-click the icon): turn each feature on/off, Start with Windows, Open log, Log out, Quit.
 It only looks at the screen like a screenshot; it never reads or changes the game.
+It updates itself (checks Uquna's site when it starts and every few hours, never during a game).
