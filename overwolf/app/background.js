@@ -60,7 +60,7 @@ setInterval(flush, 60000);
 /* ---------- reading the match from Overwolf's game events ---------- */
 let info = {}, cur = null, endTimer = null;
 const low = v => String(v == null ? '' : v).toLowerCase();
-function startMatch(why) { cur = { start: Date.now(), k: 0, d: 0, a: 0, info: {} }; log('match start', why); notify(); }
+function startMatch(why) { cur = { start: Date.now(), k: 0, d: 0, a: 0, info: {}, segs: [] }; log('match start', why); notify(); }
 function parseRoster() {   /* roster_0..roster_N: JSON with each player; take yours */
   const me = low(info.battle_tag || info.player_name || '');
   let mine = null;
@@ -85,18 +85,28 @@ function endMatch(why) {
   if (!cur) return; clearTimeout(endTimer);
   endTimer = setTimeout(() => {   /* wait a moment for the final outcome and roster */
     if (!cur) return;
-    const m = cur; cur = null;
+    const segs = heroTimes(Date.now()), m = cur; cur = null;
     const me = parseRoster(), label = [info.game_mode, info.game_type, info.game_queue_type, info.queue_type, info.mode].filter(Boolean).join(' · ');
     const md = modeOf(label), result = resultOf(info.match_outcome || info.outcome || info.result || m.outcome);
     const end = Date.now(), dur = Math.round((end - m.start) / 1000);
     if (/practice|training|tutorial|custom|lobby/.test(low(label)) || (!result && dur < 120)) { log('skipped', `${label || 'no mode'} · ${dur}s · ${why}`); notify(); return; }
     const match = { id: 'pc' + m.start.toString(36), at: end, start: m.start, dur, map: info.map_name || info.map || '', label, mode: md.mode, ranked: md.ranked, fmt: md.fmt, six: md.six, queue: md.queue, result,
-      score: info.score || info.match_score || '', hero: (me && (me.hero_name || me.hero)) || info.hero_name || info.hero || '',
+      score: info.score || info.match_score || '', hero: (me && (me.hero_name || me.hero)) || info.hero_name || info.hero || '', heroes: segs,
       k: Math.max(m.k, pick(me, /^(kills|eliminations|elims)$/) || 0), d: Math.max(m.d, pick(me, /^deaths$/) || 0), a: Math.max(m.a, pick(me, /^assists$/) || 0),
       dmg: pick(me, /damage|dmg/), heal: pick(me, /heal/), src: 'pc', created: end, why };
     const q = J('uq.queue', []); q.push(match); S('uq.queue', q);
     log('match end', match); flush();
   }, 8000);
+}
+/* hero swaps: every time your hero changes, start a new piece of time */
+function heroCheck() {
+  if (!cur) return; const me = parseRoster(), h = me && (me.hero_name || me.hero) || info.hero_name || info.hero; if (!h) return;
+  const last = cur.segs[cur.segs.length - 1]; if (last && last.hero === h) return;
+  cur.segs.push({ hero: h, from: Date.now() }); log('hero', h);
+}
+function heroTimes(end) {   /* [{hero, sec}] added up per hero, in the order first played */
+  const out = []; (cur && cur.segs || []).forEach((g, i, l) => { const sec = Math.round(((l[i + 1] ? l[i + 1].from : end) - g.from) / 1000), o = out.find(x => x.hero === g.hero); if (o) o.sec += sec; else out.push({ hero: g.hero, sec }); });
+  return out;
 }
 function onInfo(e) {
   const f = e && e.info; if (!f) return;
@@ -109,7 +119,7 @@ function onInfo(e) {
     else if (/state/.test(k) && cur && /end|finish|over|post/.test(low(v))) endMatch(`${k}=${v}`);
     else if (/state/.test(k) && !cur && /start|progress|in_?game|playing/.test(low(v))) startMatch(`${k}=${v}`);
   }
-  notify();
+  heroCheck(); notify();
 }
 function onEvents(e) {
   for (const ev of (e && e.events) || []) {
