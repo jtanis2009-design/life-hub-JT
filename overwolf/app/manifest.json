@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "type": "WebApp",
+  "meta": {
+    "name": "Uquna for Overwatch",
+    "author": "Uquna",
+    "version": "1.0.0",
+    "minimum-overwolf-version": "0.160.0",
+    "description": "Sends every Overwatch match you finish (map, mode, win or loss, hero, kills and deaths) to your Uquna account.",
+    "dock_button_title": "Uquna",
+    "icon": "icons/icon.png",
+    "icon_gray": "icons/icon_gray.png",
+    "launcher_icon": "icons/launcher.ico",
+    "window_icon": "icons/window.ico"
+  },
+  "permissions": ["GameInfo"],
+  "data": {
+    "start_window": "background",
+    "game_targeting": { "type": "dedicated", "game_ids": [10844] },
+    "game_events": [10844],
+    "launch_events": [{ "event": "GameLaunch", "event_data": { "game_ids": [10844] }, "start_minimized": true }],
+    "windows": {
+      "background": { "file": "background.html", "is_background_page": true },
+      "main": { "file": "main.html", "desktop_only": true, "native_window": true, "resizable": true, "size": { "width": 440, "height": 640 }, "min_size": { "width": 380, "height": 480 } }
+    },
+    "externally_connectable": { "matches": ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", "https://firestore.googleapis.com"] }
+  }
+}

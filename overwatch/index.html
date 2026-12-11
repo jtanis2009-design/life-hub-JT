@@ -97,6 +97,7 @@ function render() {
   if (tab === 'weapons') html += weaponsHtml();
   else if (tab === 'meta') html += metaHtml();
   else if (tab === 'seasons' && (!cfg().tag || !data || data.private)) html += seasonsHtml();
+  else if (tab === 'log' && (!cfg().tag || !data || data.private)) html += matchesHtml() + (cfg().tag ? '' : `<p class="hint" style="margin-top:12px">Link your BattleTag (Profile tab) to also see what Blizzard’s profile shows.</p>`);
   else if (tab === 'heroes' && (!cfg().tag || !data || data.private) && Object.keys(K.get('owpasthero', {}) || {}).length) { hmode = 'seasons'; html += heroesHtml(); }
   else if (!cfg().tag) html += setupHtml();
   else {
@@ -327,6 +328,75 @@ function pastImport() {
     } });
 }
 function roleTabs() { return `<div class="tabs">${[['all', 'All'], ['tank', 'Tank'], ['damage', 'Damage'], ['support', 'Support']].map(([k, l]) => `<button type="button" data-role="${k}" aria-pressed="${role === k}">${l}</button>`).join('')}</div>`; }
+/* ---------- 🎮 matches you logged: from the PC app (Overwolf) or match-history screenshots ----------
+   hub.owmatches = [{ id, at (end, ms), map, label, mode 'qp'|'comp'|…, six, queue 'open'|'role', result 'win'|'loss'|'draw', score, dur (s), hero, k, d, a, src 'pc'|'shot' }] */
+const MT = K.coll('owmatches');
+const mName = m => (m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : m.mode === 'arcade' ? 'Arcade' : m.mode === 'stadium' ? 'Stadium' : m.label || 'Match') + (m.six ? ' 6v6' : '') + (m.queue ? ` · ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
+const mKey = m => (m.mode === 'comp' ? 'Competitive' : m.mode === 'qp' ? 'Quick Play' : mName(m)) + (m.six ? ' 6v6' : '') + (m.mode === 'comp' && m.queue ? ` ${m.queue === 'open' ? 'Open' : 'Role'} Queue` : '');
+const mDur = s => s ? `${Math.floor(s / 60)}:${K.pad(s % 60)}` : '';
+const RES = { win: ['Victory', 'var(--good)'], loss: ['Defeat', 'var(--bad)'], draw: ['Draw', 'var(--muted)'] };
+function matchesOn(day) { return MT.all().filter(m => K.ymd(new Date(m.at)) === day).sort((a, b) => b.at - a.at); }
+function wlSum(list) { const w = list.filter(m => m.result === 'win').length, l = list.filter(m => m.result === 'loss').length, d = list.filter(m => m.result === 'draw').length; return { n: list.length, w, l, d }; }
+function matchRow(m) {
+  const r = RES[m.result] || ['?', 'var(--muted)'];
+  return `<button type="button" class="day" data-match="${esc(m.id)}" style="width:100%;text-align:left"><div class="d" style="width:46px">${K.hm(new Date(m.at))}<small>${m.src === 'pc' ? '🖥️ PC' : '📷'}</small></div><div class="body" style="flex:1;min-width:0"><b>${esc(m.map || 'Unknown map')}</b><div class="small muted">${esc(mName(m))}${m.hero ? ' · ' + esc(OW.cap(String(m.hero).toLowerCase())) : ''}${m.dur ? ' · ' + mDur(m.dur) : ''}${m.k || m.d || m.a ? ` · ${m.k || 0}/${m.d || 0}/${m.a || 0}` : ''}</div></div><div style="text-align:right;font-weight:800;color:${r[1]}">${r[0]}${m.score ? `<div class="small muted" style="font-weight:600">${esc(m.score)}</div>` : ''}</div></button>`;
+}
+function matchesHtml() {
+  const all = MT.all();
+  let h = `<div class="row-btns" style="margin:0 0 12px"><button class="btn sm primary" type="button" data-act="shot">📷 Add from screenshot</button><button class="btn sm" type="button" data-act="pcapp">🖥️ PC app${all.some(m => m.src === 'pc') ? ' ✓' : ''}</button></div>`;
+  if (!all.length) return h + `<p class="hint">Blizzard’s profile misses some modes (like 6v6 Quick Play and Open Queue). Screenshot your in-game match history, or use the PC app, to log every game.</p>`;
+  const today = wlSum(matchesOn(K.ymd())), wk = wlSum(all.filter(m => m.at > Date.now() - 7 * 864e5));
+  h += `<div class="grid2"><div class="stat"><div class="k">Today</div><div class="v num">${today.n}<small> games</small></div><div class="s"><span class="wl"><span class="w">${today.w}W</span> · <span class="l">${today.l}L</span>${today.d ? ` · ${today.d}D` : ''}</span></div></div><div class="stat"><div class="k">Last 7 days</div><div class="v num">${wk.n}<small> games</small></div><div class="s">${wk.w + wk.l ? Math.round(wk.w / (wk.w + wk.l) * 100) + '% wins' : ''}</div></div></div>`;
+  const days = [...new Set(all.map(m => K.ymd(new Date(m.at))))].sort().reverse().slice(0, 10);
+  for (const d of days) { const l = matchesOn(d), x = wlSum(l);
+    h += `<div class="sec">${d === K.ymd() ? 'Today' : esc(K.fmtDay(d))}<span class="wl" style="margin-left:auto;font-size:13px"><span class="w">${x.w}W</span> <span class="l">${x.l}L</span>${x.d ? ` ${x.d}D` : ''}</span></div><div class="list">${l.map(matchRow).join('')}</div>`; }
+  return h;
+}
+function matchSheet(id) {
+  const m = MT.byId(id); if (!m) return;
+  K.form({ title: m.map || 'Match', saveLabel: 'Save', fields: [
+    { k: 'result', label: 'Result', type: 'select', value: m.result || '', options: [['win', 'Victory'], ['loss', 'Defeat'], ['draw', 'Draw'], ['', 'Unknown']] },
+    { k: 'map', label: 'Map', value: m.map || '', half: true }, { k: 'hero', label: 'Hero', value: m.hero || '', half: true },
+    { type: 'html', k: 'h', html: `<p class="small muted">${esc(mName(m))} · ${new Date(m.at).toLocaleString()}${m.dur ? ' · ' + mDur(m.dur) : ''} · from ${m.src === 'pc' ? 'the PC app' : 'a screenshot'}</p>` }],
+    save(v) { Object.assign(m, { result: v.result, map: v.map.trim(), hero: v.hero.trim() }); MT.upsert(m); render(); },
+    del: () => { if (!confirm('Delete this match?')) return false; MT.remove(m.id); render(); } });
+}
+/* 📷 read the in-game match history (Career Profile → History) from screenshots */
+const durSec = t => { const m = String(t || '').match(/(\d+):(\d\d)/); return m ? +m[1] * 60 + +m[2] : 0; };
+function shotImport() {
+  if (!K.aiReady || !K.aiReady()) return K.toast('Reading screenshots needs the AI key (Settings → AI assistant).');
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+  i.onchange = async () => { const files = [...i.files].slice(0, 6); if (!files.length) return; K.toast(`Reading ${K.plural(files.length, 'screenshot')}…`);
+    try { if (!K.ai) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '../lib/ai.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+      const raw = await K.ai('Screenshots of the Overwatch in-game match history (one row per match: map name, the mode in two lines like "UNRANKED / 6V6 QUICK PLAY" or "COMPETITIVE / OPEN QUEUE", "2 HOURS AGO - 13:02" where 13:02 is the match length, and VICTORY!/DEFEAT!/DRAW with a score like "3-0"). Screenshots may overlap: list each match once. Reply JSON only: {"games":[{"map":"Busan","mode":"quickplay"|"competitive"|"arcade"|"stadium"|"other","six":true|false (6v6),"queue":"open"|"role"|null,"label":"6v6 Quick Play","agoMin":number (minutes ago: "5 minutes ago"=5, "1 hour ago"=60, "2 hours ago"=120, "yesterday"=1440),"dur":"13:02","result":"win"|"loss"|"draw","score":"2-1"|null}]}', { json: true, images: files });
+      const j = JSON.parse(String(raw).replace(/^```json|```$/g, '').trim()), shotAt = Math.max(...files.map(f => f.lastModified || 0)) || Date.now();
+      const have = MT.all(); let add = 0, dup = 0;
+      for (const g of j.games || []) {
+        const dur = durSec(g.dur), at = shotAt - (+g.agoMin || 0) * 60000, map = String(g.map || '').trim(); if (!map) continue;
+        const res = { win: 'win', loss: 'loss', draw: 'draw' }[g.result] || '';
+        if (have.some(m => m.map.toLowerCase() === map.toLowerCase() && (!dur || !m.dur || Math.abs(m.dur - dur) <= 3) && (m.result || res) === res && Math.abs(m.at - at) < 3 * 36e5)) { dup++; continue; }
+        const m = { id: 'sh' + Math.round(at).toString(36) + map.slice(0, 3).toLowerCase(), at: Math.round(at), map, label: g.label || '', mode: { quickplay: 'qp', competitive: 'comp' }[g.mode] || g.mode || '', six: !!g.six, queue: g.queue || '', result: res, score: g.score || '', dur, src: 'shot' };
+        MT.upsert(m); have.push(m); add++;
+      }
+      render(); K.toast(add ? `Added ${K.plural(add, 'match', 'matches')}${dup ? ` (${dup} already there)` : ''} ✓` : dup ? 'Those matches are already in your log.' : 'Couldn’t find matches in that screenshot.');
+    } catch (e) { K.toast('Couldn’t read that screenshot.'); } };
+  i.click();
+}
+/* 🖥️ the Overwolf PC app: how to set it up, and whether it has sent anything */
+function pcSheet() {
+  const last = MT.all().filter(m => m.src === 'pc').sort((a, b) => b.at - a.at)[0], email = ((K.sync && K.sync.state && K.sync.state()) || {}).email || '';
+  K.form({ title: '🖥️ Uquna for Overwatch (PC)', saveLabel: 'Close', save() {}, fields: [{ type: 'html', k: 'h', html: `
+    <p class="small" style="margin:0 0 8px">A small Overwolf app for your PC that sends <b>every match</b> to Uquna the moment it ends: map, mode (6v6 and Open Queue too), win or loss, hero, kills and deaths.</p>
+    ${last ? `<p class="small" style="color:var(--good);margin:0 0 8px">✓ Working: last match ${esc(last.map)} ${ago(last.at)}.</p>` : ''}
+    <ol class="steps small">
+      <li>Install <b>Overwolf</b> on your PC (overwolf.com).</li>
+      <li>Apps that aren’t in the Overwolf store need developer access: log in at <b>console.overwolf.com</b> with your Overwolf account and request it. This can take a few days.</li>
+      <li>On your PC, download <a href="../overwolf/uquna-overwatch.zip" download style="color:var(--ct);font-weight:700">uquna-overwatch.zip</a> and unzip it.</li>
+      <li>Overwolf → Settings → About → Development options → <b>Load unpacked extension</b> → pick that folder.</li>
+      <li>Open <b>Uquna for Overwatch</b> from the Overwolf dock and log in with your Uquna email${email ? ` (<b>${esc(email)}</b>)` : ''} and password.</li>
+    </ol>
+    <p class="small muted">It starts by itself with Overwatch. Matches show up here under Games within a minute (cloud sync must be on). If something’s off, its window has a debug log you can copy.</p>` }] });
+}
 /* game log: what changed between the daily snapshots (Quick Play and Competitive together, or one of them) */
 let lmode = 'all';
 const dlt = (a, b, k) => { const x = a[k], y = b[k]; if (!x || !y) return null; const r = y.gp < x.gp ? y : null;   /* a new season resets Competitive */
@@ -336,7 +406,7 @@ function logDelta(a, b) { if ((a.v || 1) !== (b.v || 1)) return null; const qp =
   return { qp, cp, d: lmode === 'all' ? addD(qp, cp) : lmode === 'competitive' ? cp : qp }; }
 function logHtml() {
   const snaps = K.get('owsnaps', []) || [];
-  let h = `<div class="seg" style="margin-bottom:12px">${[['all', 'Both modes'], ['quickplay', 'Quick Play'], ['competitive', 'Competitive']].map(([k, l]) => `<button type="button" data-lmode="${k}" aria-pressed="${lmode === k}">${l}</button>`).join('')}</div>`;
+  let h = matchesHtml() + `<div class="sec">From your public profile</div><div class="seg" style="margin-bottom:12px">${[['all', 'Both modes'], ['quickplay', 'Quick Play'], ['competitive', 'Competitive']].map(([k, l]) => `<button type="button" data-lmode="${k}" aria-pressed="${lmode === k}">${l}</button>`).join('')}</div>`;
   if (snaps.length < 2) return h + `<div class="empty"><b>Your log starts today</b>Uquna saves your stats every time it updates (and keeps one per day) and shows here what changed: games, wins, losses, hours and rank ups and downs.</div>`;
   const rows = []; let wk = null; const since = K.addDays(K.ymd(), -7);
   for (let i = snaps.length - 1; i > 0 && rows.length < 60; i--) {
@@ -368,10 +438,13 @@ function qpLine() {
 }
 /* games since the start of today, both modes */
 function todayHtml() {
-  const snaps = K.get('owsnaps', []) || [], prev = snaps.filter(x => x.d < K.ymd() && (x.v || 1) === 2).pop(); if (!prev || !data) return '';
-  const now = { v: 2, qp: OW.gen(data.qp), comp: OW.gen(data.comp) }, qp = dlt(prev, now, 'qp'), cp = dlt(prev, now, 'comp');
+  const snaps = K.get('owsnaps', []) || [], prev = snaps.filter(x => x.d < K.ymd() && (x.v || 1) === 2).pop(); if ((!prev || !data) && !matchesOn(K.ymd()).length) return '';
+  const now = data ? { v: 2, qp: OW.gen(data.qp), comp: OW.gen(data.comp) } : {}, qp = prev ? dlt(prev, now, 'qp') : null, cp = prev ? dlt(prev, now, 'comp') : null;
   const part = (l, x) => x && x.gp ? `<b>${l}</b> ${K.plural(x.gp, 'game')} · <span class="wl"><span class="w">${x.gw}W</span> <span class="l">${x.gl}L</span></span> · ${hrs(x.tp)}` : '';
-  const parts = [part('Quick Play', qp), part('Competitive', cp)].filter(Boolean);
+  let parts = [part('Quick Play', qp), part('Competitive', cp)].filter(Boolean);
+  const mt = matchesOn(K.ymd());
+  if (mt.length) { const by = {}; for (const m of mt) (by[mKey(m)] = by[mKey(m)] || []).push(m);
+    parts = Object.entries(by).map(([k, l]) => { const x = wlSum(l); return `<b>${esc(k)}</b> ${K.plural(x.n, 'game')} · <span class="wl"><span class="w">${x.w}W</span> <span class="l">${x.l}L</span></span>${x.d ? ` · ${x.d}D` : ''}`; }); }
   return `<div class="card"><div class="k">📅 Today so far</div><div class="small" style="margin-top:6px;line-height:1.6">${parts.length ? parts.join('<br>') : '<span class="muted">No games on your profile yet today.</span>'}</div></div>`;
 }
 /* ---------- weapon variants: your own tracker (no API has these) ---------- */
@@ -545,6 +618,9 @@ document.addEventListener('click', e => {
   else if (d.act === 'types') editTypes();
   else if (d.act === 'setup') setup();
   else if (d.act === 'refresh') load(true);
+  else if (d.act === 'shot') shotImport();
+  else if (d.act === 'pcapp') pcSheet();
+  else if (d.match) matchSheet(d.match);
 });
 document.addEventListener('change', e => { if (e.target.matches('[data-mdiv]')) { const c = metaCfg(); c.div = e.target.value; K.put('owmeta', c); render(); } if (e.target.matches('[data-mregion]')) { const c = metaCfg(); c.region = e.target.value; K.put('owmeta', c); render(); } });
 document.addEventListener('input', e => { if (e.target.id === 'search') { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const s = K.$('#search'); s.focus(); s.setSelectionRange(pos, pos); } });

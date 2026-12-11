@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Uquna for Overwatch</title>
+<style>
+  :root { --bg: #0b0607; --s: #1a1113; --s2: #251a1c; --line: #3a2a2d; --t: #f4eeee; --m: #b8a9ab; --c: #ff6a2b; --good: #4ade80; --bad: #f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--t); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--s); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+  header img { width: 28px; height: 28px; border-radius: 8px; }
+  header b { font-size: 16px; color: var(--c); flex: 1; }
+  header button { -webkit-app-region: no-drag; background: none; border: 0; color: var(--m); font-size: 18px; cursor: pointer; padding: 2px 8px; }
+  main { padding: 14px 16px; }
+  .card { background: var(--s); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .k { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--m); margin-bottom: 6px; }
+  input { width: 100%; padding: 9px 11px; margin: 4px 0 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t); font: inherit; }
+  .btn { padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t); font-weight: 700; cursor: pointer; }
+  .btn.p { background: var(--c); border-color: var(--c); color: #0b0607; }
+  .muted { color: var(--m); } .small { font-size: 12.5px; }
+  .m { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .m:first-child { border-top: 0; }
+  .w { color: var(--good); font-weight: 800; } .l { color: var(--bad); font-weight: 800; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--m); }
+  .dot.on { background: var(--good); }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 11px; max-height: 220px; overflow: auto; background: var(--s2); padding: 8px; border-radius: 8px; color: var(--m); }
+  details summary { cursor: pointer; color: var(--m); font-weight: 700; }
+</style></head>
+<body>
+<header><img src="icons/icon.png" alt=""><b>Uquna for Overwatch</b><button id="min" title="Minimize">–</button><button id="close" title="Close (keeps running)">×</button></header>
+<main id="app"></main>
+<script src="main.js"></script>
+</body></html>
