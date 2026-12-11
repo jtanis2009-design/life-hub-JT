@@ -1027,6 +1027,8 @@ var NLD={
 };
 /* numeric and ordering patterns; applied before phrase matching */
 var NLR=[
+ [/^(.+): ([\d.]+) kg × (\d+)( \((\d+) left\))? was too light\. Next sets: ([\d.]+) kg$/,function(m,a,b,c,d,e,f){ return a+': '+b+' kg × '+c+(d?' ('+e+' over)':'')+' was te licht. Volgende sets: '+f+' kg'; }],
+ [/^Last time ([\d.]+)kg × (.+) was far too light, so ([\d.]+)kg \(\+([\d.]+)kg\) to land at about (\d+) reps$/,'Vorige keer $1kg × $2 was veel te licht, dus $3kg (+$4kg) om rond $5 reps uit te komen'],
  [/^In you now: about (\d+) mg · at bedtime \((.+)\): (\d+) mg$/,'Nu in je lijf: ongeveer $1 mg · bij bedtijd ($2): $3 mg'],[/^For good sleep, no coffee after about (\S+)\. Bedtime:/,'Voor goed slapen geen koffie na ongeveer $1. Bedtijd:'],[/^Over the daily limit/,'Boven de daglimiet'],
  [/^stronger than about (\d+)% of lifters \((.+)\)/,'sterker dan ongeveer $1% van de sporters ($2)'],[/^your own progress: ([+-]?\d+)% since your first log/,'eigen voortgang: $1% sinds je eerste log'],
  [/^(Bronze|Silver|Gold|Platinum|Diamond) at about (\S+) kg 1-rep max, e\.g\. (\S+) kg × (\d+)$/,function(m,a,b,c,d){ return ({Bronze:'Brons',Silver:'Zilver',Gold:'Goud',Platinum:'Platina',Diamond:'Diamant'})[a]+' bij ongeveer '+b+' kg 1RM, bijv. '+c+' kg × '+d; }],
@@ -1538,7 +1540,7 @@ function historyFor(name){
       if(exKey(e.name)!==key) return;
       var done=(e.sets||[]).filter(function(x){return x.done&&!x.warm;});
       if(done.length) out.push({at:s.finishedAt,target:e.target||{},sets:done.map(function(x){
-        return {kg:num(x.kg),reps:num(x.reps)}; })});
+        return {kg:num(x.kg),reps:num(x.reps),rir:String(x.rir==null?'':x.rir).trim()}; })});
     });
   });
   return out;   // newest first (finished() is newest first)
@@ -1563,11 +1565,41 @@ function suggest(name,planKg,planReps,planSets,st){
   }
   if(allTop&&maxKg>0&&st/maxKg>=0.1&&!last.sets.every(function(s){ return s.reps>=top+2; }))
     return {kg:maxKg,why:'Last time '+fmt(maxKg)+'kg × '+hit+' — all reps hit, but +'+fmt(st)+'kg is a big jump on this machine, so first get '+(top+2)+' reps on every set'};
+  /* far too light (every set 4+ reps past the top, counting the reps you had left): jump to a weight for the top of the range, not one small step */
+  var easy=allTop&&maxKg>0&&last.sets.every(function(s){ return s.reps+(s.rir===''?0:num(s.rir))>=top+4; });
+  if(easy&&!fastCut){ var jk=lightJump(maxKg,0,last.sets,top,st);
+    if(jk>maxKg+st) return {kg:jk,why:'Last time '+fmt(maxKg)+'kg × '+hit+' was far too light, so '+fmt(jk)+'kg (+'+fmt(jk-maxKg)+'kg) to land at about '+top+' reps'}; }
   if(allTop) return {kg:roundStep(maxKg+st,st),
     why:'Last time '+fmt(maxKg)+'kg × '+hit+' — all reps hit, so +'+fmt(st)+'kg'+(bs&&bs.ready&&bs.phase==='gaining'?' (you are gaining weight, a good time to push)':'')};
   var prevMax=0; if(h[1]) h[1].sets.forEach(function(s){ if(s.kg>prevMax) prevMax=s.kg; });
   if(cut&&prevMax&&maxKg<prevMax) return {kg:maxKg,why:'Last time '+fmt(maxKg)+'kg × '+hit+' — a dip while you are losing weight is normal; hold here and build back'};
   return {kg:maxKg,why:'Last time '+fmt(maxKg)+'kg × '+hit+' — hold the weight and beat the reps'};
+}
+
+/* ⬆️ a weight that lands at about the top of the rep range with 1 rep left, from how far past it you went (Epley).
+   Never less than one step up, never more than +20% at once (+25% on small weights), rounded down to the machine's step. */
+function lightJump(kg,base,sets,top,st){
+  var e=0; sets.forEach(function(s){ var r=Math.min(20,num(s.reps)+(String(s.rir==null?'':s.rir).trim()===''?0:num(s.rir))); var v=(num(s.kg)+base)*(1+r/30); if(v>e) e=v; });
+  var want=e/(1+(top+1)/30)-base, cap=kg*(kg<20?1.25:1.2);
+  var k=Math.floor(Math.min(want,cap)/st+1e-9)*st;
+  return Math.max(k,roundStep(kg+st,st));
+}
+/* 💪 during a workout: a set that was clearly too easy (3+ reps past the top of the range, or 4+ reps left at the top)
+   raises the weight on the sets still to come, right away. Only if you didn't already set those sets heavier yourself. */
+function autoBump(e,si){
+  try{
+    if(!e||e.kind==='protocol'||isTimed(e)) return '';
+    var st0=e.sets[si]; if(!st0||st0.warm) return '';
+    var kg=num(st0.kg), top=topRep((e.target||{}).reps); if(!kg||!top) return '';
+    var reps=num(st0.reps), rirS=String(st0.rir==null?'':st0.rir).trim(), rir=rirS===''?0:num(rirS);
+    if(!(reps>=top+3||(reps>=top&&rirS!==''&&rir>=4))) return '';
+    var rest=e.sets.filter(function(x,j){ return j>si&&!x.done&&!x.warm&&num(x.kg)<=kg; }); if(!rest.length) return '';
+    var step=stepFor({name:e.name,step:((e.target||{}).plan||{}).step});
+    var nk=lightJump(kg,exBase(e),[st0],top,step); if(!(nk>kg)) return '';
+    rest.forEach(function(x){ x.kg=fmt(nk); });
+    e.bumped=(e.bumped||0)+1;
+    return e.name+': '+fmt(kg)+' kg × '+reps+(rirS!==''?' ('+rir+' left)':'')+' was too light. Next sets: '+fmt(nk)+' kg';
+  }catch(x){ return ''; }
 }
 
 /* ---------------- actions ---------------- */
@@ -10354,6 +10386,7 @@ document.addEventListener('click',function(ev){
     var nowDone=!c2.ex[ei].sets[si].done;
     if(nowDone) fillSet(c2.ex[ei],si);
     c2.ex[ei].sets[si].done=nowDone;
+    var bumpMsg=nowDone&&S.settings.autoBump!==false?autoBump(c2.ex[ei],si):'';
     if(nowDone){
       if(!c2.ex[ei].t0) c2.ex[ei].t0=nowHM();
       if(!c2.ex[ei].t1&&c2.ex[ei].sets.every(function(x){ return x.done; })) c2.ex[ei].t1=nowHM();
@@ -10362,7 +10395,7 @@ document.addEventListener('click',function(ev){
     var sp=ssPartner(c2,ei), firstOfPair=c2.ex[ei].ss&&c2.ex[ei].ss[1]==='1'&&sp!=null&&(c2.ex[sp].sets||[]).some(function(x){ return !x.done; });
     if(nowDone&&firstOfPair){ primeAudio(); if(S.rest){ S.rest=null; paintRest(); nativeRestStop(); } toast('Straight to '+c2.ex[sp].name); }
     else if(nowDone){ primeAudio(); startRest(c2.ex[ei].name); }        /* a tap is our one chance to unlock audio */
-    if(nowDone){ prCheck(c2,ei,si); scrollNext(); }
+    if(nowDone){ prCheck(c2,ei,si); scrollNext(); if(bumpMsg){ toast('💪 '+T_(bumpMsg)); if(navigator.vibrate) navigator.vibrate([60,40,60]); } }
     else if(S.rest){ S.rest=null; paintRest(); nativeRestStop(); }
     return;
   }
